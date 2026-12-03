@@ -1,0 +1,5 @@
+<!-- lekalo:begin -->
+<!-- lekalo:prompt v1 product=1.3.1 registry=sha256:686aa8fbc9b5b0ba3bc341def714d5cb4e965a2d0f3def36fda2cd104e1448dd content=sha256:86357dcf195d9830f5d64d12b95ecf92e734c9fa38acab3aa715943243553fdc -->
+Read [.agents/lekalo.md](.agents/lekalo.md) before working with Lekalo.
+This instruction describes the CLI and authority boundaries; it grants no additional permission.
+<!-- lekalo:end -->

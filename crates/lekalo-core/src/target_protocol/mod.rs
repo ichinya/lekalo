@@ -1259,5 +1259,17 @@ pub fn runtime_exchange(
         command
     };
     // This protocol never opts into a language-specific legacy bundle by header.
-    sandbox.run_inner(command, request, limits, false, None, &[])
+    let result = sandbox.run_inner(command, request, limits, false, None, &[]);
+    #[cfg(target_os = "linux")]
+    if matches!(
+        result,
+        Err(TargetFailure::TransportFailed { detail: "spawn" })
+    ) && std::fs::metadata(confinement::BWRAP_PROGRAM)
+        .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+    {
+        return Err(TargetFailure::TransportFailed {
+            detail: "bubblewrap-missing",
+        });
+    }
+    result
 }
