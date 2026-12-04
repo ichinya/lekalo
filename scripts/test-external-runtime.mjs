@@ -190,6 +190,85 @@ test('init creates a reviewable config and refuses to overwrite it',()=>{
   }finally{rmSync(root,{recursive:true,force:true});}
 });
 
+test('runtime lock distinguishes executable and provider exit failures', () => {
+  const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-runtime-start-'));
+  const project = join(scratch, 'project');
+  const cache = join(scratch, 'cache');
+  try {
+    mkdirSync(join(project, 'app'), {recursive: true});
+    const configFile = join(project, 'lekalo.yaml');
+    const lockFile = join(project, 'lekalo.runtime.lock');
+    const entry = join(scratch, 'provider.mjs');
+    const config = {schema: 'lekalo/runtime-config/v1', components: {
+      app: {path: 'app', runtime: {command: [process.execPath, entry]}},
+    }};
+    const cases = [
+      ['executable-missing', [join(scratch, 'missing-executable')], null],
+      ['runtime-exit-failed', [process.execPath, entry], 'process.exit(7);'],
+    ];
+    if (process.platform === 'win32') {
+      // Synthesize the exact signed NTSTATUS for a loader failure on Windows.
+      cases.push(['runtime-dll-not-found', [process.execPath, entry], 'process.exit(-1073741515);']);
+    }
+    const lock = () => run(project, ['runtime', 'lock'], cache);
+    for (const [detail, command, source] of cases) {
+      config.components.app.runtime.command = command;
+      if (source !== null) writeFileSync(entry, source);
+      emit(configFile, config);
+      const result = lock();
+      assert.equal(result.status, 1, result.stderr || result.stdout);
+      refused(result, detail);
+      assert(!existsSync(lockFile), detail);
+    }
+    writeFileSync(entry, runtime('startup-fixture', '[]'));
+    config.components.app.runtime.command = [process.execPath, entry];
+    emit(configFile, config);
+    ok(lock());
+    const before = readFileSync(lockFile);
+    for (const [detail, command, source] of cases) {
+      config.components.app.runtime.command = command;
+      if (source !== null) writeFileSync(entry, source);
+      emit(configFile, config);
+      const result = lock();
+      assert.equal(result.status, 1, result.stderr || result.stdout);
+      refused(result, detail);
+      assert.deepEqual(readFileSync(lockFile), before, detail);
+    }
+  } finally {
+    rmSync(scratch, {recursive: true, force: true});
+  }
+});
+
+test('runtime lock names missing bubblewrap', {
+  skip: process.platform !== 'linux' || existsSync('/usr/bin/bwrap'),
+}, () => {
+  const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-missing-bwrap-'));
+  const project = join(scratch, 'project');
+  const cache = join(scratch, 'cache');
+  try {
+    mkdirSync(join(project, 'app'), {recursive: true});
+    const entry = join(scratch, 'provider.mjs');
+    writeFileSync(entry, runtime('startup-fixture', '[]'));
+    emit(join(project, 'lekalo.yaml'), {schema: 'lekalo/runtime-config/v1', components: {
+      app: {path: 'app', runtime: {command: [process.execPath, entry]}},
+    }});
+    const lock = () => run(project, ['runtime', 'lock'], cache);
+    const lockFile = join(project, 'lekalo.runtime.lock');
+    const assertMissingBubblewrap = () => {
+      const result = lock();
+      assert.equal(result.status, 1, result.stderr || result.stdout);
+      refused(result, 'runtime-bubblewrap-missing');
+    };
+    assertMissingBubblewrap();
+    assert(!existsSync(lockFile));
+    writeFileSync(lockFile, 'existing lock bytes');
+    assertMissingBubblewrap();
+    assert.equal(readFileSync(lockFile, 'utf8'), 'existing lock bytes');
+  } finally {
+    rmSync(scratch, {recursive: true, force: true});
+  }
+});
+
 test('published schema owns the open configuration and wire shapes',async()=>{
   const require=createRequire(import.meta.url);
   const {default:Ajv2020}=require('ajv/dist/2020');

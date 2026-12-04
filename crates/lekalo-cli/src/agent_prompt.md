@@ -23,6 +23,7 @@ Keep this instruction subordinate to the user's authorization and project policy
 - Module files may also declare events, scenarios and explicit source bindings.
 - `lekalo/targets/` contains declared target profiles and configuration.
 - `lekalo.lock` pins the resolved contract/tool inputs; inspect changes to it.
+- `lekalo.yaml` declares component runtimes and rules; `lekalo.runtime.lock` pins their composition.
 - `.lekalo/` contains derived runtime state, caches and local evidence.
 - Keep `.lekalo/` out of source control according to the project policy.
 - `.agents/lekalo.md` is the managed copy of this instruction.
@@ -93,6 +94,25 @@ Treat a migration as a separate explicit operation with its own review.
 Use the installed binary's diagnostics and published schema for the exact pin.
 Keep unknown, incomplete, unsupported and failed evidence distinct.
 
+## Choose a runtime and rules for a component
+
+Record the component, required fact and its fields, extractor and rule, their
+revisions, capability and target platform version. Record unavailable extraction
+as a gap. When authorized, lock and check the composition. Capture the extracted
+fact and rule result for a valid example and one intentional violation.
+
+The [first runtime check](https://github.com/ichinya/lekalo-python-fastapi/tree/main/examples/runtime-first-check)
+pairs the Python route fact with the FastAPI health-route rule.
+## Check a business process across components
+
+For each boundary, name the producer output and consumer input, the fields
+passed between them, the owner of the business effect and the checks on both sides.
+Keep delivery identity, trace correlation and the identity of the business action
+explicit. Check a successful delivery and a failure or retry at the boundary.
+Verify the observable effect at its owner and link the scenario and native test.
+
+The [order shipment example](https://github.com/ichinya/lekalo-python/tree/main/examples/order-shipment)
+shows one persisted shipment after a lost acknowledgment and retry.
 ## Run only authorized checks
 
 Start with read-only load, inspect, impact, context, status and validation.
