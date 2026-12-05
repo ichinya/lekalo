@@ -457,6 +457,10 @@ fn exchange(
             _ => error("runtime-execution-failed"),
         }
     })?;
+    if cfg!(windows) && response.exit_code as u32 == 0xC000_0135 {
+        // STATUS_DLL_NOT_FOUND identifies a loader failure without naming the DLL.
+        return Err(error("runtime-dll-not-found"));
+    }
     if response.exit_code != 0 {
         return Err(error("runtime-exit-failed"));
     }

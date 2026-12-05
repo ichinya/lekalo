@@ -133,18 +133,13 @@ unit tests, the other integration targets, doctests and examples. New integratio
 targets are included automatically; unclassified workspace members, target kinds
 or conditional targets fail instead of silently losing coverage.
 
-On Windows, the `windows-watch` group runs `watch::targets::tests::` with at most
-two test threads;
-the parallel core unit group excludes that same prefix. These Node fixture
-tests keep their existing deadlines and assertions, without competing with
-unrelated unit tests for process startup. Coverage listing rejects an empty
-watch group and proves that the split neither omits nor repeats cases.
-The `windows-boundaries` group similarly owns all `target_protocol_boundaries`
-tests with two threads and their unchanged 10-second request deadlines.
-Both Windows fixture groups run after the CLI group in `rust-process`, away
-from parallel core unit/integration tests. Other operating systems retain
-boundary tests in the ordinary integration group. Hosted stability still needs
-CI confirmation; lower concurrency is not evidence of a reproduced root cause.
+On Windows, `rust-process` runs the CLI suite followed by three groups that
+start child processes. The watch and boundary groups use two test threads.
+The native verifier runs by its exact test name in a separate invocation, so
+the parallel core library suite cannot delay its Node startup on the same
+runner. All three groups keep their existing deadlines and assertions.
+The coverage check requires the verifier to select exactly one case and
+compares the combined groups with the complete workspace test listing.
 
 Use `node scripts/ci-rust-tests.mjs --plan` to inspect group ownership and
 `node scripts/ci-rust-tests.mjs --check-coverage` to compare the complete

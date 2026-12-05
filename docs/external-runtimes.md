@@ -100,6 +100,23 @@ selects one component, after checking integrity of the whole composition.
 
 Named [external services](external-services.md) use the same resolver and lock for discovery, requirements and trace mapping, independently of component runtimes and rules.
 
+## Diagnose runtime startup
+
+Read `diagnostics[].data.detail` from `lekalo --json runtime lock` to identify
+which prerequisite the launch reached:
+
+| Detail | What to check |
+| --- | --- |
+| `executable-missing` | Resolve the configured command in the current environment. On Windows, verify that the resolved command launches the intended interpreter. |
+| `runtime-bubblewrap-missing` | Install the distribution's bubblewrap package so the Linux host can launch `/usr/bin/bwrap`. A present binary can still fail namespace setup under the kernel or container policy. |
+| `runtime-dll-not-found` | Windows returned `0xC0000135` (`STATUS_DLL_NOT_FOUND`). Capture the failing process in its AppContainer with [Process Monitor](https://learn.microsoft.com/en-us/troubleshoot/windows-client/shell-experience/troubleshoot-apps-start-failure-use-process-monitor) and compare it with a working launch to identify the missing load dependency. |
+| `runtime-exit-failed` | The runtime returned another nonzero exit status. Check the provider's startup prerequisites and supported inputs. |
+
+A launch refusal leaves the previous lock intact. For a complete walkthrough,
+see the [first runtime check](https://github.com/ichinya/lekalo-python-fastapi/tree/main/examples/runtime-first-check).
+The [order shipment example](https://github.com/ichinya/lekalo-python/tree/main/examples/order-shipment) shows a
+separate test of an observable effect across a component boundary.
+
 ## Package contract
 
 Each Git/local package root contains `lekalo.package.json`:
