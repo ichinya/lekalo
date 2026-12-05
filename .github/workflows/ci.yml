@@ -270,7 +270,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   msrv:
-    name: Rust 1.89.0 MSRV (${{ matrix.os }})
+    name: Rust 1.91.0 MSRV (${{ matrix.os }})
     runs-on: ${{ startsWith(matrix.os, 'ubuntu-') && vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || matrix.os }}
     strategy:
       fail-fast: false
@@ -280,7 +280,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Provision pinned external integration packages
         run: node scripts/external-tool.mjs --provision
-      - uses: dtolnay/rust-toolchain@1.89.0
+      - uses: dtolnay/rust-toolchain@1.91.0
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
@@ -340,7 +340,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: /usr/bin/bwrap --unshare-all --ro-bind / / --dev /dev --proc /proc /bin/true
-      - uses: dtolnay/rust-toolchain@1.89.0
+      - uses: dtolnay/rust-toolchain@1.91.0
       - name: Check Lekalo with the native Rust rules runtime
         env:
           CARGO_BUILD_JOBS: "1"

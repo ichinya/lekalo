@@ -960,8 +960,8 @@
     "contracts": "ae8d7feb009f06b1c340dd370fa4cd1a59467b24d4e5b6e2f51c1a8b50931b0b",
     "contracts-rust": "feb748f1aeb0ea2a77ba2e81e6449eeab88c9dcdd0888a9e6350fd86e9fc69be",
     "fmt": "bdea42bfdddd0923ec2ca3c4f08f8f5c9abf9af275213a6be0c1e3ac18a6bb98",
-    "msrv": "601c45fdf40e9d7d866cd7d6b65b472a897fde451c71e0b70cb6214bc5adebab",
-    "runtime-packages": "1c96794c70249e536d3ea25aca3e72b2bd8275f85188722105b14a8eebcef2de",
+    "msrv": "66390ea4d1b940d486c516e2a1fcd2b2cbdaf062ee87ee8418c43244c9a3efd8",
+    "runtime-packages": "c25997b143fb3cbccbdc59b7ee1ad87ccd3aa0a087293b829e402e2ed300b261",
     "release-version": "56ce43851182720fb25c45d3f90b1dac2691d0abf1367411b7d74ef1918d30c9"
   },
   "callerPreambleSha256": "528b38b92e26539fbd21da259165029b4e9e85d3b343f9f4276f025a12a0d7e2",
