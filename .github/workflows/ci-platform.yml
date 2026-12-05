@@ -543,6 +543,11 @@ jobs:
       - *ci-setup-9
       - *ci-setup-10
       - *ci-setup-11
+      - name: Export the pinned Laravel reference
+        run: |
+          node scripts/materialize-reference-project.mjs laravel "$RUNNER_TEMP/planner-laravel"
+          test -s "$RUNNER_TEMP/planner-laravel/composer.lock"
+          test -s "$RUNNER_TEMP/planner-laravel/src/planner.php"
       - name: Replay portable documentation commands in disposable copies (issue #105)
         timeout-minutes: 60
         env:

@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const unix = platform => platform === 'linux' || platform === 'darwin';
 const testArgs = pkg => ['test', '--locked', '-p', pkg, '--no-fail-fast'];
 const windowsWatch = 'watch::targets::tests::';
+const windowsVerifier = 'target_protocol::verification_host::tests::native_verifier_children_execute_inside_the_private_stage';
 
 export function buildGroups(metadata, platform = process.platform) {
   assert(['linux', 'darwin', 'win32'].includes(platform), 'unsupported CI platform');
@@ -54,10 +55,12 @@ export function buildGroups(metadata, platform = process.platform) {
   // preserve their real deadlines and run each case exactly once.
   if (platform === 'win32') {
     add('windows-watch', [...testArgs(core.name), '--lib', windowsWatch, '--', '--test-threads=2'], ['core/lib/watch-targets']);
+    add('windows-verifier', [...testArgs(core.name), '--lib', windowsVerifier, '--', '--exact'], ['core/lib/native-verifier']);
     assert(integration.some(t => t.name === 'target_protocol_boundaries'), 'missing Windows boundary target');
     add('windows-boundaries', [...testArgs(core.name), '--test', 'target_protocol_boundaries', '--', '--test-threads=2'], ['core/test/target_protocol_boundaries']);
   }
-  add('core-lib', [...testArgs(core.name), '--lib', '--', '--skip', unix(platform) ? 'unix_confined_' : windowsWatch], ['core/lib/rest']);
+  const excluded = unix(platform) ? ['--skip', 'unix_confined_'] : ['--skip', windowsWatch, '--skip', windowsVerifier];
+  add('core-lib', [...testArgs(core.name), '--lib', '--', ...excluded], ['core/lib/rest']);
   add('containment', ['test', '-p', core.name, '--test', 'target_protocol_security', '--locked', '--', '--test-threads=1'], ['core/test/target_protocol_security'], true);
   if (unix(platform)) {
     add('unix-transport', ['test', '-p', core.name, '--test', 'target_transport_unix', '--locked', '--', '--test-threads=1'], ['core/test/target_transport_unix'], true);
@@ -85,7 +88,7 @@ export function buildGroups(metadata, platform = process.platform) {
 export function selectGroups(groups, lane = 'all') {
   assert(['all', 'core', 'process'].includes(lane), 'unknown Rust lane');
   if (lane === 'all') return groups;
-  const processGroups = new Set(['cli', 'windows-watch', 'windows-boundaries']);
+  const processGroups = new Set(['cli', 'windows-watch', 'windows-verifier', 'windows-boundaries']);
   const selected = groups.filter(g => processGroups.has(g.id) === (lane === 'process'));
   assert(selected.length > 0, `empty Rust lane: ${lane}`);
   return selected;
@@ -142,6 +145,8 @@ export function checkCoverage(groups, run = invoke) {
   if (qualification) assert(qualification.cases.length > 0, 'Unix qualification filter selects no tests');
   const watch = selected.find(g => g.group === 'windows-watch');
   if (watch) assert(watch.cases.length > 0, 'Windows watch filter selects no tests');
+  const verifier = selected.find(g => g.group === 'windows-verifier');
+  if (verifier) assert.deepEqual(verifier.cases, [`${windowsVerifier}: test`], 'Windows native verifier must select its single case');
   const boundaries = selected.find(g => g.group === 'windows-boundaries');
   if (boundaries) assert(boundaries.cases.length > 0, 'Windows boundary filter selects no tests');
   const combined = selected.flatMap(g => g.cases).sort();
