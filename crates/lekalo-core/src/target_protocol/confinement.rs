@@ -105,11 +105,14 @@ pub(super) fn lane_process_bound(lane: ReadOnlyLane, children_denied: bool) -> O
     }
 }
 
+#[cfg(target_os = "linux")]
+pub(super) const BWRAP_PROGRAM: &str = "/usr/bin/bwrap";
+
 /// Whether the Linux bubblewrap sandbox binary exists (the namespace
 /// the prlimit bounds apply inside).
 #[cfg(target_os = "linux")]
 fn bwrap_available() -> bool {
-    Path::new("/usr/bin/bwrap").is_file()
+    Path::new(BWRAP_PROGRAM).is_file()
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -1130,7 +1133,7 @@ impl Sandbox {
         args.push(command.program.to_string_lossy().into_owned());
         args.extend(command.args.clone());
         let wrapper = transport::AdapterCommand {
-            program: "/usr/bin/bwrap".into(),
+            program: BWRAP_PROGRAM.into(),
             args,
         };
         transport::run_private(&wrapper, request, limits, &self.project, cancel, env)

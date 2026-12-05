@@ -20,24 +20,32 @@ const refused = (r,detail) => {assert.notEqual(r.status,0);assert.equal(JSON.par
 // Both implement the same portable evidence contract; no shared scanner is used.
 function runtime(id,reader) {
   return `import{readFileSync}from'node:fs';
+import{createHash}from'node:crypto';
 const request=JSON.parse(readFileSync(0,'utf8'));
 const description={id:${JSON.stringify(id)},version:'1.0.0',rules_api:['lekalo/contract-rules/v1'],capabilities:['http.routes/v1'],operations:['check']};
 let result=description;
 if(request.operation==='check'){
+  for (const file of request.input.files) {
+    const hash = createHash('sha256').update(file.content).digest('hex');
+    if (file.digest !== 'sha256:' + hash) throw Error('source digest');
+  }
   const routes=${reader};
   const facts={};
   for(const pack of request.input.rules){facts[pack.id]={};for(const check of pack.rules.checks)facts[pack.id][check.id]={routes};}
   result={state:'complete',facts};
 }
+const envelope={protocol:request.protocol,request_id:request.request_id,result};
 if(request.operation==='check'){
-  const text=request.input.files.map(f=>f.content).join(' ');
+  const text=request.input.files.map(file=>file.content).join(' ');
   if(text.includes('MODE_PARTIAL'))result.state='partial';
   if(text.includes('MODE_MISSING'))result.facts={};
-  if(text.includes('MODE_WRONG_ID'))request.request_id='wrong';
-  if(text.includes('MODE_WRONG_VERSION'))request.protocol='lekalo/runtime/v99';
+  if(text.includes('MODE_WRONG_ID'))envelope.request_id='wrong';
+  if(text.includes('MODE_WRONG_VERSION'))envelope.protocol='lekalo/runtime/v99';
+  if(text.includes('MODE_EXTRA_ENVELOPE'))envelope.extra=true;
+  if(text.includes('MODE_EXTRA_RESULT'))result.extra=true;
   if(text.includes('MODE_YAML')){process.stdout.write('protocol: invalid');process.exit(0);}
 }
-process.stdout.write(JSON.stringify({protocol:request.protocol,request_id:request.request_id,result}));`;
+process.stdout.write(JSON.stringify(envelope));`;
 }
 
 test('unknown runtimes share portable rules, pins, confined inputs and offline Git packages',()=>{
@@ -94,7 +102,15 @@ for(const attempt of [()=>readHost(${JSON.stringify(secret)}),()=>writeHost(${JS
     assert.equal(JSON.parse(mismatch.stderr).diagnostics[0].data.rule,'route-contract');
     writeFileSync(join(project,'app','server.zen'),'route GET /health\n');
 
-    for (const [mode,detail] of [['PARTIAL','runtime-incomplete'],['MISSING','rules-result-missing'],['WRONG_ID','runtime-response-mismatch'],['WRONG_VERSION','runtime-response-mismatch'],['YAML','runtime-response-invalid']]) {
+    for (const [mode, detail] of [
+      ['PARTIAL', 'runtime-incomplete'],
+      ['MISSING', 'rules-result-missing'],
+      ['WRONG_ID', 'runtime-response-mismatch'],
+      ['WRONG_VERSION', 'runtime-response-mismatch'],
+      ['EXTRA_ENVELOPE', 'runtime-response-invalid'],
+      ['EXTRA_RESULT', 'runtime-result-invalid'],
+      ['YAML', 'runtime-response-invalid'],
+    ]) {
       writeFileSync(join(project,'app','server.zen'),`route GET /health\nMODE_${mode}\n`);
       refused(run(project,['runtime','check','--component','zen'],cache),detail);
     }
@@ -190,12 +206,145 @@ test('init creates a reviewable config and refuses to overwrite it',()=>{
   }finally{rmSync(root,{recursive:true,force:true});}
 });
 
+test('a shared lock pins each platform independently',()=>{
+  const root=mkdtempSync(join(process.env.BB_THREAD_STORAGE??tmpdir(),'lekalo-platform-lock-'));
+  try{
+    const cache=join(root,'cache');
+    mkdirSync(join(root,'src'));
+    mkdirSync(join(root,'other'));
+    writeFileSync(join(root,'runtime.mjs'),runtime('multi-platform-runtime','[]'));
+    const config={schema:'lekalo/runtime-config/v1',components:{app:{path:'src',runtime:{command:['node','runtime.mjs']}}}};
+    const configFile=join(root,'lekalo.yaml'), lockFile=join(root,'lekalo.runtime.lock');
+    emit(configFile,config);
+    const legacy=ok(run(root,['runtime','lock'],cache)).lock;
+    const shared=ok(run(root,['runtime','lock','--platform'],cache)).lock;
+    assert.equal(shared.schema,'lekalo/runtime-lock/v3');
+    const [host]=Object.keys(shared.platforms);
+    assert.match(host,/^[a-z0-9_]+-[a-z0-9_]+$/);
+    assert.deepEqual(shared.platforms[host],legacy);
+    const foreign=host.startsWith('linux-')?'windows-x86_64':'linux-x86_64';
+    shared.platforms[foreign]=structuredClone(legacy);
+    shared.platforms[foreign].components.app.runtime.files['0']=`sha256:${'a'.repeat(64)}`;
+    emit(lockFile,shared);
+    ok(run(root,['runtime','check'],cache));
+    assert.deepEqual(ok(run(root,['runtime','lock','--offline'],cache)).lock,shared);
+    assert.deepEqual(ok(run(root,['runtime','restore'],cache)).lock,shared);
+    assert.deepEqual(ok(run(root,['runtime','lock'],cache)).lock,shared);
+
+    const missing=structuredClone(shared);
+    delete missing.platforms[host];
+    emit(lockFile,missing);
+    refused(run(root,['runtime','check'],cache),'lock-platform-unavailable');
+    assert.deepEqual(ok(run(root,['runtime','lock','--platform'],cache)).lock,shared);
+
+    const tampered=structuredClone(shared);
+    tampered.platforms[host].components.app.runtime.files['0']=`sha256:${'b'.repeat(64)}`;
+    emit(lockFile,tampered);
+    refused(run(root,['runtime','check'],cache),'runtime-changed');
+    emit(lockFile,shared);
+    const entry=join(root,'runtime.mjs');
+    const original=readFileSync(entry);
+    writeFileSync(entry,original.toString().replace("version:'1.0.0'","version:'2.0.0'"));
+    const priorComposition=readFileSync(lockFile);
+    refused(run(root,['runtime','lock','--platform'],cache),'lock-platform-composition-changed');
+    assert.deepEqual(readFileSync(lockFile),priorComposition);
+    writeFileSync(entry,original);
+    config.components.app.path='other';
+    emit(configFile,config);
+    const before=readFileSync(lockFile);
+    refused(run(root,['runtime','lock','--platform'],cache),'lock-platform-config-changed');
+    assert.deepEqual(readFileSync(lockFile),before);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('runtime lock distinguishes executable and provider exit failures', () => {
+  const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-runtime-start-'));
+  const project = join(scratch, 'project');
+  const cache = join(scratch, 'cache');
+  try {
+    mkdirSync(join(project, 'app'), {recursive: true});
+    const configFile = join(project, 'lekalo.yaml');
+    const lockFile = join(project, 'lekalo.runtime.lock');
+    const entry = join(scratch, 'provider.mjs');
+    const config = {schema: 'lekalo/runtime-config/v1', components: {
+      app: {path: 'app', runtime: {command: [process.execPath, entry]}},
+    }};
+    const cases = [
+      ['executable-missing', [join(scratch, 'missing-executable')], null],
+      ['runtime-exit-failed', [process.execPath, entry], 'process.exit(7);'],
+    ];
+    if (process.platform === 'win32') {
+      // Synthesize the exact signed NTSTATUS for a loader failure on Windows.
+      cases.push(['runtime-dll-not-found', [process.execPath, entry], 'process.exit(-1073741515);']);
+    }
+    const lock = () => run(project, ['runtime', 'lock'], cache);
+    for (const [detail, command, source] of cases) {
+      config.components.app.runtime.command = command;
+      if (source !== null) writeFileSync(entry, source);
+      emit(configFile, config);
+      const result = lock();
+      assert.equal(result.status, 1, result.stderr || result.stdout);
+      refused(result, detail);
+      assert(!existsSync(lockFile), detail);
+    }
+    writeFileSync(entry, runtime('startup-fixture', '[]'));
+    config.components.app.runtime.command = [process.execPath, entry];
+    emit(configFile, config);
+    ok(lock());
+    const before = readFileSync(lockFile);
+    for (const [detail, command, source] of cases) {
+      config.components.app.runtime.command = command;
+      if (source !== null) writeFileSync(entry, source);
+      emit(configFile, config);
+      const result = lock();
+      assert.equal(result.status, 1, result.stderr || result.stdout);
+      refused(result, detail);
+      assert.deepEqual(readFileSync(lockFile), before, detail);
+    }
+  } finally {
+    rmSync(scratch, {recursive: true, force: true});
+  }
+});
+
+test('runtime lock names missing bubblewrap', {
+  skip: process.platform !== 'linux' || existsSync('/usr/bin/bwrap'),
+}, () => {
+  const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-missing-bwrap-'));
+  const project = join(scratch, 'project');
+  const cache = join(scratch, 'cache');
+  try {
+    mkdirSync(join(project, 'app'), {recursive: true});
+    const entry = join(scratch, 'provider.mjs');
+    writeFileSync(entry, runtime('startup-fixture', '[]'));
+    emit(join(project, 'lekalo.yaml'), {schema: 'lekalo/runtime-config/v1', components: {
+      app: {path: 'app', runtime: {command: [process.execPath, entry]}},
+    }});
+    const lock = () => run(project, ['runtime', 'lock'], cache);
+    const lockFile = join(project, 'lekalo.runtime.lock');
+    const assertMissingBubblewrap = () => {
+      const result = lock();
+      assert.equal(result.status, 1, result.stderr || result.stdout);
+      refused(result, 'runtime-bubblewrap-missing');
+    };
+    assertMissingBubblewrap();
+    assert(!existsSync(lockFile));
+    writeFileSync(lockFile, 'existing lock bytes');
+    assertMissingBubblewrap();
+    assert.equal(readFileSync(lockFile, 'utf8'), 'existing lock bytes');
+  } finally {
+    rmSync(scratch, {recursive: true, force: true});
+  }
+});
+
 test('published schema owns the open configuration and wire shapes',async()=>{
   const require=createRequire(import.meta.url);
   const {default:Ajv2020}=require('ajv/dist/2020');
   assert.equal(require('ajv/package.json').version,'8.20.0');
   const schema=JSON.parse(readFileSync(new URL('../contracts/external-runtime.schema.v1.json',import.meta.url),'utf8'));
   const ajv=new Ajv2020({strict:false,allErrors:true});
+  const platformSchema=JSON.parse(readFileSync(new URL('../contracts/runtime-platform-lock.schema.v1.3.1.json',import.meta.url),'utf8'));
+  const validatePlatform=new Ajv2020({strict:true}).compile(platformSchema);
+  assert(!validatePlatform({schema:'lekalo/runtime-lock/v3',config_digest:`sha256:${'a'.repeat(64)}`,platforms:{}}));
   ajv.addSchema(schema);
   const valid=(kind,value)=>ajv.validate(`${schema.$id}#/$defs/${kind}`,value);
   const config={schema:'lekalo/runtime-config/v1',components:{unknown:{path:'src',runtime:'gh/anybody/never-seen-language',rules:['gh/another/portable-rules']}}};
