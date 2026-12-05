@@ -44,6 +44,34 @@ try {
   const upgraded=fs.readFileSync(join(legacy,'AGENTS.md'),'utf8');assert.ok(upgraded.startsWith('Keep prefix\n'));assert.ok(upgraded.endsWith('Keep suffix\n'));
   const manual=fixture('previous-manual-edit');fs.mkdirSync(join(manual,'.agents'));fs.writeFileSync(join(manual,'.agents/lekalo.md'),legacyHeader+legacyBody+'Manual change\n');refused(manual,[],'prompt-content-conflict');
   const forgedBody=legacyBody+'Unrecognized body\n',forgedDigest=createHash('sha256').update(forgedBody).digest('hex');fs.writeFileSync(join(manual,'.agents/lekalo.md'),legacyHeader.replace(legacyDigest,forgedDigest)+forgedBody);refused(manual,[],'prompt-content-conflict');cases.push('previous-template-upgrade-and-manual-edit-custody');
+  // These bytes came from the checksummed Linux v1.3.1 release installer.
+  const shipped = join(repo, 'tests/fixtures/install-prompt/v1.3.1');
+  for (const [label, eol] of [['lf', '\n'], ['crlf', '\r\n']]) {
+    const released = fixture('released-1.3.1-' + label);
+    const releasedPrompt = join(released, '.agents/lekalo.md');
+    const releasedAgents = join(released, 'AGENTS.md');
+    fs.mkdirSync(join(released, '.agents'));
+    const bytes = name => fs.readFileSync(join(shipped, name), 'utf8').replaceAll('\r\n', '\n').replaceAll('\n', eol);
+    const originalPrompt = bytes('prompt.txt');
+    const originalBlock = bytes('agents.txt');
+    const outside = '# Local instructions' + eol;
+    fs.writeFileSync(releasedPrompt, originalPrompt);
+    fs.writeFileSync(releasedAgents, outside + originalBlock + outside);
+    refused(released, ['--check'], 'prompt-stale');
+    fs.writeFileSync(releasedPrompt, originalPrompt + 'A local note.' + eol);
+    refused(released, [], 'prompt-content-conflict');
+    fs.writeFileSync(releasedPrompt, originalPrompt);
+    fs.writeFileSync(releasedAgents, outside + originalBlock.replace('Read [', 'Local edit [') + outside);
+    refused(released, [], 'prompt-section-conflict');
+    fs.writeFileSync(releasedAgents, outside + originalBlock + outside);
+    assert.equal(cli(released).state, 'updated');
+    assert.equal(cli(released, ['--check']).state, 'current');
+    assert.equal(cli(released).state, 'current');
+    const after = fs.readFileSync(releasedAgents, 'utf8');
+    assert(after.startsWith(outside) && after.endsWith(outside));
+    assert(!after.replaceAll(eol, '').includes('\n'));
+    cases.push('release-1.3.1-upgrade-and-conflicts-' + label);
+  }
   const link=fixture('linked-home'),outside=fixture('outside');fs.writeFileSync(join(outside,'sentinel'),'unchanged');fs.symlinkSync(outside,join(link,'.agents'),process.platform==='win32'?'junction':'dir');
   // Inventory does not follow the deliberately denied junction.
   refused(link,['--force'],'prompt-path-unconfined');assert.equal(fs.readFileSync(join(outside,'sentinel'),'utf8'),'unchanged');cases.push('linked-home-refused');

@@ -13,6 +13,9 @@ const BODY: &str = include_str!("agent_prompt.md");
 // establish ownership. This permits an ordinary upgrade without discarding edits.
 const PREVIOUS_BODY_DIGEST: &str =
     "sha256:10ce92c1bab330cb7b1fb8822bd10f87e1d660429ca16ac930c613f401fc46f3";
+// Body emitted by the checksummed v1.3.1 release binary.
+const RELEASE_131_BODY_DIGEST: &str =
+    "sha256:86357dcf195d9830f5d64d12b95ecf92e734c9fa38acab3aa715943243553fdc";
 const POINTER: &str = "Read [.agents/lekalo.md](.agents/lekalo.md) before working with Lekalo.\nThis instruction describes the CLI and authority boundaries; it grants no additional permission.\n";
 
 #[derive(Debug, Subcommand)]
@@ -79,8 +82,8 @@ fn owned(text: &str, expected_body: &str) -> bool {
     let Some(content) = fields[2].strip_prefix("content=") else {
         return false;
     };
-    let recognized =
-        content == digest(BODY.replace("\r\n", "\n").as_bytes()) || content == PREVIOUS_BODY_DIGEST;
+    let recognized = content == digest(BODY.replace("\r\n", "\n").as_bytes())
+        || [PREVIOUS_BODY_DIGEST, RELEASE_131_BODY_DIGEST].contains(&content);
     recognized
         && canonical_release(fields[0])
         && fields[1]

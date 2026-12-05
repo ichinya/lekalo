@@ -173,9 +173,9 @@ mod tests {
     use serde_json::{json, Value};
 
     fn route() -> Value {
-        json!({"provider":"fastapi","rules_revision":"fastapi-static-v1","policy_digest":format!("sha256:{}","a".repeat(64)),
-            "method":"GET","path":"/items","application_native":"app","handler_native":"handler","registration_path":"src/main.py","registration_line":3,
-            "sources":[{"path":"src/handler.py","source_digest":format!("sha256:{}","b".repeat(64))},{"path":"src/main.py","source_digest":format!("sha256:{}","c".repeat(64))}],"confidence":"high"})
+        json!({"provider":"example-routes","rules_revision":"example-routes-v1","policy_digest":format!("sha256:{}","a".repeat(64)),
+            "method":"GET","path":"/items","application_native":"app","handler_native":"handler","registration_path":"src/main.src","registration_line":3,
+            "sources":[{"path":"src/handler.src","source_digest":format!("sha256:{}","b".repeat(64))},{"path":"src/main.src","source_digest":format!("sha256:{}","c".repeat(64))}],"confidence":"high"})
     }
     #[test]
     fn route_metadata_is_closed_bounded_and_source_bound() {
@@ -184,7 +184,7 @@ mod tests {
             .unwrap()
             .valid());
         let mut unicode = valid.clone();
-        let path = format!("src/{}.py", "界".repeat(180));
+        let path = format!("src/{}.src", "界".repeat(180));
         unicode["registration_path"] = json!(path);
         unicode["sources"] =
             json!([{"path": path,"source_digest":format!("sha256:{}","b".repeat(64))}]);
@@ -199,9 +199,9 @@ mod tests {
         for (key, value) in [
             ("method", json!("CONNECT")),
             ("path", json!("relative")),
-            ("registration_path", json!("../outside.py")),
+            ("registration_path", json!("../outside.src")),
             ("registration_line", json!(0)),
-            ("provider", json!("FastAPI")),
+            ("provider", json!("ExampleRoutes")),
         ] {
             let mut v = valid.clone();
             v[key] = value;
@@ -228,7 +228,7 @@ mod tests {
     }
     #[test]
     fn producer_policy_claim_requires_exact_user_owned_enabled_configuration() {
-        let policy = json!({"schema":"lekalo/framework-policy","version":1,"providers":[{"id":"fastapi","state":"enabled"}]});
+        let policy = json!({"schema":"lekalo/framework-policy","version":1,"providers":[{"id":"example-routes","state":"enabled"}]});
         let digest = format!(
             "sha256:{}",
             crate::digest::sha256_hex(
@@ -238,29 +238,29 @@ mod tests {
             )
         );
         let args = vec!["--lekalo-framework-policy-json".into(), policy.to_string()];
-        assert!(authorized_policy(&args, "fastapi", &digest));
-        assert!(!authorized_policy(&[], "fastapi", &digest));
+        assert!(authorized_policy(&args, "example-routes", &digest));
+        assert!(!authorized_policy(&[], "example-routes", &digest));
         assert!(!authorized_policy(&args, "other", &digest));
-        assert!(!authorized_policy(&args, "fastapi", "sha256:wrong"));
+        assert!(!authorized_policy(&args, "example-routes", "sha256:wrong"));
         let mut duplicate = args.clone();
         duplicate.extend(args.clone());
-        assert!(!authorized_policy(&duplicate, "fastapi", &digest));
+        assert!(!authorized_policy(&duplicate, "example-routes", &digest));
         for raw in [
             policy.to_string().replace("enabled", "disabled"),
             policy.to_string().replace("\"version\":1", "\"version\":2"),
             r#"{"providers":[],"providers":[],"schema":"lekalo/framework-policy","version":1}"#.to_owned(),
-            json!({"schema":"lekalo/framework-policy","version":1,"providers":[{"id":"fastapi","state":"enabled","extra":1}]}).to_string(),
+            json!({"schema":"lekalo/framework-policy","version":1,"providers":[{"id":"example-routes","state":"enabled","extra":1}]}).to_string(),
         ] {
-            assert!(!authorized_policy(&[args[0].clone(), raw], "fastapi", &digest));
+            assert!(!authorized_policy(&[args[0].clone(), raw], "example-routes", &digest));
         }
     }
     #[test]
     fn http_successor_rejects_route_facts_on_predecessors_and_non_handlers() {
         let signature = format!("sha256:{}", "d".repeat(64));
-        let native = json!({"native":"handler","qualified_name":"shop.items","family":"function","path":"src/handler.py","line":1,"end_line":5,"slot":"static","declaration_only":false,"signature":signature});
+        let native = json!({"native":"handler","qualified_name":"shop.items","family":"function","path":"src/handler.src","line":1,"end_line":5,"slot":"static","declaration_only":false,"signature":signature});
         let response = json!({"protocol":"lekalo.target/v1","protocol_version":"1.2.0","operation":"scan","status":"ok","request_id":format!("req-{}","0".repeat(64)),
-            "evidence":{"adapter":{"id":"python","version":"0.1.0","digest":format!("sha256:{}","0".repeat(64))},"scan_profile_digest":format!("sha256:{}","1".repeat(64)),"native_uncertainty":[]},
-            "result":{"entries":[{"path":"src/handler.py","kind":"endpoint","detail":json!({"s":"shop.items","n":"handler"}).to_string(),"evidence":{"signature":signature,"source_digest":format!("sha256:{}","b".repeat(64)),"native_symbols":[native],"http_routes":[route()]}}],"truncated":false}});
+            "evidence":{"adapter":{"id":"example","version":"0.1.0","digest":format!("sha256:{}","0".repeat(64))},"scan_profile_digest":format!("sha256:{}","1".repeat(64)),"native_uncertainty":[]},
+            "result":{"entries":[{"path":"src/handler.src","kind":"endpoint","detail":json!({"s":"shop.items","n":"handler"}).to_string(),"evidence":{"signature":signature,"source_digest":format!("sha256:{}","b".repeat(64)),"native_symbols":[native],"http_routes":[route()]}}],"truncated":false}});
         let decode = |v: &Value| {
             crate::target_protocol::wire::decode_response(&serde_json::to_vec(v).unwrap())
         };
@@ -281,7 +281,7 @@ mod tests {
         v["result"]["entries"][0]["evidence"]["http_routes"][0]["operation_id"] = Value::Null;
         assert!(decode(&v).is_err());
         let mut v = response.clone();
-        v["evidence"]["native_uncertainty"] = json!([{"path":"src/main.py","kind":"framework-route","detail":"dynamic-prefix","line":3,"source_digest":format!("sha256:{}","c".repeat(64))}]);
+        v["evidence"]["native_uncertainty"] = json!([{"path":"src/main.src","kind":"framework-route","detail":"dynamic-prefix","line":3,"source_digest":format!("sha256:{}","c".repeat(64))}]);
         assert!(decode(&v).is_ok());
     }
 }
