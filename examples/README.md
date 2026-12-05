@@ -2,13 +2,14 @@
 
 Status: maintained synthetic Node and Laravel HTTP/PostgreSQL references for [issue #109](https://github.com/ichinya/lekalo/issues/109). Owner: reference-project maintainers. These are small onboarding/conformance examples, not a mandatory application architecture.
 
-One canonical [Lekalo Model](planner-shared/lekalo/project.yaml), [HTTP profile](planner-shared/reference-matrix.json), [portable HTTP scenario corpus](planner-shared/scenarios.json), SQL schema and deterministic seed are shared by both targets. The model was derived from the existing public routes fixture; that historical fixture remains a separate regression input. `reference-projects.lock.json` pins exact shared/example bytes, dependency locks and native adapter manifests. Standalone exports verify the committed inputs offline and record both adapter manifest digests in `reference-revision.json`. When a manifest is provisioned, the exporter also checks its bytes. The package integration gate checks both installed manifests.
+One canonical [Lekalo Model](planner-shared/lekalo/project.yaml), [HTTP profile](planner-shared/reference-matrix.json), [portable HTTP scenario corpus](planner-shared/scenarios.json), SQL schema and deterministic seed are shared by both targets. The model was derived from the existing public routes fixture; that historical fixture remains a separate regression input. `reference-projects.lock.json` pins the core-owned inputs and native adapter manifests. The Laravel application and its Composer lock come from the Git revision of `lekalo-php-laravel` in `external-tools.lock.json`. The first Laravel export fetches the package. Subsequent exports can use the local cache offline. The export records the owner commit, file digests and both adapter manifest digests in `reference-revision.json`. When a manifest is provisioned, the exporter also checks its bytes. The package integration gate checks both installed manifests.
 
 ## Quickstart
 
 Prerequisites: Docker Compose, Node 24 and Composer with PHP >=8.3. Run from the repository root. Dependency installation is explicit setup, before verification:
 
 ```sh
+node scripts/materialize-reference-project.mjs laravel examples/planner-laravel
 npm ci --ignore-scripts --no-audit --no-fund --prefix examples/planner-node
 composer install --no-interaction --prefer-dist --no-scripts --working-dir examples/planner-laravel
 docker compose -p lekalo-reference-109 -f examples/compose.yaml up -d --build
@@ -23,7 +24,7 @@ curl -H 'X-Actor: user-a' -H 'X-Tenant: workspace-a' http://127.0.0.1:56330/plan
 curl -H 'X-Actor: user-a' -H 'X-Tenant: workspace-a' -H 'Idempotency-Key: first-plan' -H 'Content-Type: application/json' -d '{"task_id":"00000000-0000-4000-8000-000000000001","planned_for":"2026-01-02"}' http://127.0.0.1:56330/planning
 ```
 
-The curl commands above use Bash quoting. Use `curl.exe` in Windows PowerShell when `curl` is its web-request alias and adapt native JSON argument quoting for your PowerShell version. The [Node](planner-node/README.md) and [Laravel](planner-laravel/README.md) pages document standalone local exports, database setup and exact differences. Both implement the same profile; move/complete/count operations are outside this reference revision and are not included in its canonical model. Unsupported operations are not silently counted as passed.
+The curl commands above use Bash quoting. Use `curl.exe` in Windows PowerShell when `curl` is its web-request alias and adapt native JSON argument quoting for your PowerShell version. The [Node](planner-node/README.md) and [Laravel](https://github.com/ichinya/lekalo-php-laravel/tree/main/examples/planner-laravel) pages document standalone local exports, database setup and exact differences. Both implement the same profile; move/complete/count operations are outside this reference revision and are not included in its canonical model. Unsupported operations are not silently counted as passed.
 
 ## Conformance
 
@@ -69,4 +70,4 @@ Go and Rust examples remain deferred behind [#67](https://github.com/ichinya/lek
 docker compose -p lekalo-reference-109 -f examples/compose.yaml -f examples/extraction.compose.yaml down --volumes --remove-orphans
 ```
 
-The PostgreSQL container has disposable storage; removing it resets the synthetic database. A deliberate source/model/lock change requires reviewing the diff and explicitly running `node scripts/update-reference-projects.mjs`, then rerunning checks. Restart the application containers after editing maintained source (`docker compose -p lekalo-reference-109 -f examples/compose.yaml restart node laravel laravel-peer`): Node does not hot-reload a bind-mounted file. Schema/seed changes require the documented disposable-runtime cleanup and a fresh initialization. The updater never runs as part of verification. Never refresh a lock merely to hide unexpected drift.
+The PostgreSQL container has disposable storage; removing it resets the synthetic database. A deliberate source/model/lock change requires reviewing the diff and explicitly running `node scripts/update-reference-projects.mjs`, then rerunning checks. When updating Laravel, change the application in `lekalo-php-laravel`, advance the package pin in the core and export into a fresh directory. Restart the application containers after editing the local development copy (`docker compose -p lekalo-reference-109 -f examples/compose.yaml restart node laravel laravel-peer`): Node does not hot-reload a bind-mounted file. Schema/seed changes require the documented disposable-runtime cleanup and a fresh initialization. The updater never runs as part of verification. Never refresh a lock merely to hide unexpected drift.

@@ -58,3 +58,6 @@ sdk/go/bin/
 /tests/fixtures/python-scan/fastapi/
 /tests/fixtures/python-scan/model/
 /tests/fixtures/python-scan/standalone/
+
+# Disposable standalone export used by the shared reference Compose project.
+/examples/planner-laravel/

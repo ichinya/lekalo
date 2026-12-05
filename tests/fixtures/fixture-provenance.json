@@ -214,6 +214,11 @@
       "origin": "synthetic"
     },
     {
+      "family": "install-prompt",
+      "origin": "synthetic",
+      "note": "The Lekalo v1.3.1 release CLI generated these managed instruction files in an empty test project for installer upgrade checks."
+    },
+    {
       "family": "invariant-transition",
       "origin": "synthetic"
     },
