@@ -12,6 +12,7 @@
 //! Every violation is one registered diagnostic over the typed rule
 //! set with no partial result. Pure and read-only.
 
+use super::derivation::{declared_column_type, ColumnType};
 use super::diagnostic::{self, DOMAIN_INVALID, PROJECTION_INVALID, RELATION_INVALID};
 use super::entity::{DomainEntity, DomainType};
 use super::id::{EntityKey, StorageName};
@@ -537,7 +538,7 @@ fn check_index(
                 column,
                 &mut BTreeSet::new(),
             )?
-            .map(|render| super::projection::StorageType::is_textual(render_family(&render)));
+            .map(|ty| super::projection::StorageType::is_textual(ty.family()));
             if textual != Some(true) {
                 return Err(projection_invalid_subject(
                     "fulltext-textual-only",
@@ -566,7 +567,7 @@ fn check_index(
             else {
                 continue;
             };
-            let family = render_family(&declared);
+            let family = declared.family();
             let textual = super::projection::StorageType::is_textual(family);
             let blob = super::projection::StorageType::is_blob_family(family);
             let declared_prefix = index
@@ -613,29 +614,29 @@ fn check_index(
 /// requires the prefix. Byte width is the character bound times 4
 /// (utf8mb4 worst case) for textual families; binary families count
 /// bytes directly (round-4 review F-3).
-fn prefix_required_family(render: &str) -> bool {
-    const INNODB_KEY_CAP_BYTES: u64 = 3072;
-    let family = render_family(render);
-    let width = render.find('(').and_then(|open| {
-        let close = render.rfind(')')?;
-        render[open + 1..close].trim().parse::<u64>().ok()
-    });
-    match family {
-        // Unbounded textual families: always require a prefix.
-        "text" | "tinytext" | "mediumtext" | "longtext" => true,
-        // `varchar(n)`/`char(n)`: prefix required when the utf8mb4
-        // byte width can exceed the key cap.
-        "varchar" | "char" | "string" => width
-            .map(|length| length * 4 > INNODB_KEY_CAP_BYTES)
-            .unwrap_or(true),
-        // Sized binary fits when the byte width fits the cap; bare
-        // `binary`/`varbinary` (no width) is unbounded → prefix.
-        "binary" | "varbinary" => width
-            .map(|length| length > INNODB_KEY_CAP_BYTES)
-            .unwrap_or(true),
-        // Unbounded blob families: always require a prefix.
-        "blob" | "tinyblob" | "mediumblob" | "longblob" => true,
-        _ => false,
+fn prefix_required_family(ty: &ColumnType<'_>) -> bool {
+    const INNODB_KEY_CAP_BYTES: i64 = 3072;
+    match ty {
+        ColumnType::Sized("varchar" | "char" | "string", length) => {
+            *length > INNODB_KEY_CAP_BYTES / 4
+        }
+        ColumnType::Sized("binary" | "varbinary", length) => *length > INNODB_KEY_CAP_BYTES,
+        _ => matches!(
+            ty.family(),
+            "text"
+                | "tinytext"
+                | "mediumtext"
+                | "longtext"
+                | "varchar"
+                | "char"
+                | "string"
+                | "binary"
+                | "varbinary"
+                | "blob"
+                | "tinyblob"
+                | "mediumblob"
+                | "longblob"
+        ),
     }
 }
 
@@ -647,14 +648,14 @@ fn prefix_required_family(render: &str) -> bool {
 /// Foreign-key and polymorphic key columns derive from the referenced
 /// table's single-column primary key and resolve through the same
 /// render at the referenced side.
-fn index_column_type(
+fn index_column_type<'a>(
     attachment: &StorageProjectionAttachment,
-    projection: &Projection,
-    table: &super::projection::Table,
+    projection: &'a Projection,
+    table: &'a super::projection::Table,
     entity: &DomainEntity,
     column: &StorageName,
     visited: &mut BTreeSet<(EntityKey, StorageName)>,
-) -> Result<Option<String>, DiagnosticSet> {
+) -> Result<Option<ColumnType<'a>>, DiagnosticSet> {
     // The grammar legally admits pk→fk cycles (a primary key may name
     // a foreign-key column), so the recursion carries a visited set
     // of `(entity, column)` pairs: a revisited pair proves a cyclic
@@ -668,39 +669,8 @@ fn index_column_type(
             table.entity().as_str(),
         ));
     }
-    let namespace = projection.namespace();
-    for field in entity.fields() {
-        if field.name().as_str() == column.as_str() {
-            return super::derivation::render_type(namespace, field.field_type()).map(Some);
-        }
-    }
-    for technical in table.technical_columns() {
-        if technical.name() == column {
-            return Ok(Some(technical.storage_type().as_str().to_owned()));
-        }
-    }
-    for generated in table.generated_columns() {
-        if generated.name() == column {
-            return Ok(Some(
-                generated
-                    .storage_type()
-                    .map(|storage_type| storage_type.as_str().to_owned())
-                    .unwrap_or_else(|| namespace.big_integer().to_owned()),
-            ));
-        }
-    }
-    if let Some((tenant, storage_type)) = table.tenant_key() {
-        if tenant == column {
-            return Ok(Some(storage_type.as_str().to_owned()));
-        }
-    }
-    if let Some((created_at, updated_at)) = table.timestamps() {
-        if created_at == column || updated_at == column {
-            return Ok(Some(namespace.instant().to_owned()));
-        }
-    }
-    if table.soft_delete() == Some(column) {
-        return Ok(Some(namespace.instant().to_owned()));
+    if let Some(ty) = declared_column_type(projection.namespace(), table, entity, column) {
+        return Ok(Some(ty));
     }
     // Foreign-key and polymorphic key columns derive from the
     // referenced table's single-column primary key: resolve through
@@ -747,13 +717,6 @@ fn index_column_type(
         );
     }
     Ok(None)
-}
-
-/// Reduce one namespace render to its base family token:
-/// `varchar(200)` → `varchar`, `bigint unsigned` → `bigint`.
-fn render_family(render: &str) -> &str {
-    let base = render.split('(').next().unwrap_or(render);
-    base.split(' ').next().unwrap_or(base)
 }
 
 /// Join-level rules: each join materializes one many-to-many relation
