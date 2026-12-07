@@ -31,7 +31,7 @@ pub type Snapshot = BTreeMap<String, String>;
 pub(super) fn snapshot_all(fs: &crate::project_fs::Fs) -> Result<Snapshot, SnapshotRejection> {
     let mut out = Snapshot::new();
     let entries = bounded_entries(fs, "")?;
-    walk_entries(fs, "", &entries, &mut out, &mut 0, true)?;
+    walk_entries(fs, "", &entries, &mut out, &mut 0, true, &[])?;
     Ok(out)
 }
 
@@ -50,7 +50,7 @@ pub fn snapshot_scope(
     scope: &str,
     out: &mut Snapshot,
 ) -> Result<(), SnapshotRejection> {
-    snapshot_scope_bounded(fs, scope, out, &mut 0, false)
+    snapshot_scope_bounded(fs, scope, out, &mut 0, false, &[])
 }
 
 fn snapshot_scope_bounded(
@@ -59,6 +59,7 @@ fn snapshot_scope_bounded(
     out: &mut Snapshot,
     bytes: &mut usize,
     read: bool,
+    exclusions: &[String],
 ) -> Result<(), SnapshotRejection> {
     let valid = if read {
         scopes::is_read_scope(scope)
@@ -67,6 +68,9 @@ fn snapshot_scope_bounded(
     };
     if !valid {
         return Err(SnapshotRejection::Scope);
+    }
+    if excluded(scope.strip_suffix("/**").unwrap_or(scope), exclusions) {
+        return Ok(());
     }
     let parts: Vec<&str> = scope.split('/').collect();
     let recursive = parts.last() == Some(&"**");
@@ -84,7 +88,7 @@ fn snapshot_scope_bounded(
         match bounded_entries(fs, &dir) {
             Ok(entries) => {
                 out.insert(dir.clone(), DIRECTORY.to_owned());
-                walk_entries(fs, &dir, &entries, out, bytes, read)?;
+                walk_entries(fs, &dir, &entries, out, bytes, read, exclusions)?;
             }
             Err(SnapshotRejection::Missing) => {}
             Err(error) => return Err(error),
@@ -107,6 +111,15 @@ fn snapshot_scope_bounded(
     Ok(())
 }
 
+fn excluded(path: &str, exclusions: &[String]) -> bool {
+    exclusions.iter().any(|base| {
+        path == base
+            || path
+                .strip_prefix(base.as_str())
+                .is_some_and(|tail| tail.starts_with('/'))
+    })
+}
+
 /// Walk one directory's already-listed entries recursively, recording every
 /// regular file.
 fn walk_entries(
@@ -116,17 +129,21 @@ fn walk_entries(
     out: &mut Snapshot,
     bytes: &mut usize,
     read: bool,
+    exclusions: &[String],
 ) -> Result<(), SnapshotRejection> {
     let mut spellings = std::collections::BTreeSet::new();
     for (child, kind) in entries {
-        if read && !spellings.insert(child.to_ascii_lowercase()) {
-            return Err(SnapshotRejection::Scope);
-        }
         let logical = if dir.is_empty() {
             child.clone()
         } else {
             format!("{dir}/{child}")
         };
+        if excluded(&logical, exclusions) {
+            continue;
+        }
+        if read && !spellings.insert(child.to_ascii_lowercase()) {
+            return Err(SnapshotRejection::Scope);
+        }
         let valid = if read {
             scopes::is_read_path(&logical)
         } else {
@@ -145,7 +162,7 @@ fn walk_entries(
             crate::project_fs::EntryType::Directory => {
                 out.insert(logical.clone(), DIRECTORY.to_owned());
                 let nested = bounded_entries(fs, &logical)?;
-                walk_entries(fs, &logical, &nested, out, bytes, read)?;
+                walk_entries(fs, &logical, &nested, out, bytes, read, exclusions)?;
             }
             // Symlinks and special entries are hostile inside a declared
             // write scope: refuse rather than verify around them.
@@ -174,6 +191,9 @@ fn record_file(
     out: &mut Snapshot,
     observed_bytes: &mut usize,
 ) -> Result<(), SnapshotRejection> {
+    if out.contains_key(logical) {
+        return Ok(());
+    }
     let (dir, name) = split_logical(logical).ok_or(SnapshotRejection::Scope)?;
     match fs.read_file_opt(&dir, &name, super::version::MAX_FILE_BYTES) {
         Ok(Some(bytes)) => {
@@ -184,14 +204,20 @@ fn record_file(
             out.insert(logical.to_owned(), sha256_hex(&bytes));
         }
         Ok(None) => return Err(SnapshotRejection::Io),
-        Err(crate::project_fs::FsErrorKind::Limit { .. }) => return Err(SnapshotRejection::Limit),
+        Err(crate::project_fs::FsErrorKind::Limit { max, found }) => {
+            return Err(SnapshotRejection::FileSize {
+                path: logical.to_owned(),
+                found,
+                limit: max as u64,
+            })
+        }
         Err(_) => return Err(SnapshotRejection::Io),
     }
     Ok(())
 }
 
 /// Why a scope snapshot could not be taken.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SnapshotRejection {
     /// The named root is absent; internal walks treat this as unverified.
     Missing,
@@ -200,6 +226,12 @@ pub enum SnapshotRejection {
     Scope,
     /// The scope holds more files than the verification bound.
     Limit,
+    /// An admitted file exceeds the per-file observation budget.
+    FileSize {
+        path: String,
+        found: u64,
+        limit: u64,
+    },
     /// The filesystem refused the walk.
     Io,
 }
@@ -210,7 +242,7 @@ impl SnapshotRejection {
         match self {
             Self::Missing => "verification-io",
             Self::Scope => "unverifiable-scope",
-            Self::Limit => "scope-limit",
+            Self::Limit | Self::FileSize { .. } => "scope-limit",
             Self::Io => "verification-io",
         }
     }
@@ -236,25 +268,34 @@ pub fn snapshot_scopes(
     fs: &crate::project_fs::Fs,
     write_scopes: &[String],
 ) -> Result<Snapshot, SnapshotRejection> {
-    snapshot_with_mode(fs, write_scopes, false)
+    snapshot_with_mode(fs, write_scopes, false, &[])
 }
 
 pub(super) fn snapshot_reads(
     fs: &crate::project_fs::Fs,
     scopes: &[String],
 ) -> Result<Snapshot, SnapshotRejection> {
-    snapshot_with_mode(fs, scopes, true)
+    snapshot_with_mode(fs, scopes, true, &[])
+}
+
+pub(super) fn snapshot_read_view(
+    fs: &crate::project_fs::Fs,
+    scopes: &[String],
+    exclusions: &[String],
+) -> Result<Snapshot, SnapshotRejection> {
+    snapshot_with_mode(fs, scopes, true, exclusions)
 }
 
 fn snapshot_with_mode(
     fs: &crate::project_fs::Fs,
     scopes: &[String],
     read: bool,
+    exclusions: &[String],
 ) -> Result<Snapshot, SnapshotRejection> {
     let mut out = Snapshot::new();
     let mut bytes = 0;
     for scope in scopes {
-        snapshot_scope_bounded(fs, scope, &mut out, &mut bytes, read)?;
+        snapshot_scope_bounded(fs, scope, &mut out, &mut bytes, read, exclusions)?;
     }
     Ok(out)
 }
@@ -408,6 +449,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn scan_exclusions_apply_before_observing_a_file_or_tree() {
+        let project = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(project.path().join("src/Assets")).unwrap();
+        std::fs::write(project.path().join("src/App.src"), b"source").unwrap();
+        let limit = super::super::version::MAX_FILE_BYTES as u64;
+        let found = limit + 17;
+        let path = "src/Assets/large.bin";
+        std::fs::File::create(project.path().join(path))
+            .unwrap()
+            .set_len(found)
+            .unwrap();
+        let fs = crate::project_fs::Fs::open(project.path()).unwrap();
+        let scopes = ["src/**".into(), "src/App.src".into(), path.into()];
+        assert_eq!(
+            snapshot_read_view(&fs, &scopes, &[]),
+            Err(SnapshotRejection::FileSize {
+                path: path.into(),
+                found,
+                limit
+            })
+        );
+        for exclude in [path, "src/Assets"] {
+            let snapshot = snapshot_read_view(&fs, &scopes, &[exclude.into()]).unwrap();
+            assert!(!snapshot.contains_key(path));
+            assert_eq!(snapshot["src/App.src"], sha256_hex(b"source"));
+        }
+    }
+
+    #[test]
     fn snapshots_bound_directory_depth_and_enumeration_before_recursing() {
         let project = tempfile::tempdir().unwrap();
         let mut directory = project.path().join("out");
@@ -427,7 +497,7 @@ mod tests {
         let fs = crate::project_fs::Fs::open(wide.path()).unwrap();
         assert!(matches!(
             fs.entries_bounded("", 1),
-            Err(crate::project_fs::FsErrorKind::Limit { max: 1 })
+            Err(crate::project_fs::FsErrorKind::Limit { max: 1, .. })
         ));
         assert_eq!(fs.entries_bounded("", 2).unwrap().len(), 2);
     }

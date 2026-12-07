@@ -53,3 +53,19 @@ for (const family of ['report', 'evidence', 'config', 'waivers', 'comparison']) 
   if (process.argv.includes('--check')) { if (readFileSync(filename, 'utf8') !== bytes) throw new Error(`schema drift: ${filename}`); }
   else writeFileSync(filename, bytes);
 }
+
+// Evidence v1.3.2 preserves case in the verified, project-relative source paths.
+// The original evidence schema and its predecessors keep their published bytes.
+const sourceEvidence = JSON.parse(readFileSync('contracts/ai-lint-evidence.schema.v0.6.4.json', 'utf8'));
+const sourceProtocol = JSON.parse(readFileSync('contracts/target-protocol.schema.v1.3.1.json', 'utf8'));
+sourceEvidence.$id = 'https://dev.lekalo/ai-lint-evidence.schema.v1.3.2.json';
+sourceEvidence.properties.schemaVersion.const = 'lekalo/ai-lint-evidence/v1.3.2';
+sourceEvidence.properties.identity.const = 'dev.lekalo.ai-lint-evidence@1.3.2';
+sourceEvidence.$defs.Source.properties.path = sourceProtocol.$defs.sourcePath;
+const sourceEvidenceFile = 'contracts/ai-lint-evidence.schema.v1.3.2.json';
+const sourceEvidenceBytes = JSON.stringify(sourceEvidence, null, 2) + '\n';
+if (process.argv.includes('--check')) {
+  if (readFileSync(sourceEvidenceFile, 'utf8') !== sourceEvidenceBytes) throw new Error('schema drift: ' + sourceEvidenceFile);
+} else {
+  writeFileSync(sourceEvidenceFile, sourceEvidenceBytes);
+}

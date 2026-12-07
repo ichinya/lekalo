@@ -96,6 +96,40 @@ for (const field of ["path", "scope"]) {
   if (!check("x".repeat(64)) || check("x".repeat(65))) failEarly("scope-bound", field);
 }
 
+// Check standalone evidence and the evidence actually admitted in a negotiated lint response.
+const evidence = JSON.parse(read("../tests/fixtures/ai-lint-evidence/golden/evidence.json"));
+const evidenceValidators = new Map();
+for (const version of ["0.6.4", "1.3.2"]) {
+  const schema = JSON.parse(read(`../contracts/ai-lint-evidence.schema.v${version}.json`));
+  evidenceValidators.set(`evidence-${version}`, ajv.compile(schema));
+}
+for (const version of ["1.1.0", "1.3.1"]) {
+  const protocol = JSON.parse(read(`../contracts/target-protocol.schema.v${version}.json`));
+  ajv.addSchema(protocol);
+  evidenceValidators.set(`wire-${version}`, ajv.getSchema(protocol.$id + "#/$defs/LintEvidence"));
+}
+
+function checkEvidencePath(version, path, acceptedBy) {
+  const document = structuredClone(evidence);
+  document.schemaVersion = `lekalo/ai-lint-evidence/v${version}`;
+  document.identity = `dev.lekalo.ai-lint-evidence@${version}`;
+  document.sources[0].path = path;
+  for (const [name, validate] of evidenceValidators) {
+    if (validate(document) !== acceptedBy.includes(name)) {
+      failEarly("lint-source-path", `${name} with evidence ${version} ${path}: ${ajv.errorsText(validate.errors)}`);
+    }
+  }
+}
+
+checkEvidencePath("0.6.4", "src/service.src", ["evidence-0.6.4", "wire-1.1.0", "wire-1.3.1"]);
+checkEvidencePath("0.6.4", "src/Service.src", []);
+for (const path of ["src/service.src", "src/Service.src", ".Generated/Service.src"]) {
+  checkEvidencePath("1.3.2", path, ["evidence-1.3.2", "wire-1.3.1"]);
+}
+for (const path of ["../Service.src", "/src/Service.src", "src/Service.", "src/Con.src", "A".repeat(65)]) {
+  checkEvidencePath("1.3.2", path, []);
+}
+
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value !== null && typeof value === "object") {

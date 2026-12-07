@@ -654,6 +654,18 @@ impl Sandbox {
         apply: bool,
         policy: SandboxPolicy,
     ) -> Result<Self, TargetFailure> {
+        let fs = Fs::open(root).map_err(|_| refusal("sandbox-input"))?;
+        let inputs = plan::snapshot_reads(&fs, reads).map_err(super::snapshot_rejection)?;
+        Self::from_read_view(root, &inputs, writes, apply, policy)
+    }
+
+    pub(super) fn from_read_view(
+        root: &Path,
+        reads: &plan::Snapshot,
+        writes: &[String],
+        apply: bool,
+        policy: SandboxPolicy,
+    ) -> Result<Self, TargetFailure> {
         let root = std::fs::canonicalize(root).map_err(|_| refusal("project-root"))?;
         #[cfg(windows)]
         windows::check_project_boundary(&root).map_err(|_| refusal("sandbox-project-access"))?;
@@ -697,10 +709,13 @@ impl Sandbox {
             .and_then(|()| std::fs::create_dir(&runtime))
             .map_err(|_| refusal("sandbox-create"))?;
         let fs = Fs::open(&root).map_err(|_| refusal("sandbox-input"))?;
-        let mut snapshot = plan::snapshot_reads(&fs, reads).map_err(super::snapshot_rejection)?;
+        let mut snapshot = reads.clone();
         for (path, digest) in
             plan::snapshot_scopes(&fs, writes).map_err(super::snapshot_rejection)?
         {
+            if snapshot.get(&path).is_some_and(|read| *read != digest) {
+                return Err(refusal("sandbox-input"));
+            }
             snapshot.insert(path, digest);
         }
         let mut total = 0usize;
@@ -724,10 +739,7 @@ impl Sandbox {
                 // Write authority reveals only the existing output's shape,
                 // never its source bytes. Reading content requires an explicit
                 // read scope even for a path that can be replaced or deleted.
-                let bytes = if reads
-                    .iter()
-                    .any(|scope| scopes::read_scope_covers(scope, &path))
-                {
+                let bytes = if reads.contains_key(&path) {
                     bytes
                 } else {
                     Vec::new()

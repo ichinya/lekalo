@@ -249,6 +249,7 @@ pub struct TargetClient {
     /// Watch opts into resource controls on every exchange (including
     /// macOS' honestly degraded sampled supervisor, not a hard cap).
     bounded_read_only: bool,
+    scan_exclusions: Vec<String>,
     launch_pin: Option<LaunchPin>,
 }
 
@@ -283,8 +284,13 @@ impl TargetClient {
             binding: None,
             budget: SessionBudget::strict_implicit(),
             bounded_read_only: false,
+            scan_exclusions: Vec::new(),
             launch_pin: None,
         }
+    }
+
+    pub(crate) fn set_scan_exclusions(&mut self, exclusions: Vec<String>) {
+        self.scan_exclusions = exclusions;
     }
 
     pub(crate) fn set_launch_pin(&mut self, pin: LaunchPin) {
@@ -536,7 +542,7 @@ impl TargetClient {
                 !capabilities
                     .read_scopes
                     .iter()
-                    .any(|scope| scopes::scope_covers(scope, path))
+                    .any(|scope| scopes::read_scope_covers(scope, path))
             }) {
                 return Err(TargetFailure::RequestInvalid {
                     detail: "lint-read-scope",
@@ -594,7 +600,37 @@ impl TargetClient {
         })?;
         // The budget-checked (effective) scopes — not the raw describe
         // claim — drive every snapshot and the sandbox view (issue #89).
-        let inputs = plan::snapshot_reads(&fs, &effective.read).map_err(snapshot_rejection)?;
+        let scan = request.operation == Operation::Scan;
+        let exclusions = if scan {
+            self.scan_exclusions.as_slice()
+        } else {
+            &[]
+        };
+        let read_inputs = || {
+            plan::snapshot_read_view(&fs, &effective.read, exclusions).map_err(|error| {
+                if let plan::SnapshotRejection::FileSize { path, found, limit } = error {
+                    if scan {
+                        return TargetFailure::OperationFailed {
+                            class: wire::ErrorClass::Invalid,
+                            partial: false,
+                            code: "outcome-failed-scan-source-budget".into(),
+                            context: vec![
+                                diagnostic::ScanContext::File {
+                                    reason: "scan-source-budget",
+                                    path,
+                                    line: 0,
+                                    range: None,
+                                },
+                                diagnostic::ScanContext::Bytes { found, limit },
+                            ],
+                        };
+                    }
+                    return TargetFailure::scope_violation(None, "scope-limit");
+                }
+                snapshot_rejection(error)
+            })
+        };
+        let inputs = read_inputs()?;
         if request
             .ir_path
             .is_some_and(|path| inputs.get(path).is_none_or(|value| value == "directory"))
@@ -690,9 +726,9 @@ impl TargetClient {
         let serialized = serialize(&envelope)?;
         let use_file = !capabilities.transports.contains(&wire::Transport::Stdin);
 
-        let sandbox = confinement::Sandbox::new(
+        let sandbox = confinement::Sandbox::from_read_view(
             &root,
-            &effective.read,
+            &inputs,
             &effective.write,
             applying,
             confinement::SandboxPolicy::from_budget(&self.budget)
@@ -805,9 +841,7 @@ impl TargetClient {
                 plan::verify_applied(&stage_fs, &writes, &stage_before, &after)?;
                 // Validate every response and staged byte before publishing.
                 // Re-check real inputs/output pre-state after the child exits.
-                if plan::snapshot_reads(&fs, &effective.read).map_err(snapshot_rejection)? != inputs
-                    || snapshot_scopes(&fs, &effective.write)? != before
-                {
+                if read_inputs()? != inputs || snapshot_scopes(&fs, &effective.write)? != before {
                     return Err(TargetFailure::plan_mismatch(None, "before-drift"));
                 }
                 if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)) {

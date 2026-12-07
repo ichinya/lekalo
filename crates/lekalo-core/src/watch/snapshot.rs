@@ -237,7 +237,7 @@ pub fn classify_event_path(path: &str) -> EventClass {
 
 fn failure(path: &str, error: FsErrorKind) -> CaptureError {
     match error {
-        FsErrorKind::Limit { max } => CaptureError::Limit {
+        FsErrorKind::Limit { max, .. } => CaptureError::Limit {
             limit: "capture-document-bytes",
             count: (max as u64) + 1,
         },
