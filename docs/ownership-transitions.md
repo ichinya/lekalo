@@ -156,11 +156,10 @@ node scripts/test-ownership-contracts.mjs
 node scripts/test-ownership-transitions.mjs
 ```
 
-A request can map semantic IDs to maintained entry points with `nativeSymbols`,
-for example `{"planner.complete_task":"completeTask"}`. The default is the
-local semantic name. Existing ownership claims retain the binding for their
-path. The selected renderer supplies the candidate's `nativeSymbol` and
-the implementation and test roles used by the ownership manifest.
+The baseline uses the existing ownership claim or the confirmed native symbol
+for the exact source revision. Declaration-only requests retain their v1.0.0
+entry-point convention. The selected renderer supplies the generated candidate's
+`nativeSymbol` and the implementation and test roles used by the manifest.
 
 The example's managed renderer supports bounded TypeScript projections. It is
 not a generator for complete Node/Laravel HTTP/PostgreSQL applications or

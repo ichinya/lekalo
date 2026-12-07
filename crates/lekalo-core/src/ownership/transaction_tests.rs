@@ -91,7 +91,6 @@ fn fixture() -> (tempfile::TempDir, TransitionPlan, Host) {
     mg::fs::write_file(root.path(), "runner.mjs", b"// simulated host\n").unwrap();
     mg::fs::write_file(root.path(), "runtime", b"test-runtime").unwrap();
     let request = Request {
-        native_symbols: Default::default(),
         schema_version: format!("lekalo/ownership-transition-request/v{VERSION}"),
         module: "planner".into(),
         symbol: None,
