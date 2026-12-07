@@ -23,7 +23,7 @@
     "scripts/materialize-reference-project.mjs": "sha256:5b19c0083477c9461d2a161028a8252d7898742f9e845a71570504274a0a262e"
   },
   "adapters": {
-    "tests/external/lekalo-typescript/adapters/node-typescript/adapter.manifest.json": "sha256:b70fa8921af9beeb1153c05b899c353f793f51e6e07a4ce7f7a43b74994bf555",
+    "tests/external/lekalo-typescript/adapters/node-typescript/adapter.manifest.json": "sha256:2ae26d259affbc8bfde11ab68e705276c24a577f1e9d031a7f7f83ee5801c523",
     "adapters/php-laravel/adapter.manifest.json": "sha256:dbe0c3f15bef3ca1e7196175ac52399191bf8660ee9f21e7fdb7b9d105544c4e"
   }
 }
