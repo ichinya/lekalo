@@ -908,6 +908,13 @@ for (const editPlan of [false, true]) {
     gaps: [],
     verdict: 'match',
   };
+  writeFileSync(join(project, 'execution-wrong-inventory.json'), JSON.stringify({
+    ...executionEvidence, implementationDigest: sha256('earlier implementation'),
+  }));
+  const wrongRun = invoke(project, ['apply', '--plan', 'plan-bound.json', '--coverage', 'coverage-bound.json', '--ownership', 'ownership.json',
+    '--confirm', built.planDigest, '--execution', 'execution-wrong-inventory.json'], 'invalid');
+  assert.equal(wrongRun.diagnostics[0].data.reason, 'execution-implementation');
+  assert(!existsSync(join(project, '.lekalo/generated/manifests/managed/current')));
   writeFileSync(join(project, 'execution-bound.json'), JSON.stringify(executionEvidence, null, 2) + '\n');
   // The preview needs no evidence (the gate is commit-only).
   invoke(project, ['apply', '--plan', 'plan-bound.json', '--coverage', 'coverage-bound.json', '--ownership', 'ownership.json', '--confirm', built.planDigest, '--dry-run'], 'valid');

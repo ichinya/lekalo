@@ -4377,10 +4377,10 @@ fn equivalence_refuses_repinned_drift_phantom_rows_and_bound_coverage() {
     lying.execution[0].observed = PIN_B.to_owned();
     let refused =
         super::equivalence::adjudicate_for(&bound_root, &serde_json::to_vec(&lying).expect("wire"));
-    assert_eq!(refused.status(), Status::Unsupported, "{refused:?}");
+    assert_eq!(refused.status(), Status::Invalid, "{refused:?}");
     assert_eq!(
         refused.reason_codes().first().map(|code| code.as_str()),
-        Some("managed.equivalence-incomplete")
+        Some("managed.equivalence-failed")
     );
     let _ = std::fs::remove_dir_all(&bound_root);
 }

@@ -46,6 +46,46 @@ function prepare(stage, request) {
 function commit(stage, plan) { return invoke(stage, ['ownership', 'apply', '--plan', 'transition-plan.json', '--confirm', plan.planDigest]); }
 function qualify(stage) { qualifyOwnershipCoverage(stage,bin); }
 
+// A second service owns a different layout and native calling convention.
+function checkRendererOwnership(stage, request) {
+  const script = join(home, 'alternate-renderer.cjs');
+  writeFileSync(script, `
+    const { readFileSync } = require('node:fs');
+    const { protocol, request_id, operation, input } = JSON.parse(readFileSync(0, 'utf8'));
+    let result;
+    if (operation === 'describe') {
+      result = { id: 'alternate', version: '1.0.0', rules_api: [], capabilities: [], operations: ['managed.layout', 'managed.render'] };
+    } else if (operation === 'managed.layout') {
+      result = { implementation: {directory:'handlers', suffix:'.mjs'}, test: {directory:'checks', suffix:'.json'} };
+    } else if (operation === 'managed.render') {
+      result = { artifacts: input.requirements.map(({id, name, fields, sample}) => ({
+        id, nativeSymbol: name,
+        implementation: 'export function ' + name + '(input) { return Object.fromEntries(' +
+          JSON.stringify(fields) + '.map(field => [field.to, input[field.from]])); }',
+        test: JSON.stringify(sample),
+      })) };
+    } else { throw Error('unknown operation'); }
+    process.stdout.write(JSON.stringify({ protocol, request_id, result }));
+  `);
+  const original = process.env.LEKALO_SERVICES;
+  try {
+    const services = JSON.parse(original || '{}');
+    services['managed/node-typescript'] = {command: [process.execPath, script]};
+    process.env.LEKALO_SERVICES = JSON.stringify(services);
+    const plan = prepare(stage, request);
+    assert.deepEqual(plan.baseline.map(b => b.nativeSymbol), ['completeTask', 'focusTask']);
+    assert.deepEqual(plan.candidate.map(b => b.nativeSymbol), ['complete_task', 'focus_task']);
+    const manifest = JSON.parse(plan.edits.find(edit => edit.path === '.lekalo/generated/manifests/ownership.json').content);
+    assert.deepEqual(manifest.artifacts.filter(a => a.artifact_kind === 'test').map(a => a.path), [
+      'apps/planner/gen/checks/complete-task.json', 'apps/planner/gen/checks/focus-task.json',
+    ]);
+    assert.equal(invoke(stage, ['ownership', 'verify', '--plan', 'transition-plan.json']).verdict, 'match');
+  } finally {
+    if (original === undefined) delete process.env.LEKALO_SERVICES;
+    else process.env.LEKALO_SERVICES = original;
+  }
+}
+
 try {
   const {stage, request} = fixture('complete');
   const maintained = readFileSync(join(stage, 'src/complete_task.mjs'));
@@ -73,6 +113,7 @@ try {
   json(stage,'transition-request.json',managedRequest);
   invoke(stage,['ownership','plan','--request','transition-request.json'],false,'managed.capability-gap');
   writeFileSync(join(stage,'coverage.json'),coverageBytes);
+  checkRendererOwnership(stage, managedRequest);
   plan = prepare(stage, managedRequest);
   assert(plan.claims.length > 0);
   const managed = commit(stage, plan);
