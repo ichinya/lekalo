@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
+import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,cpSync,rmSync,existsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -123,4 +124,62 @@ process.stdout.write(JSON.stringify({protocol:q.protocol,request_id:q.request_id
   const absent=f.run(['expressions','render',attachment,'--target','unconfigured']);
   assert.notEqual(absent.status,0);
   assert.match(absent.stderr,/service-selection-required/);
+});
+
+test('a project-selected managed runtime qualifies opaque extension bytes', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'lekalo-opaque-binding-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const project = join(dir, 'project');
+  cpSync(resolve('tests/fixtures/managed/planner'), project, {recursive: true});
+  const script = join(dir, 'inspect.cjs');
+  writeFileSync(script, `
+    const {readFileSync, existsSync} = require('node:fs');
+    const {createHash} = require('node:crypto');
+    const {protocol, request_id, operation, input} = JSON.parse(readFileSync(0, 'utf8'));
+    let result;
+    if (operation === 'describe') {
+      result = {id: 'opaque', version: '1.0.0', rules_api: [], capabilities: [],
+        operations: ['managed.layout', 'managed.render', 'managed.inspectAdapter', 'managed.inspectBinding']};
+    } else if (operation === 'managed.inspectAdapter') {
+      result = {operations: ['describe', 'validate', 'verify', 'generate'], protocolVersion: true};
+    } else if (operation === 'managed.inspectBinding') {
+      if (input.sourceFile !== 'lekalo-source' || input.path !== 'hooks.bin' ||
+          input.symbol !== 'legacy_hook' || input.exportName !== null || existsSync(input.path)) throw Error('scope');
+      const bytes = readFileSync(input.sourceFile);
+      if (input.sourceDigest !== 'sha256:' + createHash('sha256').update(bytes).digest('hex')) throw Error('digest');
+      if (bytes[0] !== 255) throw Error('encoding');
+      result = [{callable: true}, {callable: false}, {}, {callable: true, extra: true}][bytes[1]];
+    } else { throw Error('unexpected operation'); }
+    process.stdout.write(JSON.stringify({protocol, request_id, result}));
+  `);
+  const runtime = {command: [process.execPath, script]};
+  emit(join(project, 'lekalo.yaml'), {schema: 'lekalo/runtime-config/v1', components: {}, services: {'managed/opaque': runtime}});
+  const env = {...process.env, LEKALO_PACKAGE_HOME: join(dir, 'store')};
+  delete env.LEKALO_SERVICES;
+  delete env.LEKALO_PROJECT;
+  const run = args => spawnSync(cli, ['--json', ...args], {cwd: project, env, encoding: 'utf8', timeout: 120000});
+  const locked = run(['runtime', 'lock']);
+  assert.equal(locked.status, 0, locked.stderr);
+  const ownership = JSON.parse(readFileSync(join(project, 'ownership.json')));
+  const coverage = JSON.parse(readFileSync(join(project, 'coverage.json')));
+  const target = ownership.modules[0].targets[0];
+  target.target = coverage.target = 'opaque';
+  const check = () => run(['managed', 'check', '--ownership', 'ownership.json', '--coverage', 'coverage.json']);
+  for (const [mode, reason] of [[0, null], [1, 'export'], [2, 'binding-inspection'], [3, 'binding-inspection']]) {
+    const bytes = Buffer.from([255, mode]);
+    const selection = {symbol: 'legacy_hook', binding: 'hooks.bin',
+      contractDigest: 'sha256:' + createHash('sha256').update(bytes).digest('hex')};
+    target.extensions = [selection];
+    coverage.extensions = [{...selection, validated: true}];
+    writeFileSync(join(project, selection.binding), bytes);
+    emit(join(project, 'ownership.json'), ownership);
+    emit(join(project, 'coverage.json'), coverage);
+    const result = check();
+    assert.equal(result.status, reason ? 1 : 0, result.stderr || result.stdout);
+    if (reason) assert.equal(JSON.parse(result.stderr).diagnostics[0].data.reason, reason);
+  }
+  writeFileSync(join(project, 'hooks.bin'), Buffer.from([255, 0]));
+  const stale = check();
+  assert.equal(stale.status, 1, stale.stdout);
+  assert.equal(JSON.parse(stale.stderr).diagnostics[0].data.reason, 'stale');
 });

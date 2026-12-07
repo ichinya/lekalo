@@ -20,11 +20,12 @@ boundaries.
 
 ## Boundaries
 
-- **No execution.** Core renders and compares; it never connects,
-  never executes SQL, never spawns a process. Apply is adapter-owned
-  under the declared `generate.storage-ddl` /
-  `plan.storage-migration` capabilities, and the plan's `planId` is
-  the apply authority — the native-gate custody pattern.
+- **Migration planning.** Core records forward SQL, inverse operations, and
+  dependency names when it constructs a step. For a column type change it
+  asks the selected PostgreSQL provider for `storage.assignment-cast`. A
+  provider that lacks the operation refuses the plan. Applying SQL to a
+  database belongs to the adapter under `generate.storage-ddl` and
+  `plan.storage-migration`; the plan's `planId` is the apply authority.
 - **No credentials.** Every database reference is one opaque
   connection name token (`^[a-z][a-z0-9-]*$`), resolved against a
   connection registry outside the model and evidence. Hosts, URLs,

@@ -10,6 +10,7 @@ pub(super) fn check_role(id: &str, operations: &[String]) -> Result<()> {
         Some("expressions") => &["expressions.render"],
         Some("discovery") => &["discovery.describe", "discovery.inspect"],
         Some("requirements") => &["requirements.snapshot"],
+        Some("storage-catalog") => &["storage.compare-types"],
         Some("trace") => &["trace.mappings"],
         _ => &[],
     };
@@ -31,13 +32,35 @@ pub struct Service {
 }
 impl Service {
     pub fn invoke(&self, operation: &str, input: Value) -> Result<Value> {
+        self.invoke_with_source(operation, input, None)
+    }
+
+    /// Expose exactly the digest-verified bytes in the disposable runtime cwd.
+    pub(crate) fn inspect_source(
+        &self,
+        operation: &str,
+        mut input: Value,
+        bytes: &[u8],
+        digest: &str,
+    ) -> Result<Value> {
+        input["sourceFile"] = Value::from(super::INSPECTION_FILE);
+        input["sourceDigest"] = Value::from(digest);
+        self.invoke_with_source(operation, input, Some(bytes))
+    }
+
+    fn invoke_with_source(
+        &self,
+        operation: &str,
+        input: Value,
+        source: Option<&[u8]>,
+    ) -> Result<Value> {
         if !self.operations.iter().any(|op| op == operation) {
             return Err(error("service-operation-unsupported"));
         }
         if let Some(pin) = &self.pin {
             super::verify_runtime(pin)?;
         }
-        let result = self.session.invoke(operation, input)?;
+        let result = self.session.invoke_with_source(operation, input, source)?;
         if let Some(pin) = &self.pin {
             super::verify_runtime(pin)?;
         }

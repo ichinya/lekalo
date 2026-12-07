@@ -19,7 +19,7 @@
 use serde::Serialize;
 
 use crate::storage_projection::{
-    project, DerivedColumn, DerivedProjection, DerivedTable, Namespace, StorageProjectionAttachment,
+    project, DerivedColumn, DerivedTable, Namespace, StorageProjectionAttachment,
 };
 
 use super::{SqlModeEcho, StorageIntrospection};
@@ -109,39 +109,28 @@ impl DriftReport {
     }
 }
 
-/// Compare one declared projection (derived for its namespace) against
-/// one evidence document. Pure and read-only; byte-identical for
-/// value-equal inputs.
+/// Compare with the catalog service selected by the nearest runtime configuration.
 pub fn introspect_check(
     attachment: &StorageProjectionAttachment,
     namespace: Namespace,
     evidence: &StorageIntrospection,
 ) -> Result<DriftReport, crate::diagnostics::DiagnosticSet> {
-    let derived = project(attachment, namespace)?;
-    // The declared default collation of every textual column: the
-    // table's declared collation when declared, else the projection's
-    // declared text default. The evidence names the authoritative
-    // column collation, so this declared inheritance chain decides
-    // what counts as agreement.
-    // The declared collation is read from the derived table itself:
-    // `DerivedTable::collation` already bakes in the declared-table →
-    // textDefaults inheritance and the mysql-family filter, so the
-    // drift engine and the canonical derived rendering share one
-    // source of truth (round-4 review F-5). A named `fn` carries the
-    // elided lifetime the closure cannot.
-    fn resolve(table: &DerivedTable) -> Option<&str> {
-        table.collation()
-    }
-    Ok(check_derived_with(&derived, evidence, &resolve))
+    let cwd =
+        std::env::current_dir().map_err(|_| super::diagnostic::diff_invalid("provider-root"))?;
+    introspect_check_in(catalog_root(&cwd)?, attachment, namespace, evidence)
 }
 
-/// The full comparison with the declared table-collation resolver.
-fn check_derived_with(
-    derived: &DerivedProjection,
+/// Compare in an explicitly selected project. The same root selects the
+/// locked catalog service and bounds its access to the project.
+pub fn introspect_check_in(
+    root: &std::path::Path,
+    attachment: &StorageProjectionAttachment,
+    namespace: Namespace,
     evidence: &StorageIntrospection,
-    table_collation: &dyn for<'a> Fn(&'a DerivedTable) -> Option<&'a str>,
-) -> DriftReport {
-    let mut drifts: Vec<Drift> = Vec::new();
+) -> Result<DriftReport, crate::diagnostics::DiagnosticSet> {
+    let derived = project(attachment, namespace)?;
+    let mut drifts = Vec::new();
+    let mut columns = Vec::new();
     let observed_tables = evidence.tables();
     // The engine echo is checked once per comparison: the observed
     // engine token, release, and sql mode against the projected
@@ -162,7 +151,7 @@ fn check_derived_with(
             });
             continue;
         };
-        compare_table(table, observed, &table_collation, &mut drifts);
+        compare_table(table, observed, &mut drifts, &mut columns);
     }
     // An evidence table the declaration never maps is missing-table
     // drift from the other direction.
@@ -178,19 +167,27 @@ fn check_derived_with(
             });
         }
     }
+    compare_columns(root, evidence.engine().engine(), &columns, &mut drifts)?;
     drifts.sort();
-    DriftReport {
+    Ok(DriftReport {
         equal: drifts.is_empty(),
         drifts,
-    }
+    })
 }
 
-/// One table's comparison: engine, collation, columns, and indexes.
-fn compare_table(
-    table: &crate::storage_projection::DerivedTable,
-    observed: &super::ObservedTable,
-    table_collation: &dyn for<'a> Fn(&'a DerivedTable) -> Option<&'a str>,
+struct ColumnComparison<'a> {
+    path: String,
+    declared: &'a DerivedColumn,
+    observed: &'a super::ObservedColumn,
+    collation: Option<&'a str>,
+}
+
+/// Collect the column pairs for one provider exchange across all tables.
+fn compare_table<'a>(
+    table: &'a DerivedTable,
+    observed: &'a super::ObservedTable,
     drifts: &mut Vec<Drift>,
+    columns: &mut Vec<ColumnComparison<'a>>,
 ) {
     let prefix = format!("tables/{}", table.table().as_str());
     // The observed table engine must be InnoDB for the mysql-family
@@ -248,112 +245,101 @@ fn compare_table(
             });
             continue;
         };
-        compare_column(
-            &prefix,
-            column,
-            observed_column,
-            table,
-            table_collation,
-            drifts,
-        );
+        columns.push(ColumnComparison {
+            path: format!("{prefix}/columns/{}", column.name().as_str()),
+            declared: column,
+            observed: observed_column,
+            collation: table.collation(),
+        });
     }
 }
 
-/// One column's comparison: type, nullability, and collation.
-fn compare_column(
-    prefix: &str,
-    declared: &DerivedColumn,
-    observed: &super::ObservedColumn,
-    table: &crate::storage_projection::DerivedTable,
-    table_collation: &dyn for<'a> Fn(&'a DerivedTable) -> Option<&'a str>,
+/// The storage CLI has no project-path option. A nested invocation belongs
+/// to the nearest enclosing runtime configuration, including runtime-only
+/// projects, which need no editable model marker.
+fn catalog_root(
+    from: &std::path::Path,
+) -> Result<&std::path::Path, crate::diagnostics::DiagnosticSet> {
+    for ancestor in from.ancestors() {
+        match std::fs::symlink_metadata(ancestor.join(crate::runtime::config::CONFIG)) {
+            Ok(_) => return Ok(ancestor),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err(super::diagnostic::diff_invalid("config-unreadable")),
+        }
+    }
+    Ok(from)
+}
+
+/// The provider receives only the type spellings. The host owns finding paths
+/// and records secondary discrepancies only when the types compare equal.
+fn compare_columns(
+    root: &std::path::Path,
+    engine: super::EngineEcho,
+    columns: &[ColumnComparison<'_>],
     drifts: &mut Vec<Drift>,
-) {
-    let path = format!("{prefix}/columns/{}", declared.name().as_str());
-    // Type comparison: the base family must agree, and numeric
-    // parameters must agree numerically whenever both spellings carry
-    // them — `varchar(200)` vs `varchar(64)` is width drift,
-    // `datetime(6)` vs `datetime` is precision drift, and `varchar(64)`
-    // vs `varchar(064)` is the same width spelled differently. A
-    // parameter present on one side only is a display/presentation
-    // difference (the engine abbreviates its canonical render, e.g.
-    // `bigint(20)` echoes as `bigint`): it compares equal, never
-    // hides a real width change because a two-sided parameter
-    // difference still drifts (round-3 review F-4).
-    if base_name(declared.storage_type()) != base_name(observed.storage_type())
-        || !parameters_agree(
-            parameters(declared.storage_type()),
-            parameters(observed.storage_type()),
+) -> Result<(), crate::diagnostics::DiagnosticSet> {
+    use super::diagnostic::diff_invalid;
+    if columns.is_empty() {
+        return Ok(());
+    }
+    let service = crate::runtime::services::one(root, "storage-catalog")
+        .map_err(|failure| diff_invalid(&failure.detail))?;
+    let pairs: Vec<_> = columns.iter().map(|column| {
+        serde_json::json!({"declared":column.declared.storage_type(), "observed":column.observed.storage_type()})
+    }).collect();
+    let response = service
+        .invoke(
+            "storage.compare-types",
+            serde_json::json!({
+                "engine":engine.key(), "types":pairs
+            }),
         )
-    {
-        drifts.push(Drift {
-            kind: DriftKind::TypeMismatch,
-            path,
-        });
-        return;
-    }
-    if declared.nullable() != observed.nullable() {
-        drifts.push(Drift {
-            kind: DriftKind::NullabilityMismatch,
-            path: path.clone(),
-        });
-    }
-    // A collation-bearing column that observes a different collation
-    // than the table's declared default is collation drift: the
-    // observed column collation is authoritative when present.
-    if let Some(observed_collation) = observed.collation() {
-        if table_collation(table) != Some(observed_collation) {
+        .map_err(|failure| diff_invalid(&failure.detail))?;
+    let equal = type_results(response, columns.len())?;
+    for (column, same_type) in columns.iter().zip(equal) {
+        let path = &column.path;
+        if !same_type {
+            drifts.push(Drift {
+                kind: DriftKind::TypeMismatch,
+                path: path.clone(),
+            });
+            continue;
+        }
+        if column.declared.nullable() != column.observed.nullable() {
+            drifts.push(Drift {
+                kind: DriftKind::NullabilityMismatch,
+                path: path.clone(),
+            });
+        }
+        if column
+            .observed
+            .collation()
+            .is_some_and(|actual| column.collation != Some(actual))
+        {
             drifts.push(Drift {
                 kind: DriftKind::CollationMismatch,
-                path,
+                path: path.clone(),
             });
         }
     }
+    Ok(())
 }
 
-/// The declared table-collation resolver is threaded from
-/// [`introspect_check`] down to the column-level collation check.
-/// The closed base name of one type spelling: `varchar(200)`,
-/// `varchar`, and `varchar(200) binary` all reduce to `varchar`.
-fn base_name(storage_type: &str) -> &str {
-    let base = storage_type.split('(').next().unwrap_or(storage_type);
-    base.split(' ').next().unwrap_or(base)
-}
-
-/// The numeric parameters of one type spelling, `None` when the
-/// spelling carries none: `varchar(200)` is `Some("200")`,
-/// `decimal(10,4)` is `Some("10,4")`, `bigint unsigned` is `None`.
-/// Compared only when both sides spell parameters.
-fn parameters(storage_type: &str) -> Option<&str> {
-    let open = storage_type.find('(')?;
-    let close = storage_type.rfind(')')?;
-    if close < open {
-        return None;
+fn type_results(
+    value: serde_json::Value,
+    count: usize,
+) -> Result<Vec<bool>, crate::diagnostics::DiagnosticSet> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Compared {
+        equal: Vec<bool>,
     }
-    Some(&storage_type[open + 1..close])
-}
-
-/// Whether two parameter spellings agree: `None` on either side is a
-/// one-sided presentation difference (equal); two-sided spellings
-/// agree when they are numerically equal per comma-separated position
-/// — `varchar(64)` and `varchar(064)` are the same width, `decimal`
-/// compares `precision, scale` positionally. A non-numeric parameter
-/// on either side falls back to exact spelling.
-fn parameters_agree(base: Option<&str>, observed: Option<&str>) -> bool {
-    match (base, observed) {
-        (None, None) => true,
-        (Some(_), None) | (None, Some(_)) => true,
-        (Some(base), Some(observed)) => {
-            let base_parts: Vec<&str> = base.split(',').collect();
-            let observed_parts: Vec<&str> = observed.split(',').collect();
-            base_parts.len() == observed_parts.len()
-                && base_parts.iter().zip(observed_parts.iter()).all(|(b, o)| {
-                    match (b.trim().parse::<u64>(), o.trim().parse::<u64>()) {
-                        (Ok(b_number), Ok(o_number)) => b_number == o_number,
-                        _ => b.trim() == o.trim(),
-                    }
-                })
-        }
+    let invalid = || super::diagnostic::diff_invalid("provider-response");
+    let result: Compared = serde_json::from_value(value).map_err(|_| invalid())?;
+    if result.equal.len() != count {
+        return Err(invalid());
     }
+    Ok(result.equal)
 }
 
 /// The engine echo comparison: the observed engine token against the
@@ -428,5 +414,39 @@ fn version_in_line(version: &str, namespace: Namespace) -> bool {
         // family's contracted engines; any mysql-family echo is a
         // mismatch, already reported above.
         Namespace::Postgres | Namespace::Laravel => false,
+    }
+}
+
+#[cfg(test)]
+mod provider_response_tests {
+    use super::type_results;
+    use serde_json::json;
+
+    #[test]
+    fn nested_invocation_resolves_the_nearest_runtime_only_project() {
+        let project = tempfile::tempdir().unwrap();
+        let child = project.path().join("child");
+        let nested = child.join("src");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(project.path().join(crate::runtime::config::CONFIG), "{}").unwrap();
+        assert_eq!(super::catalog_root(&nested).unwrap(), project.path());
+        std::fs::write(child.join(crate::runtime::config::CONFIG), "{}").unwrap();
+        assert_eq!(super::catalog_root(&nested).unwrap(), child);
+    }
+
+    #[test]
+    fn require_one_boolean_per_column_in_request_order() {
+        assert_eq!(
+            type_results(json!({"equal":[false,true]}), 2).unwrap(),
+            [false, true]
+        );
+        for invalid in [
+            json!({"equal":[]}),
+            json!({"equal":[true,false,false]}),
+            json!({"equal":[true,null]}),
+            json!({"equal":[true,false], "other":1}),
+        ] {
+            assert!(type_results(invalid, 2).is_err());
+        }
     }
 }

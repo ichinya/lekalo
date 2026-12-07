@@ -4,9 +4,7 @@
 //! parsing SQL — into one of three classes:
 //!
 //! - [`RollbackClass::Reversible`]: the inverse restores the schema
-//!   exactly; [`reverse_statement`] renders it when the inverse is
-//!   fully determined by the kind and the step's quoted object token
-//!   (the same token discipline the dependency-ordering pass uses).
+//!   exactly. The planner records the inverse together with the forward step.
 //! - [`RollbackClass::DataLossOnRollback`]: the inverse statement is
 //!   renderable but destroys data created since the migration
 //!   applied; `down()` exists only with explicit rollback permission.
@@ -82,228 +80,9 @@ pub fn classify(step: &Step) -> RollbackClass {
     }
 }
 
-/// The quoted object token of one statement, per statement family:
-/// for a `CREATE POLICY` the first quoted identifier (the policy
-/// name), for an `ADD CONSTRAINT` the constraint name after the ADD
-/// keyword, for a `CREATE INDEX` the index name after the CREATE
-/// keyword, and for every other family the last quoted pair — the
-/// same discipline the ordering pass uses, never a grammar parse.
-fn object_token(statement: &str) -> Option<String> {
-    let inner = statement.strip_suffix(';')?;
-    let upper = inner.to_ascii_uppercase();
-    if upper.starts_with("CREATE POLICY ") {
-        let rest = &inner["CREATE POLICY ".len()..];
-        let start = rest.find('"')?;
-        let end = rest[start + 1..].find('"')? + start + 1;
-        return Some(rest[start..=end].to_owned());
-    }
-    if upper.starts_with("CREATE UNIQUE INDEX ") || upper.starts_with("CREATE INDEX ") {
-        let offset = if upper.starts_with("CREATE UNIQUE INDEX ") {
-            "CREATE UNIQUE INDEX ".len()
-        } else {
-            "CREATE INDEX ".len()
-        };
-        let rest = &inner[offset..];
-        let start = rest.find('"')?;
-        let end = rest[start + 1..].find('"')? + start + 1;
-        return Some(rest[start..=end].to_owned());
-    }
-    if let Some(position) = upper.find(" ADD CONSTRAINT ") {
-        let rest = &inner[position + " ADD CONSTRAINT ".len()..];
-        let start = rest.find('"')?;
-        let end = rest[start + 1..].find('"')? + start + 1;
-        return Some(rest[start..=end].to_owned());
-    }
-    let name_end = inner.rfind('"')?;
-    let name_start = inner[..name_end].rfind('"')?;
-    Some(inner[name_start..=name_end].to_owned())
-}
-
-/// Render the inverse statement of one reversible step whose inverse
-/// is fully determined by its kind and its quoted object token.
-/// `None` means "the plan cannot render a faithful inverse" — the
-/// emitter then refuses `down()` for this step instead of guessing.
+/// Return the inverse captured from the model when building the forward step.
 pub fn reverse_statement(step: &Step) -> Option<String> {
-    if classify(step) != RollbackClass::Reversible {
-        return None;
-    }
-    let name = object_token(step.statement())?;
-    let statement = match step.kind() {
-        // ALTER TABLE "a" RENAME TO "b" inverts to RENAME TO "a": the
-        // inverse's target is the last token (the new name), the
-        // source is the second-to-last quoted token (the old name).
-        "rename_table" | "rename_sequence" => {
-            let inner = step.statement().strip_suffix(';')?;
-            let new_end = inner.rfind('"')?;
-            let new_start = inner[..new_end].rfind('"')?;
-            let head = &inner[..new_start];
-            let old_end = head.rfind('"')?;
-            let old_start = head[..old_end].rfind('"')?;
-            let verb = if step.kind() == "rename_table" {
-                "ALTER TABLE"
-            } else {
-                "ALTER SEQUENCE"
-            };
-            format!(
-                "{verb} {} RENAME TO {};",
-                &inner[new_start..=new_end],
-                &inner[old_start..=old_end],
-            )
-        }
-        "add_primary_key" | "add_unique" | "add_foreign_key" | "add_check" => {
-            // The constraint name is the created object: the quoted
-            // identifier after ADD CONSTRAINT (an add_check's tail
-            // names its columns, not the constraint).
-            format!(
-                "ALTER TABLE {} DROP CONSTRAINT {};",
-                table_token(step),
-                object_token(step.statement())?
-            )
-        }
-        "add_index" => {
-            // The index name is the created object: the first quoted
-            // token after the CREATE keyword (a column name trailing
-            // the statement is not the index).
-            format!("DROP INDEX {};", object_token(step.statement())?)
-        }
-        "set_column_null" => {
-            // The inverse carries the exact forward shape: a forward
-            // SET NOT NULL relaxes (DROP NOT NULL), a forward
-            // DROP NOT NULL restores the constraint (SET NOT NULL).
-            // The column token is the second quoted identifier of
-            // the fixed-shape statement:
-            // ALTER TABLE "t" ALTER COLUMN "c" SET NOT NULL;
-            let inner = step.statement().strip_suffix(';')?;
-            let start = inner.find('"')?;
-            let table_end = inner[start + 1..].find('"')? + start + 1;
-            let column_start = inner[table_end + 1..].find('"')? + table_end + 1;
-            let column_end = inner[column_start + 1..].find('"')? + column_start + 1;
-            let verb = if inner[column_end + 1..]
-                .to_ascii_uppercase()
-                .contains("DROP NOT NULL")
-            {
-                "SET NOT NULL"
-            } else {
-                "DROP NOT NULL"
-            };
-            format!(
-                "ALTER TABLE {} ALTER COLUMN {} {verb};",
-                &inner[start..=table_end],
-                &inner[column_start..=column_end],
-            )
-        }
-        "enable_rls" | "disable_rls" => {
-            // The inverse mirrors the exact forward mode: ENABLE
-            // inverts to DISABLE, FORCE to NO FORCE, and a DISABLE
-            // (dropping a FORCE or plain state) inverts to plain
-            // ENABLE. The current verb is the statement's tail.
-            let forward = inner_rls_mode(step.statement());
-            let verb = match forward {
-                Some("ENABLE") => "DISABLE",
-                Some("FORCE") => "NO FORCE",
-                _ => "ENABLE",
-            };
-            format!("ALTER TABLE {} {} ROW LEVEL SECURITY;", name, verb)
-        }
-        "create_policy" => {
-            // Both tokens matter: the policy name is the created
-            // object (the first quoted identifier) and the target
-            // table is the quoted identifier after ON. The policy
-            // must drop by its own name on the right table, never by
-            // a column token.
-            let inner = step.statement().strip_suffix(';')?;
-            let upper = inner.to_ascii_uppercase();
-            let position = upper.find(" ON ")?;
-            let tail = &inner[position + " ON ".len()..];
-            let table_start = tail.find('"')?;
-            let table_end = tail[table_start + 1..].find('"')? + table_start + 1;
-            format!(
-                "DROP POLICY {} ON {};",
-                object_token(step.statement())?,
-                &tail[table_start..=table_end]
-            )
-        }
-        "alter_sequence" => {
-            // OWNED BY inverts to removing the ownership binding: the
-            // sequence token is the first quoted name.
-            let inner = step.statement().strip_suffix(';')?;
-            let start = inner.find('"')?;
-            let end = inner[start + 1..].find('"')? + start + 1;
-            format!("ALTER SEQUENCE {} OWNED BY NONE;", &inner[start..=end])
-        }
-        "rename_column" => {
-            // ALTER TABLE "t" RENAME COLUMN "a" TO "b" inverts to
-            // RENAME COLUMN "b" TO "a": the same swap discipline as a
-            // table rename — the new name is the last quoted token,
-            // the old name the second-to-last, the table the first.
-            let inner = step.statement().strip_suffix(';')?;
-            let new_end = inner.rfind('"')?;
-            let new_start = inner[..new_end].rfind('"')?;
-            let head = &inner[..new_start];
-            let old_end = head.rfind('"')?;
-            let old_start = head[..old_end].rfind('"')?;
-            format!(
-                "ALTER TABLE {} RENAME COLUMN {} TO {};",
-                table_token(step),
-                &inner[new_start..=new_end],
-                &inner[old_start..=old_end],
-            )
-        }
-        "rename_constraint" => {
-            // The forward renames old → new; the inverse renames the
-            // last token back to the second-to-last.
-            let inner = step.statement().strip_suffix(';')?;
-            let new_end = inner.rfind('"')?;
-            let new_start = inner[..new_end].rfind('"')?;
-            let head = &inner[..new_start];
-            let old_end = head.rfind('"')?;
-            let old_start = head[..old_end].rfind('"')?;
-            let table_start = inner.find('"')?;
-            let table_end = inner[table_start + 1..].find('"')? + table_start + 1;
-            format!(
-                "ALTER TABLE {} RENAME CONSTRAINT {} TO {};",
-                &inner[table_start..=table_end],
-                &inner[new_start..=new_end],
-                &inner[old_start..=old_end],
-            )
-        }
-        _ => return None,
-    };
-    Some(statement)
-}
-
-/// The quoted table token of an ALTER TABLE statement: the first
-/// quoted identifier.
-fn table_token(step: &Step) -> &str {
-    let inner = step
-        .statement()
-        .strip_suffix(';')
-        .unwrap_or(step.statement());
-    let start = inner.find('"').unwrap_or(0);
-    let rest = &inner[start + 1..];
-    let end = rest
-        .find('"')
-        .map(|offset| start + 1 + offset)
-        .unwrap_or(start);
-    &inner[start..=end]
-}
-
-/// The RLS mode verb an ALTER TABLE … <verb> ROW LEVEL SECURITY
-/// statement carries: ENABLE, DISABLE, FORCE, or NO FORCE.
-fn inner_rls_mode(statement: &str) -> Option<&'static str> {
-    let inner = statement.strip_suffix(';')?;
-    let upper = inner.to_ascii_uppercase();
-    if upper.contains(" NO FORCE ROW LEVEL SECURITY") {
-        Some("NO FORCE")
-    } else if upper.contains(" FORCE ROW LEVEL SECURITY") {
-        Some("FORCE")
-    } else if upper.contains(" DISABLE ROW LEVEL SECURITY") {
-        Some("DISABLE")
-    } else if upper.contains(" ENABLE ROW LEVEL SECURITY") {
-        Some("ENABLE")
-    } else {
-        None
-    }
+    step.statement.inverse.clone()
 }
 
 /// The typed reverse plan: the inverse statements of every step whose
@@ -318,14 +97,20 @@ pub fn build_reverse_plan(steps: &[Step]) -> Vec<Option<String>> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::migration_statement::Statement;
     use super::*;
+    use crate::storage_projection::id::StorageName;
     use crate::storage_projection::DataRisk;
 
-    fn step(kind: &'static str, statement: &str, risk: DataRisk) -> Step {
+    fn name(id: &str) -> StorageName {
+        StorageName::parse(id).unwrap()
+    }
+
+    fn step(kind: &'static str, statement: Statement, risk: DataRisk) -> Step {
         Step {
             id: 1,
             kind,
-            statement: statement.to_owned(),
+            statement,
             risk,
             requires: Vec::new(),
             explain: None,
@@ -336,7 +121,9 @@ mod tests {
     fn drops_classify_irreversible_even_when_text_recovers() {
         let drop = step(
             "drop_column",
-            "ALTER TABLE \"task\" DROP COLUMN \"due_date\";",
+            "ALTER TABLE \"task\" DROP COLUMN \"due_date\";"
+                .to_owned()
+                .into(),
             DataRisk::Destructive,
         );
         assert_eq!(classify(&drop), RollbackClass::Irreversible);
@@ -347,7 +134,10 @@ mod tests {
     fn a_reversible_index_inverts_to_its_drop() {
         let add = step(
             "add_index",
-            "CREATE INDEX \"idx_task_due\" ON \"task\" (\"due_date\");",
+            Statement::index(
+                &name("idx_task_due"),
+                "CREATE INDEX \"idx_task_due\" ON \"task\" (\"due_date\");".to_owned(),
+            ),
             DataRisk::None,
         );
         assert_eq!(classify(&add), RollbackClass::Reversible);
@@ -361,7 +151,9 @@ mod tests {
     fn a_table_create_loses_data_on_rollback() {
         let create = step(
             "create_table",
-            "CREATE TABLE \"task_tag\" (\"tag_id\" uuid NOT NULL);",
+            "CREATE TABLE \"task_tag\" (\"tag_id\" uuid NOT NULL);"
+                .to_owned()
+                .into(),
             DataRisk::None,
         );
         assert_eq!(classify(&create), RollbackClass::DataLossOnRollback);
@@ -372,7 +164,7 @@ mod tests {
     fn a_rename_inverts_exactly() {
         let rename = step(
             "rename_table",
-            "ALTER TABLE \"focus_session\" RENAME TO \"session\";",
+            Statement::rename_relation("TABLE", &name("focus_session"), &name("session")),
             DataRisk::Destructive,
         );
         assert_eq!(classify(&rename), RollbackClass::Reversible);
@@ -390,14 +182,18 @@ mod tests {
         // un-emittable at the adapter boundary.
         let set_default = step(
             "set_column_default",
-            "ALTER TABLE \"task\" ALTER COLUMN \"minutes\" SET DEFAULT 0;",
+            "ALTER TABLE \"task\" ALTER COLUMN \"minutes\" SET DEFAULT 0;"
+                .to_owned()
+                .into(),
             DataRisk::None,
         );
         assert_eq!(classify(&set_default), RollbackClass::Irreversible);
         assert!(reverse_statement(&set_default).is_none());
         let drop_default = step(
             "set_column_default",
-            "ALTER TABLE \"task\" ALTER COLUMN \"minutes\" DROP DEFAULT;",
+            "ALTER TABLE \"task\" ALTER COLUMN \"minutes\" DROP DEFAULT;"
+                .to_owned()
+                .into(),
             DataRisk::None,
         );
         assert_eq!(classify(&drop_default), RollbackClass::Irreversible);
@@ -411,7 +207,7 @@ mod tests {
         // name back to the old one on the same table.
         let rename = step(
             "rename_column",
-            "ALTER TABLE \"task\" RENAME COLUMN \"title\" TO \"summary\";",
+            Statement::rename_member(&name("task"), "COLUMN", &name("title"), &name("summary")),
             DataRisk::Destructive,
         );
         assert_eq!(classify(&rename), RollbackClass::Reversible);
@@ -428,7 +224,7 @@ mod tests {
         // the constraint the statement created.
         let add_fk = step(
             "add_foreign_key",
-            "ALTER TABLE \"session\" ADD CONSTRAINT \"fk_session_focus_task_id\" FOREIGN KEY (\"focus_task_id\") REFERENCES \"task\"(\"id\") ON DELETE RESTRICT;",
+            Statement::constraint(&name("session"), &name("fk_session_focus_task_id"), "ALTER TABLE \"session\" ADD CONSTRAINT \"fk_session_focus_task_id\" FOREIGN KEY (\"focus_task_id\") REFERENCES \"task\"(\"id\") ON DELETE RESTRICT;".to_owned()),
             DataRisk::None,
         );
         assert_eq!(
@@ -437,7 +233,7 @@ mod tests {
         );
         let add_check = step(
             "add_check",
-            "ALTER TABLE \"task\" ADD CONSTRAINT \"chk_task_minutes\" CHECK (\"minutes\" >= 0);",
+            Statement::constraint(&name("task"), &name("chk_task_minutes"), "ALTER TABLE \"task\" ADD CONSTRAINT \"chk_task_minutes\" CHECK (\"minutes\" >= 0);".to_owned()),
             DataRisk::None,
         );
         assert_eq!(
@@ -446,7 +242,12 @@ mod tests {
         );
         let add_pk = step(
             "add_primary_key",
-            "ALTER TABLE \"session\" ADD CONSTRAINT \"pk_session\" PRIMARY KEY (\"id\");",
+            Statement::constraint(
+                &name("session"),
+                &name("pk_session"),
+                "ALTER TABLE \"session\" ADD CONSTRAINT \"pk_session\" PRIMARY KEY (\"id\");"
+                    .to_owned(),
+            ),
             DataRisk::Destructive,
         );
         assert_eq!(
@@ -456,10 +257,23 @@ mod tests {
     }
 
     #[test]
+    fn inverse_is_independent_of_forward_text() {
+        let create = step(
+            "add_index",
+            Statement::index(&name("idx_task"), "opaque provider output".to_owned()),
+            DataRisk::None,
+        );
+        assert_eq!(
+            reverse_statement(&create).as_deref(),
+            Some("DROP INDEX \"idx_task\";")
+        );
+    }
+
+    #[test]
     fn a_policy_inverse_names_the_policy_on_its_table() {
         let create = step(
             "create_policy",
-            "CREATE POLICY \"pol_session_tenant\" ON \"session\" USING (\"tenant_id\" = current_setting('lekalo.tenant_id')::uuid);",
+            Statement::policy(&name("session"), &name("pol_session_tenant"), "CREATE POLICY \"pol_session_tenant\" ON \"session\" USING (\"tenant_id\" = current_setting('lekalo.tenant_id')::uuid);".to_owned()),
             DataRisk::None,
         );
         assert_eq!(
@@ -472,7 +286,7 @@ mod tests {
     fn dropping_not_null_inverts_to_setting_it() {
         let drop_not_null = step(
             "set_column_null",
-            "ALTER TABLE \"task\" ALTER COLUMN \"note\" DROP NOT NULL;",
+            Statement::nullable(&name("task"), &name("note"), true),
             DataRisk::None,
         );
         assert_eq!(
@@ -481,7 +295,7 @@ mod tests {
         );
         let set_not_null = step(
             "set_column_null",
-            "ALTER TABLE \"task\" ALTER COLUMN \"minutes\" SET NOT NULL;",
+            Statement::nullable(&name("task"), &name("minutes"), false),
             DataRisk::BackfillRequired,
         );
         assert_eq!(
@@ -494,7 +308,7 @@ mod tests {
     fn forced_rls_inverts_to_no_force() {
         let force = step(
             "enable_rls",
-            "ALTER TABLE \"task\" FORCE ROW LEVEL SECURITY;",
+            Statement::row_security(&name("task"), "FORCE", "NO FORCE"),
             DataRisk::None,
         );
         assert_eq!(
@@ -503,7 +317,7 @@ mod tests {
         );
         let enable = step(
             "enable_rls",
-            "ALTER TABLE \"task\" ENABLE ROW LEVEL SECURITY;",
+            Statement::row_security(&name("task"), "ENABLE", "DISABLE"),
             DataRisk::None,
         );
         assert_eq!(
@@ -512,7 +326,7 @@ mod tests {
         );
         let disable = step(
             "disable_rls",
-            "ALTER TABLE \"task\" DISABLE ROW LEVEL SECURITY;",
+            Statement::row_security(&name("task"), "DISABLE", "ENABLE"),
             DataRisk::None,
         );
         assert_eq!(
@@ -525,12 +339,15 @@ mod tests {
     fn the_reverse_plan_runs_in_reverse_order_and_refuses_unsafe_steps() {
         let add = step(
             "add_index",
-            "CREATE INDEX \"idx_a\" ON \"task\" (\"x\");",
+            Statement::index(
+                &name("idx_a"),
+                "CREATE INDEX \"idx_a\" ON \"task\" (\"x\");".to_owned(),
+            ),
             DataRisk::None,
         );
         let drop = step(
             "drop_column",
-            "ALTER TABLE \"task\" DROP COLUMN \"y\";",
+            "ALTER TABLE \"task\" DROP COLUMN \"y\";".to_owned().into(),
             DataRisk::Destructive,
         );
         let reverse = build_reverse_plan(&[add, drop]);

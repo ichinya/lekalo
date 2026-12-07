@@ -164,8 +164,9 @@ node scripts/test-ownership-transitions.mjs
 ```
 
 The baseline uses the existing ownership claim or the confirmed native symbol
-for the exact source revision. Declaration-only requests retain their v1.0.0
-entry-point convention. The selected renderer supplies the generated candidate's
+for the exact source revision. For declaration-only requests without that evidence,
+the host asks the assigned target runtime for the native name through `managed.nativeSymbol`.
+A declaration shared by several targets requires them to agree on the name. The selected renderer supplies the generated candidate's
 `nativeSymbol` and the implementation and test roles used by the manifest.
 
 The example's managed renderer supports bounded TypeScript projections. It is

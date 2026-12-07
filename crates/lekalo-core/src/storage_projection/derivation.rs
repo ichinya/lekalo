@@ -399,7 +399,8 @@ fn derive_table(
     for field in entity.fields() {
         columns.push(DerivedColumn {
             name: column_name(field.name().as_str())?,
-            storage_type: map_type(projection.namespace(), field.field_type())?,
+            storage_type: field_storage_type(projection.namespace(), field.field_type())
+                .to_string(),
             nullable: !field.required(),
             origin: ColumnOrigin::Field,
             visibility: field.visibility(),
@@ -752,119 +753,123 @@ fn local_column_type(
             Some(table.entity.as_str()),
         )
     })?;
+    declared_column_type(projection.namespace(), table, entity, column)
+        .map(|column_type| column_type.to_string())
+        .ok_or_else(|| {
+            diagnostic::rule_invalid(
+                diagnostic::MAPPING_INVALID,
+                "primary-key-unresolved",
+                Some(table.entity().as_str()),
+            )
+        })
+}
+
+/// Resolve locally declared and policy columns from the model before rendering.
+pub(super) fn declared_column_type<'a>(
+    namespace: Namespace,
+    table: &'a super::projection::Table,
+    entity: &super::entity::DomainEntity,
+    column: &StorageName,
+) -> Option<ColumnType<'a>> {
     for field in entity.fields() {
         if field.name().as_str() == column.as_str() {
-            return map_type(projection.namespace(), field.field_type());
+            return Some(field_storage_type(namespace, field.field_type()));
         }
     }
     for technical in table.technical_columns() {
         if technical.name() == column {
-            return Ok(technical.storage_type().as_str().to_owned());
+            return Some(ColumnType::Named(technical.storage_type().as_str()));
         }
     }
     for generated in table.generated_columns() {
         if generated.name() == column {
-            return Ok(generated
-                .storage_type()
-                .map(|storage_type| storage_type.as_str().to_owned())
-                .unwrap_or_else(|| projection.namespace().big_integer().to_owned()));
+            return Some(ColumnType::Named(
+                generated
+                    .storage_type()
+                    .map_or(namespace.big_integer(), |value| value.as_str()),
+            ));
         }
-    }
-    if table.soft_delete() == Some(column) {
-        return Ok(projection.namespace().instant().to_owned());
     }
     if let Some((tenant, storage_type)) = table.tenant_key() {
         if tenant == column {
-            return Ok(storage_type.as_str().to_owned());
+            return Some(ColumnType::Named(storage_type.as_str()));
         }
     }
-    if let Some((created_at, updated_at)) = table.timestamps() {
-        if created_at == column || updated_at == column {
-            return Ok(projection.namespace().instant().to_owned());
+    if table.soft_delete() == Some(column)
+        || table
+            .timestamps()
+            .is_some_and(|(created, updated)| created == column || updated == column)
+    {
+        return Some(field_storage_type(namespace, &DomainType::Timestamp));
+    }
+    None
+}
+
+/// A projection type retains its parameters for index validation. Render it only
+/// when emitting the public projection.
+pub(super) enum ColumnType<'a> {
+    Named(&'a str),
+    Sized(&'a str, i64),
+    Decimal(&'static str, i64, i64),
+    Array(Box<ColumnType<'a>>),
+}
+
+impl ColumnType<'_> {
+    pub(super) fn family(&self) -> &str {
+        match self {
+            Self::Named(name) | Self::Sized(name, _) | Self::Decimal(name, ..) => name,
+            Self::Array(_) => "array",
         }
     }
-    Err(diagnostic::rule_invalid(
-        diagnostic::MAPPING_INVALID,
-        "primary-key-unresolved",
-        Some(table.entity().as_str()),
-    ))
 }
 
-/// The published namespace type table: the exact rendering of one
-/// domain value type in one namespace; the fallible rendering keeps
-/// array elements non-nested.
-pub(crate) fn render_type(
-    namespace: Namespace,
-    field_type: &DomainType,
-) -> Result<String, DiagnosticSet> {
-    map_type(namespace, field_type)
+impl std::fmt::Display for ColumnType<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Named(name) => out.write_str(name),
+            Self::Sized(name, width) => write!(out, "{name}({width})"),
+            Self::Decimal(name, precision, scale) => write!(out, "{name}({precision},{scale})"),
+            Self::Array(element) => write!(out, "{element}[]"),
+        }
+    }
 }
 
-/// domain value type in one namespace. Enum members render through a
-/// bounded varchar (the engine profile decides CHECK versus native
-/// enum type); arrays render natively where the namespace has them and
-/// as JSON documents where it does not.
-fn map_type(namespace: Namespace, field_type: &DomainType) -> Result<String, DiagnosticSet> {
-    let rendered = match namespace {
-        Namespace::Postgres => match field_type {
-            DomainType::Boolean => "boolean".to_owned(),
-            DomainType::Integer => "bigint".to_owned(),
-            DomainType::Decimal { precision, scale } => {
-                format!("numeric({precision},{scale})")
-            }
-            DomainType::String { length } => format!("varchar({length})"),
-            DomainType::Text => "text".to_owned(),
-            DomainType::Uuid => "uuid".to_owned(),
-            DomainType::Date => "date".to_owned(),
-            DomainType::Timestamp => "timestamptz".to_owned(),
-            DomainType::Binary => "bytea".to_owned(),
-            DomainType::Json => "jsonb".to_owned(),
-            DomainType::Enum { .. } => "varchar(64)".to_owned(),
-            DomainType::Array { element, .. } => {
-                format!("{}[]", map_type(namespace, element)?)
-            }
+/// The published namespace mapping for a domain type.
+fn field_storage_type(namespace: Namespace, ty: &DomainType) -> ColumnType<'static> {
+    use ColumnType::{Array, Decimal, Named, Sized};
+    let mysql = namespace.is_mysql_family();
+    match ty {
+        DomainType::Boolean if mysql => Sized("tinyint", 1),
+        DomainType::Boolean => Named("boolean"),
+        DomainType::Integer => Named(namespace.big_integer()),
+        DomainType::Decimal { precision, scale } => {
+            let name = if namespace == Namespace::Postgres {
+                "numeric"
+            } else {
+                "decimal"
+            };
+            Decimal(name, *precision, *scale)
+        }
+        DomainType::String { length } => Sized(namespace.discriminator(), *length),
+        DomainType::Text => Named("text"),
+        DomainType::Uuid if mysql => Sized("binary", 16),
+        DomainType::Uuid => Named("uuid"),
+        DomainType::Date => Named("date"),
+        DomainType::Timestamp if mysql => Sized("datetime", 6),
+        DomainType::Timestamp => Named(namespace.instant()),
+        DomainType::Binary => match namespace {
+            Namespace::Postgres => Named("bytea"),
+            Namespace::Laravel => Named("binary"),
+            Namespace::Mysql | Namespace::Mariadb => Sized("varbinary", 255),
         },
-        Namespace::Laravel => match field_type {
-            DomainType::Boolean => "boolean".to_owned(),
-            DomainType::Integer => "biginteger".to_owned(),
-            DomainType::Decimal { precision, scale } => {
-                format!("decimal({precision},{scale})")
-            }
-            DomainType::String { length } => format!("string({length})"),
-            DomainType::Text => "text".to_owned(),
-            DomainType::Uuid => "uuid".to_owned(),
-            DomainType::Date => "date".to_owned(),
-            DomainType::Timestamp => "datetime".to_owned(),
-            DomainType::Binary => "binary".to_owned(),
-            DomainType::Json => "json".to_owned(),
-            DomainType::Enum { .. } => "string(64)".to_owned(),
-            DomainType::Array { .. } => "json".to_owned(),
-        },
-        Namespace::Mysql | Namespace::Mariadb => match field_type {
-            DomainType::Boolean => "tinyint(1)".to_owned(),
-            DomainType::Integer => "bigint".to_owned(),
-            DomainType::Decimal { precision, scale } => {
-                format!("decimal({precision},{scale})")
-            }
-            DomainType::String { length } => format!("varchar({length})"),
-            DomainType::Text => "text".to_owned(),
-            // MySQL renders the UUID as binary(16): compact and
-            // collation-free. MariaDB's native uuid is version-gated
-            // evidence in the bound profile, so the canonical render
-            // stays binary(16) there too; char(36) remains a declared
-            // technical-column alternative.
-            DomainType::Uuid => "binary(16)".to_owned(),
-            DomainType::Date => "date".to_owned(),
-            DomainType::Timestamp => "datetime(6)".to_owned(),
-            DomainType::Binary => "varbinary(255)".to_owned(),
-            DomainType::Json => "json".to_owned(),
-            // The MySQL family has no native array: the JSON document
-            // is the declared storage, matching the Laravel fallback.
-            DomainType::Enum { .. } => "varchar(64)".to_owned(),
-            DomainType::Array { .. } => "json".to_owned(),
-        },
-    };
-    Ok(rendered)
+        DomainType::Json if namespace == Namespace::Postgres => Named("jsonb"),
+        DomainType::Json => Named("json"),
+        DomainType::Enum { .. } => Sized(namespace.discriminator(), 64),
+        DomainType::Array { element, .. } if namespace == Namespace::Postgres => {
+            Array(Box::new(field_storage_type(namespace, element)))
+        }
+        DomainType::Array { .. } => Named("json"),
+    }
 }
 
 /// Parse one field name as a column name; the grammars coincide.

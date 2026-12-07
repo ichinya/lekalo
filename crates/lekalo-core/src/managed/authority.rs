@@ -90,6 +90,8 @@ pub struct LockedAdapter {
     pub version: String,
     /// The locked package digest.
     pub digest: String,
+    /// Project-relative coordinate when the lock pins a project-supplied entry.
+    pub project_entry: Option<String>,
     /// The locked launched-entry artifact digest (platform `any`).
     pub entry_digest: String,
 }
@@ -232,6 +234,8 @@ pub(crate) fn derive_loaded(
         id: resolved.id().as_str().to_owned(),
         version: resolved.version().as_str().to_owned(),
         digest: resolved.digest().as_str().to_owned(),
+        project_entry: (resolved.source().kind() == crate::lockfile::types::SourceKind::Project)
+            .then(|| resolved.source().id().to_owned()),
         entry_digest: resolved
             .artifacts()
             .iter()
@@ -446,6 +450,13 @@ pub fn qualify(
         if coverage.adapter.package_digest != adapter.digest {
             return Err(stale("adapter", "package-digest"));
         }
+        if adapter
+            .project_entry
+            .as_ref()
+            .is_some_and(|path| path != &coverage.adapter.entry)
+        {
+            return Err(stale("adapter", "entry-path"));
+        }
         // The coverage entry must be the locked package's real project
         // bytes: the single-entry convention makes the locked package
         // digest the entry's own byte digest, so reading the entry under
@@ -454,7 +465,7 @@ pub fn qualify(
         // path (enforced by the closed grammar), read through the confined
         // capability — no raw join, no reparse alias, no outside read
         // (finding 10).
-        let entry = match super::fs::read_file(root, &coverage.adapter.entry) {
+        let entry = match super::fs::read_inspection_source(root, &coverage.adapter.entry) {
             Ok(Some(bytes)) => bytes,
             Ok(None) => return Err(stale("adapter", "entry")),
             Err(_) => return Err(stale("adapter", "entry")),
@@ -462,16 +473,18 @@ pub fn qualify(
         if super::digest(&entry) != adapter.entry_digest {
             return Err(stale("adapter", "entry-digest"));
         }
-        // The locked bytes must implement the adapter protocol surface,
-        // not merely exist (finding 8): a trivial file with recomputed
-        // lock digests is a false capability proof. The bounded structural
-        // conformance probe requires the entry to carry the complete
-        // request-handling surface of the adapter handshake — the describe
-        // /validate/verify/generate operations and the protocol negotiation
-        // parameter — on its comment-free executable surface, without
-        // executing anything (the planning lane stays offline). A token
-        // scan over raw bytes would be comment-satisfiable (r4 finding 4).
-        adapter_entry_conformance(&entry)?;
+        let service = super::canonical::select(root, &coverage.target)?;
+        let result = service
+            .inspect_source(
+                "managed.inspectAdapter",
+                serde_json::json!({"path": coverage.adapter.entry}),
+                &entry,
+                &adapter.entry_digest,
+            )
+            .map_err(|error| {
+                super::diagnostic::failure(super::CAPABILITY_GAP, &detail(&error.detail))
+            })?;
+        qualify_adapter_evidence(result)?;
     }
     // The recipe provenance resolves to a real locked generator bound to
     // the generation's adapter (r4 finding 6): id, version, and digest
@@ -600,139 +613,43 @@ pub fn ledger_complete(
     Ok(())
 }
 
-/// The bounded structural conformance probe of one locked adapter entry
-/// (findings 8, r4-4, r6 devin F3 / codex F8, and r6-r7 devin F4 / codex
-/// F5): the entry's scanned executable surface must carry the complete
-/// adapter handshake surface as *invocable or protocol-declared* forms,
-/// never as inert structure:
-///
-/// - every lifecycle operation (`describe`, `validate`, `verify`,
-///   `generate`) occurs as an invocable identifier — word-bounded and
-///   followed by `(` on the code surface (a function identifier, a method
-///   definition `describe() {}`, or a method access) — **or** as a
-///   standalone quoted literal inside the operations array a
-///   word-bounded `operations` key opens (the protocol-document spelling
-///   `operations: ["describe", …]`). A bare property key with an inert
-///   value (`{ describe: 1 }`) and a literal bound to any other name
-///   (`const ops = ["describe", …]`, `console.log("describe")`) are
-///   exactly as non-behavioral as the string soup and never qualify;
-/// - the negotiation parameter (`protocol_version`) is a value, not an
-///   operation: a word-bounded occurrence followed by `(`, `:`, or a
-///   standalone quoted literal qualifies.
-///
-/// This is a source-surface check, not execution: the planning lane never
-/// launches processes. But every inert structural form reported in the
-/// r6 reviews is refused.
-pub(crate) fn adapter_entry_conformance(entry: &[u8]) -> Result<(), DomainResult> {
-    let Some(surface) = super::bindings::scan_surface(entry) else {
-        return Err(stale("adapter", "entry-encoding"));
-    };
-    for token in ["describe", "validate", "verify", "generate"] {
-        let invocable = surface.code.match_indices(token).any(|(at, _)| {
-            word_boundaries(&surface.code, at, token.len())
-                && surface.code[at + token.len()..]
-                    .trim_start()
-                    .starts_with('(')
-        });
-        if !invocable && !operations_array_literal(&surface, token) {
-            return Err(stale("adapter", "entry-surface"));
-        }
+/// Check the lifecycle operations reported by the selected runtime for the
+/// exact locked entry. Each runtime owns the interpretation of its bytes.
+pub(super) fn qualify_adapter_evidence(value: serde_json::Value) -> Result<(), DomainResult> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields, rename_all = "camelCase")]
+    struct Evidence {
+        operations: Vec<String>,
+        protocol_version: bool,
     }
-    // The negotiation parameter is a declared value: any structural
-    // occurrence (key, call, or standalone literal) is honest.
-    let version = surface
-        .code
-        .match_indices("protocol_version")
-        .any(|(at, _)| {
-            word_boundaries(&surface.code, at, "protocol_version".len())
-                && surface.code[at + "protocol_version".len()..]
-                    .trim_start()
-                    .starts_with(['(', ':'])
-        })
-        || surface
-            .literals
+
+    let evidence: Evidence =
+        serde_json::from_value(value).map_err(|_| stale("adapter", "entry-evidence"))?;
+    if evidence.operations.len() > 128
+        || !evidence
+            .operations
             .iter()
-            .any(|literal| literal.trim() == "protocol_version");
-    if !version {
+            .all(|op| crate::runtime::config::token(op))
+    {
+        return Err(stale("adapter", "entry-evidence"));
+    }
+    let declared: std::collections::BTreeSet<_> =
+        evidence.operations.iter().map(String::as_str).collect();
+    if declared.len() != evidence.operations.len() {
+        return Err(stale("adapter", "entry-evidence"));
+    }
+    if !evidence.protocol_version
+        || !["describe", "validate", "verify", "generate"]
+            .iter()
+            .all(|op| declared.contains(op))
+    {
         return Err(stale("adapter", "entry-surface"));
     }
     Ok(())
 }
 
-/// Whether one token appears as a standalone quoted literal inside an
-/// operations array: a `[` opened directly after a word-bounded
-/// `operations` key (`operations:` or `operations =`), with the literal's
-/// span fully inside the bracketed extent (r6, devin F4 / codex F5 — the
-/// protocol-document row is the only literal shape that proves the entry
-/// declares its operation set).
-fn operations_array_literal(surface: &super::bindings::Surface, token: &str) -> bool {
-    let code = surface.code.as_str();
-    let mut from = 0usize;
-    while let Some(found) = code[from..].find("operations") {
-        let at = from + found;
-        from = at + "operations".len();
-        if !word_boundaries(code, at, "operations".len()) {
-            continue;
-        }
-        let tail = code[at + "operations".len()..].trim_start();
-        let Some(after_key) = tail.strip_prefix(':').or_else(|| tail.strip_prefix('=')) else {
-            continue;
-        };
-        let Some(open) = after_key.find('[') else {
-            continue;
-        };
-        let open_at = at + "operations".len() + (tail.len() - after_key.len()) + open;
-        // Bracket-balanced extent over the blanked surface (literal bodies
-        // are spaces, so brackets inside strings never nest).
-        let mut depth = 0usize;
-        let mut end = None;
-        for (index, character) in code[open_at..].char_indices() {
-            match character {
-                '[' => depth += 1,
-                ']' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        end = Some(open_at + index + 1);
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-        let Some(end) = end else { continue };
-        let found = surface
-            .literal_spans
-            .iter()
-            .zip(surface.literals.iter())
-            .any(|((start, stop), literal)| {
-                *start >= open_at && *stop <= end && literal.trim() == token
-            });
-        if found {
-            return true;
-        }
-    }
-    false
-}
-
 fn classify(error: DomainResult) -> DomainResult {
     error
-}
-
-/// Whether the occurrence at `at` of a `len`-byte token sits on identifier
-/// boundaries in `text` (so `protocol_versions` never satisfies
-/// `protocol_version`).
-fn word_boundaries(text: &str, at: usize, len: usize) -> bool {
-    let before = at == 0
-        || !text[..at]
-            .chars()
-            .next_back()
-            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
-    let after = text[at + len..]
-        .chars()
-        .next()
-        .map(|c| !c.is_ascii_alphanumeric() && c != '_' && c != '$')
-        .unwrap_or(true);
-    before && after
 }
 
 /// The declared fields of the entity one type reference resolves

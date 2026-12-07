@@ -153,10 +153,7 @@ fn validate_chain(root: &std::path::Path, relative: &str) -> std::io::Result<()>
 }
 
 /// Check the generated directory, including its leaf, before invoking a service.
-pub(crate) fn check_output_directory(
-    root: &std::path::Path,
-    relative: &str,
-) -> Result<(), DomainResult> {
+pub fn check_output_directory(root: &std::path::Path, relative: &str) -> Result<(), DomainResult> {
     validate_chain(root, &format!("{relative}/output")).map_err(|_| {
         super::diagnostic::failure(
             super::OWNERSHIP_DENIED,
@@ -205,6 +202,22 @@ pub fn read_file(root: &std::path::Path, relative: &str) -> std::io::Result<Opti
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
+    }
+}
+
+/// Read one bounded, single-owner source through the project filesystem.
+pub(super) fn read_inspection_source(
+    root: &std::path::Path,
+    relative: &str,
+) -> Result<Option<Vec<u8>>, crate::project_fs::FsErrorKind> {
+    use crate::project_fs::{Fs, FsErrorKind};
+    if !super::rel_path(relative) {
+        return Err(FsErrorKind::Io);
+    }
+    let (dir, name) = relative.rsplit_once('/').unwrap_or(("", relative));
+    match Fs::open(root)?.read_file_opt(dir, name, crate::runtime::INSPECTION_SOURCE_LIMIT) {
+        Err(FsErrorKind::NotFound) => Ok(None),
+        result => result,
     }
 }
 

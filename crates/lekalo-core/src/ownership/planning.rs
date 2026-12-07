@@ -56,6 +56,40 @@ fn confirmed_export<'a>(
     Some(&node.qualified_name)
 }
 
+/// A declaration from the v1.0 wire format can lack observed native names.
+/// Resolve its spelling through the assigned targets; a shared declaration
+/// needs an unambiguous name across all of them.
+fn declared_native_symbol(
+    root: &Path,
+    targets: &[mg::wire::TargetAssignment],
+    symbol: &str,
+) -> Outcome<String> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Reply {
+        native_symbol: String,
+    }
+
+    let mut name = None;
+    for target in targets {
+        let runtime = mg::canonical::select(root, &target.target)?;
+        let result = runtime
+            .invoke("managed.nativeSymbol", serde_json::json!({"symbol":symbol}))
+            .map_err(|_| fail("ownership-native-symbol"))?;
+        let reply: Reply =
+            serde_json::from_value(result).map_err(|_| fail("ownership-native-symbol"))?;
+        if !mg::token(&reply.native_symbol)
+            || name
+                .as_ref()
+                .is_some_and(|value| value != &reply.native_symbol)
+        {
+            return Err(fail("ownership-native-symbol"));
+        }
+        name = Some(reply.native_symbol);
+    }
+    name.ok_or_else(|| fail("ownership-native-symbol"))
+}
+
 /// Prepare a scoped handoff. Every native byte consumed by the staged runner
 /// comes from the explicit bounded closure, never a whole-project conversion.
 pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
@@ -313,7 +347,7 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
             symbol.to_owned()
         } else {
             // v1.0.0 declaration-only requests predate recorded native names.
-            mg::canonical::camel(row.id.rsplit('.').next().unwrap_or_default())
+            declared_native_symbol(root, &module_policy.targets, &row.id)?
         };
         baseline.push(Binding {
             symbol: row.id.clone(),

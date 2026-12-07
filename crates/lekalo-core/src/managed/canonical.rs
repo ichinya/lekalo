@@ -34,23 +34,6 @@ pub fn requirement_name<'a>(module: &str, requirement_id: &'a str) -> Option<&'a
     Some(name)
 }
 
-/// `focus_task` renders as `focusTask`; snake case is the ledger spelling.
-pub fn camel(name: &str) -> String {
-    let mut out = String::with_capacity(name.len());
-    let mut upper = false;
-    for character in name.chars() {
-        if character == '_' {
-            upper = true;
-        } else if upper {
-            out.extend(character.to_uppercase());
-            upper = false;
-        } else {
-            out.push(character);
-        }
-    }
-    out
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ArtifactPattern {
@@ -99,7 +82,7 @@ pub struct Layout {
     pub test: ArtifactPattern,
 }
 
-fn select(project: &Path, target: &str) -> Result<Service, DomainResult> {
+pub(crate) fn select(project: &Path, target: &str) -> Result<Service, DomainResult> {
     if !super::token(target) {
         return Err(invalid("renderer-target"));
     }
