@@ -27,6 +27,35 @@ fn add(root: &Path, paths: &mut BTreeMap<String, Option<Vec<u8>>>, path: &str) -
     Ok(())
 }
 
+/// A confirmed native name belongs to one exact maintained file revision.
+fn confirmed_export<'a>(
+    index: &'a crate::observed::ObservedIndex,
+    id: &str,
+    path: &str,
+    fingerprint: Option<&str>,
+) -> Option<&'a str> {
+    let row = index.symbol(id)?;
+    let location = row.location.as_ref()?;
+    if fingerprint.is_none()
+        || row.fingerprint.as_deref() != fingerprint
+        || location.path != path
+        || row.state != crate::observed::BindingState::Current
+        || row.status == crate::observed::BindingStatus::Inferred
+        || !row.candidates.is_empty()
+    {
+        return None;
+    }
+    let key = row.stable_key.as_deref()?;
+    let node = index
+        .native_symbols
+        .iter()
+        .find(|node| node.native == key && node.path == path)?;
+    if !mg::token(&node.qualified_name) {
+        return None;
+    }
+    Some(&node.qualified_name)
+}
+
 /// Prepare a scoped handoff. Every native byte consumed by the staged runner
 /// comes from the explicit bounded closure, never a whole-project conversion.
 pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
@@ -42,11 +71,6 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
                 id,
             )
         })
-        || request.native_symbols.len() > MAX_FILES
-        || request
-            .native_symbols
-            .iter()
-            .any(|(id, symbol)| !mg::token(id) || !mg::token(symbol))
         || request.inputs.len() > MAX_FILES
         || !request.unknown_behavior.is_empty()
         || request.inputs.iter().any(|path| {
@@ -123,20 +147,26 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
     {
         add(root, &mut paths, path)?;
     }
-    if from == mg::Mode::Observed {
-        let observed = crate::observed::ObservedContext {
-            model: load.model.clone(),
-            root: root.to_path_buf(),
-        };
-        let index_path = format!(
-            "{}/{}",
-            crate::observed::INDEX_DIR,
-            crate::observed::INDEX_NAME
-        );
+    let index_path = format!(
+        "{}/{}",
+        crate::observed::INDEX_DIR,
+        crate::observed::INDEX_NAME
+    );
+    let observed_context = crate::observed::ObservedContext {
+        model: load.model.clone(),
+        root: root.to_path_buf(),
+    };
+    let observed = if from == mg::Mode::Observed {
         add(root, &mut paths, &index_path)?;
-        if let Some(index) =
-            crate::observed::load_index(&observed).map_err(DomainResult::invalid)?
-        {
+        crate::observed::load_index(&observed_context).map_err(DomainResult::invalid)?
+    } else {
+        // A contracted declaration can exist independently of observed custody.
+        crate::observed::load_index(&observed_context)
+            .ok()
+            .flatten()
+    };
+    if from == mg::Mode::Observed {
+        if let Some(index) = &observed {
             for row in index
                 .symbols
                 .iter()
@@ -284,25 +314,30 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
         return Err(fail("ownership-contract-incomplete"));
     }
     registry = full_registry;
-    let baseline: Vec<Binding> = registry
-        .symbols
-        .iter()
-        .filter(|row| ids.contains(&row.id))
-        .map(|row| Binding {
+    let mut baseline = Vec::new();
+    for row in registry.symbols.iter().filter(|row| ids.contains(&row.id)) {
+        let saved = previous.as_ref().and_then(|state| {
+            state.artifacts.iter().find(|claim| {
+                claim.binding.symbol == row.id && claim.binding.path == row.source.path
+            })
+        });
+        let native_symbol = if let Some(claim) = saved {
+            claim.binding.native_symbol.clone()
+        } else if let Some(symbol) = observed.as_ref().and_then(|index| {
+            confirmed_export(index, &row.id, &row.source.path, row.fingerprint.as_deref())
+        }) {
+            add(root, &mut paths, &index_path)?;
+            symbol.to_owned()
+        } else {
+            // v1.0.0 declaration-only requests predate recorded native names.
+            mg::canonical::camel(row.id.rsplit('.').next().unwrap_or_default())
+        };
+        baseline.push(Binding {
             symbol: row.id.clone(),
             path: row.source.path.clone(),
-            native_symbol: previous
-                .as_ref()
-                .and_then(|state| {
-                    state.artifacts.iter().find(|claim| {
-                        claim.binding.symbol == row.id && claim.binding.path == row.source.path
-                    })
-                })
-                .map(|claim| claim.binding.native_symbol.clone())
-                .or_else(|| request.native_symbols.get(&row.id).cloned())
-                .unwrap_or_else(|| row.id.rsplit('.').next().unwrap_or_default().to_owned()),
-        })
-        .collect();
+            native_symbol,
+        });
+    }
     if baseline.iter().any(|row| {
         row.path.starts_with(".lekalo/")
             || row.path.starts_with("scratch/")

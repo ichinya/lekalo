@@ -207,22 +207,6 @@
                   "minItems": 1
                 }
               }
-            },
-            "nativeSymbols": {
-              "type": "object",
-              "maxProperties": 512,
-              "propertyNames": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256,
-                "pattern": "^[A-Za-z0-9_.:/@-]+$"
-              },
-              "additionalProperties": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256,
-                "pattern": "^[A-Za-z0-9_.:/@-]+$"
-              }
             }
           }
         },
