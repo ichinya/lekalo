@@ -7,7 +7,7 @@
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "a7507606a59c62ca293e9680f1e8f34f7faff836",
+      "commit": "9261ce98f8dfdf2e5f017c47ec8d641e860c83bc",
       "testFixtures": [
         "tests/fixtures/ai-lint/model/src",
         "tests/fixtures/bindings/app/src",
