@@ -125,7 +125,8 @@ generated-test digest with its observed outcome (the reviewed sample
 expectation, which is what the generated test itself asserts). The
 `implementationDigest` covers the ordered path and after-digest of every
 staged implementation and test. Confirmed apply retains the attestation
-under the generation and subject. Unbound projects may build and run their
+alongside its originating plan for each module and target. Applying another
+module carries these proofs forward with its unchanged outputs. Unbound projects may build and run their
 tests first, then supply `--execution` on a confirmed no-op plan.
 Publication is one recoverable transaction: the journal under
 `.lekalo/generated/manifests/managed/transactions/` moves through

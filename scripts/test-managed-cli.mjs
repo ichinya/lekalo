@@ -484,6 +484,73 @@ function rewriteModelCommands(project, keepIds) {
   rmSync(twin.project, { recursive: true, force: true });
 }
 
+// A later scoped apply retains each module's own plan, coverage and execution.
+{
+  const { project } = sandbox('multi-module-equivalence');
+  const json = (file, value) => writeFileSync(join(project, file), JSON.stringify(value));
+  const modules = join(project, 'lekalo/modules');
+  cpSync(join(modules, 'planner'), join(modules, 'neighbor'), { recursive: true });
+  for (const name of readdirSync(join(modules, 'neighbor'))) {
+    const file = join(modules, 'neighbor', name);
+    writeFileSync(file, readFileSync(file, 'utf8').replaceAll('planner', 'neighbor'));
+  }
+  const ownership = JSON.parse(read(`${wire}/planner/ownership.json`));
+  const neighbor = structuredClone(ownership.modules[0]);
+  neighbor.module = 'neighbor';
+  neighbor.targets[0].generatedRoot = 'apps/neighbor/gen';
+  ownership.modules.unshift(neighbor);
+  json('ownership.json', ownership);
+  function commitScope(module, attest) {
+    const coverage = JSON.parse(read(`${wire}/planner/coverage.json`));
+    const { model, ir, lock } = authorityPins(project, module);
+    coverage.module = module;
+    coverage.requirements.forEach(row => { row.id = row.id.replace('planner.', module + '.'); });
+    coverage.authority.value = { model, ir, lock };
+    json(module + '-coverage.json', coverage);
+    const built = invoke(project, ['plan', '--to','managed', '--ownership','ownership.json',
+      '--coverage',module + '-coverage.json','--target','node-typescript','--module',module], 'valid').managed.plan;
+    json(module + '-plan.json', built);
+    const evidence = JSON.parse(read(`${wire}/planner/equivalence.json`));
+    evidence.module = module;
+    evidence.implementationDigest = plannedImplementationDigest(built);
+    evidence.referenceDigest = built.outputs[0].afterDigest;
+    for (const row of evidence.scenarios) {
+      const stem = row.scenario.split('.')[1].replaceAll('_', '-');
+      row.digest = built.outputs.find(output => output.role === 'test' && output.path.endsWith('/' + stem + '.test.ts')).afterDigest.value;
+      row.scenario = row.scenario.replace('planner.', module + '.');
+    }
+    evidence.execution.forEach(row => { row.scenario = row.scenario.replace('planner.', module + '.'); });
+    json(module + '-execution.json', evidence);
+    return apply(project, 'valid', module + '-plan.json', module + '-coverage.json', attest ? module + '-execution.json' : undefined);
+  }
+  const check = (module, status) => invoke(project, ['equivalence', '--evidence', module + '-execution.json'], status, { ...process.env, LEKALO_SERVICES: '{}' });
+  function recoverBeforeClose(receipt, previous) {
+    const home = join(project, '.lekalo/generated/manifests/managed');
+    const journals = join(home, 'transactions');
+    const file = readdirSync(journals).find(name => JSON.parse(readFileSync(join(journals,name))).planDigest.value === receipt.managed.planDigest);
+    const journal = JSON.parse(readFileSync(join(journals,file)));
+    // Exact publishing state between the manifest write and pointer commit.
+    journal.state = 'publishing';
+    writeFileSync(join(journals,file),JSON.stringify(journal));
+    writeFileSync(join(home,'current'),previous + '\n');
+    assert.equal(invoke(project, ['recover'], 'valid').managed.reconciled[0].outcome, 'completed');
+  }
+  const first = commitScope('planner', true);
+  const second = commitScope('neighbor', true);
+  recoverBeforeClose(second, first.managed.generationDigest);
+  check('planner', 'valid');
+  check('neighbor', 'valid');
+  const noop = commitScope('planner', false);
+  assert.equal(noop.managed.generationDigest, second.managed.generationDigest);
+  recoverBeforeClose(noop, second.managed.generationDigest);
+  check('planner', 'valid');
+  check('neighbor', 'valid');
+  writeFileSync(join(project, 'apps/planner/gen/src/complete-task.ts'), '// drift\n');
+  assert.equal(check('planner', 'invalid').reasonCodes[0], 'managed.equivalence-failed');
+  check('neighbor', 'valid');
+  rmSync(project, { recursive: true, force: true });
+}
+
 // ---- 10. Upgrade diff: exact pin changes, zero writes. --------------------
 {
   const candidate = JSON.parse(read(`${wire}/planner/coverage.json`));

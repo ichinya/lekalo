@@ -699,15 +699,6 @@ fn staged_apply(
         record_digest: String::new(),
     };
     let generation = super::generation_digest(&record);
-    if let Some(bytes) = execution_evidence {
-        super::equivalence::retain_execution(
-            root,
-            &generation,
-            &plan.modules[0],
-            &plan.targets[0],
-            bytes,
-        )?;
-    }
     let mut record = record;
     record.generation_digest = generation.clone();
     if super::generation_digest(&record) != generation {
@@ -718,6 +709,13 @@ fn staged_apply(
         // the caller must derive the generation authority first.
         return Err(invalid("generation-identity"));
     }
+    super::equivalence::retain_proofs(
+        root,
+        &generation,
+        previous_record.as_ref(),
+        plan,
+        execution_evidence,
+    )?;
     record.record_digest = super::record_identity(&record);
     history::write_record(root, &record)?;
     let mut pending = Vec::new();
