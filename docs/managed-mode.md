@@ -66,14 +66,10 @@ ambiguous, unvalidated, or stale (`LEK-MGD-001`). Unsupported or unknown
 coverage never lowers the denominator; there is no handwritten fallback and
 no scaffold-as-managed mode.
 
-The offline adapter-entry check is a **lexical surface qualification**, not a
-runtime protocol-conformance test. It accepts call-shaped lifecycle symbols
-or an `operations: [...]` protocol declaration and checks the negotiation
-surface. An inert but correctly shaped protocol document can pass; this does
-not prove it dispatches requests. Native protocol execution remains the
-adapter/CI owner's gate. Binding resolution similarly checks top-level
-callable exports (including inline and multiline export clauses), not the
-behavior of their bodies.
+For adapter qualification the host checks the project entry path and the
+locked artifact digest, then stages the verified bytes for the selected
+runtime. The runtime reports the lifecycle operations and protocol negotiation
+it recognizes in the entry. Native conformance tests exercise the adapter's actual behavior.
 
 ## Selecting a renderer
 
@@ -87,8 +83,11 @@ The project selects one `managed/<target>` service in `lekalo.yaml`, then pins i
 }
 ```
 
-The service uses the [runtime process protocol](external-services.md). It advertises `managed.layout` and `managed.render` in its description. A missing renderer produces a capability gap before the host writes generated files.
+The service advertises its operations through the [runtime process protocol](external-services.md). Coverage admission needs `managed.inspectAdapter`. A validated extension also needs `managed.inspectBinding`. The host refuses missing operations before writing generated files. For either inspection, the host stages one read-only file of up to 64 MiB in the runtime’s disposable working directory.
 
+- `managed.inspectAdapter` receives the logical project-relative `path`, the `sourceDigest` of the locked bytes, and `sourceFile` with the fixed name `lekalo-source`. The runtime reads this file in its isolated working directory. It returns `{"operations":["describe","validate","verify","generate"],"protocolVersion":true}` when the entry supplies those operations and supports protocol negotiation. The host requires all four operations, accepts up to 128 distinct operation names, and rejects incomplete or malformed evidence before admitting coverage.
+- `managed.inspectBinding` receives the same `path`, `sourceFile` and `sourceDigest` fields, the extension's logical `symbol`, and an optional export spelling in `exportName`. With a v0.8.0 path-only binding the host sends `exportName: null` and the runtime resolves its native spelling. The runtime verifies the staged bytes and returns exactly `{"callable":true}` or `{"callable":false}`. A negative or malformed answer refuses the binding.
+- `managed.nativeSymbol` receives `{"symbol":"planner.complete_task"}` when an ownership declaration lacks a recorded or confirmed export. The runtime returns the target's spelling in `nativeSymbol`.
 - `managed.layout` returns the relative directory and filename suffix for each of the two roles, `implementation` and `test`. The host joins these to the reviewed generated root and the requirement's portable stem.
 - `managed.render` receives the module, target, recipe, generated root, extensions and ordered requirements. For ownership transitions each returned artifact pair supplies a portable `nativeSymbol` naming its exported entry point. Each requirement carries its semantic id, local name, projected fields with Model types, and input/output samples as ordered field names and canonical JSON scalar spellings.
 - The response contains an `artifacts` array with one row per requested id in order. Each row supplies the implementation and test as UTF-8 strings. The host checks the inventory and bounds, hashes the bytes, and owns writes and rollback.

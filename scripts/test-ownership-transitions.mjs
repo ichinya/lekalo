@@ -46,15 +46,64 @@ function prepare(stage, request) {
 function commit(stage, plan) { return invoke(stage, ['ownership', 'apply', '--plan', 'transition-plan.json', '--confirm', plan.planDigest]); }
 function qualify(stage) { qualifyOwnershipCoverage(stage,bin); }
 
+// A runtime can recognize a binary adapter entry. The host sees only
+// locked bytes, even when a different entry has a valid updated digest.
+const bytecodePath = 'adapters/vm.bin';
+// Five MiB of non-text bytes also exceeds what the JSON transport could carry in hex.
+const supportedBytecode = Buffer.alloc(5 * 1024 * 1024, 0xff);
+function checkOpaqueAdapter() {
+  const {stage} = fixture('opaque-adapter');
+  qualify(stage);
+  const lock = JSON.parse(readFileSync(join(stage, 'lekalo.lock')));
+  const coverage = JSON.parse(readFileSync(join(stage, 'coverage.json')));
+  const args = ['managed', 'check', '--ownership', 'ownership.json', '--coverage', 'coverage.json'];
+  function pin(entry) {
+    const digest = sha(entry);
+    const adapter = lock.adapters[0];
+    adapter.source.id = bytecodePath;
+    adapter.source.digest = digest;
+    adapter.digest = digest;
+    adapter.artifacts[0].digest = digest;
+    coverage.adapter.entry = bytecodePath;
+    coverage.adapter.packageDigest = digest;
+    // The fixture uses canonical key order. Editing values preserves it.
+    const payload = JSON.stringify(lock);
+    coverage.authority.value.lock = sha(Buffer.from(payload));
+    writeFileSync(join(stage, bytecodePath), entry);
+    writeFileSync(join(stage, 'lekalo.lock'), payload + '\n');
+    json(stage, 'coverage.json', coverage);
+  }
+  pin(supportedBytecode);
+  invoke(stage, args);
+  coverage.adapter.entry = 'adapters/same-bytes.any';
+  writeFileSync(join(stage, coverage.adapter.entry), supportedBytecode);
+  json(stage, 'coverage.json', coverage);
+  const moved = invoke(stage, args, false, 'managed.plan-stale');
+  assert.equal(moved.diagnostics[0].data.reason, 'entry-path');
+  pin(Buffer.from([0xff, 0x00, 0x02]));
+  const refused = invoke(stage, args, false, 'managed.plan-stale');
+  assert.equal(refused.diagnostics[0].data.reason, 'entry-surface');
+}
+
 // A second service owns a different layout and native calling convention.
 function checkRendererOwnership(stage, request, firstPlan) {
   const script = join(home, 'alternate-renderer.cjs');
+  const adapter = JSON.parse(readFileSync(join(stage, 'coverage.json'))).adapter;
   writeFileSync(script, `
     const { readFileSync } = require('node:fs');
     const { protocol, request_id, operation, input } = JSON.parse(readFileSync(0, 'utf8'));
     let result;
     if (operation === 'describe') {
-      result = { id: 'alternate', version: '1.0.0', rules_api: [], capabilities: [], operations: ['managed.layout', 'managed.render'] };
+      result = { id: 'alternate', version: '1.0.0', rules_api: [], capabilities: [], operations: ['managed.layout', 'managed.render', 'managed.inspectAdapter'] };
+    } else if (operation === 'managed.inspectAdapter') {
+      if (input.sourceFile !== 'lekalo-source') throw Error('unexpected inspection coordinate');
+      const entry = readFileSync(input.sourceFile);
+      const digest = 'sha256:' + require('node:crypto').createHash('sha256').update(entry).digest('hex');
+      if (input.sourceDigest !== digest) throw Error('unexpected inspection digest');
+      const supported =
+        (input.path === ${JSON.stringify(adapter.entry)} && digest === ${JSON.stringify(adapter.packageDigest)})
+        || (input.path === ${JSON.stringify(bytecodePath)} && digest === ${JSON.stringify(sha(supportedBytecode))});
+      result = {operations: supported ? ['describe', 'validate', 'verify', 'generate'] : [], protocolVersion: supported};
     } else if (operation === 'managed.layout') {
       result = { implementation: {directory:'handlers', suffix:'.mjs'}, test: {directory:'checks', suffix:'.json'} };
     } else if (operation === 'managed.render') {
@@ -72,6 +121,7 @@ function checkRendererOwnership(stage, request, firstPlan) {
     const services = JSON.parse(original || '{}');
     services['managed/node-typescript'] = {command: [process.execPath, script]};
     process.env.LEKALO_SERVICES = JSON.stringify(services);
+    checkOpaqueAdapter();
     const manifestPath = join(stage, '.lekalo/generated/manifests/ownership.json');
     const beforeManifest = readFileSync(manifestPath);
     const oldPaths = firstPlan.claims.map(row => row.binding.path);

@@ -409,12 +409,16 @@ fn verify_executables(files: &BTreeMap<String, String>) -> Result<()> {
     Ok(())
 }
 
+pub(crate) const INSPECTION_SOURCE_LIMIT: usize = 64 * 1024 * 1024;
+pub(crate) const INSPECTION_FILE: &str = "lekalo-source";
+
 fn exchange(
     root: &Path,
     command: &[String],
     package: Option<&package::Package>,
     operation: &str,
     input: Value,
+    source: Option<&[u8]>,
 ) -> Result<Value> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -435,7 +439,7 @@ fn exchange(
         ..Default::default()
     };
     let package_root = package.map(package::root).transpose()?;
-    let response = crate::target_protocol::runtime_exchange(
+    let response = crate::target_protocol::runtime_exchange_with_source(
         &crate::target_protocol::transport::AdapterCommand {
             program: command[0].clone().into(),
             args: command[1..].to_vec(),
@@ -446,6 +450,7 @@ fn exchange(
         package
             .zip(package_root.as_deref())
             .map(|(p, root)| (root, &p.files)),
+        source,
     )
     .map_err(|failure| {
         #[cfg(test)]
@@ -480,9 +485,15 @@ fn describe_service(
     command: &[String],
     package: Option<&package::Package>,
 ) -> Result<Description> {
-    let d: Description =
-        serde_json::from_value(exchange(root, command, package, "describe", json!({}))?)
-            .map_err(|_| error("runtime-description-invalid"))?;
+    let d: Description = serde_json::from_value(exchange(
+        root,
+        command,
+        package,
+        "describe",
+        json!({}),
+        None,
+    )?)
+    .map_err(|_| error("runtime-description-invalid"))?;
     if !config::token(&d.id)
         || semver::Version::parse(&d.version).is_err()
         || [&d.capabilities, &d.rules_api, &d.operations]
@@ -558,6 +569,7 @@ fn check_target_version(root: &Path, pin: &RuntimePin, version: Option<&str>) ->
         pin.package.as_ref(),
         "target.version",
         json!({"version":version}),
+        None,
     )?;
     if reply != json!({"version":version,"supported":true}) {
         return Err(Error::version("target-version-unsupported"));
@@ -904,6 +916,7 @@ fn evaluate(root: &Path, selected: Option<&str>, export: Option<(&str, &str)>) -
             pin.runtime.package.as_ref(),
             "check",
             input,
+            None,
         )?;
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
@@ -1041,6 +1054,15 @@ impl Session {
     }
     /// Perform a bounded exchange in an empty strict sandbox.
     pub fn invoke(&self, operation: &str, input: Value) -> Result<Value> {
+        self.invoke_with_source(operation, input, None)
+    }
+
+    fn invoke_with_source(
+        &self,
+        operation: &str,
+        input: Value,
+        source: Option<&[u8]>,
+    ) -> Result<Value> {
         if !config::token(operation) {
             return Err(error("operation-invalid"));
         }
@@ -1051,6 +1073,7 @@ impl Session {
             self.package.as_ref(),
             operation,
             input,
+            source,
         )?;
         // Do not accept a response across a concurrent provider replacement.
         verify_executables(&self.files)?;

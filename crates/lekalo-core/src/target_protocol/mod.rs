@@ -1314,8 +1314,38 @@ pub fn runtime_exchange(
         &std::collections::BTreeMap<String, String>,
     )>,
 ) -> Result<transport::TransportSuccess, TargetFailure> {
+    runtime_exchange_with_source(command, request, root, limits, package, None)
+}
+
+/// Stage a single immutable inspection input without exposing its project path.
+pub(crate) fn runtime_exchange_with_source(
+    command: &transport::AdapterCommand,
+    request: &[u8],
+    root: &std::path::Path,
+    limits: &transport::TransportLimits,
+    package: Option<(
+        &std::path::Path,
+        &std::collections::BTreeMap<String, String>,
+    )>,
+    source: Option<&[u8]>,
+) -> Result<transport::TransportSuccess, TargetFailure> {
     let sandbox =
         confinement::Sandbox::new(root, &[], &[], false, confinement::SandboxPolicy::strict())?;
+    if let Some(bytes) = source {
+        if bytes.len() > crate::runtime::INSPECTION_SOURCE_LIMIT {
+            return Err(TargetFailure::TransportFailed {
+                detail: "inspection-source-limit",
+            });
+        }
+        // The sandbox owns this empty directory. Its process has read-only access.
+        std::fs::write(
+            sandbox.project_root().join(crate::runtime::INSPECTION_FILE),
+            bytes,
+        )
+        .map_err(|_| TargetFailure::TransportFailed {
+            detail: "inspection-source-stage",
+        })?;
+    }
     let staged;
     let command = if let Some((root, files)) = package {
         staged = sandbox.external_package(command, root, files)?;

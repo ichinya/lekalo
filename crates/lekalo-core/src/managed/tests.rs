@@ -1648,33 +1648,20 @@ fn zero_hash_equivalence_scenarios_are_missing_evidence_never_match() {
 }
 
 #[test]
-fn hash_correct_binding_without_the_export_is_unresolved() {
-    // A validated row whose file carries the exact pinned digest but no
-    // export of the declared symbol is managed.extension-unresolved
-    // (finding 6 / K).
-    let root = project_root("binding-export");
-    let ownership = ownership_doc();
-    let assignment = &ownership.modules[0];
-    let target = &assignment.targets[0];
+fn stale_binding_bytes_are_refused_before_runtime_inspection() {
+    let root = project_root("binding-stale");
+    let target = target_assignment();
     let mut coverage = coverage_doc();
-    let bytes = b"export {};\n".to_vec();
     coverage.extensions.push(ExtensionCheck {
-        symbol: "missing_hook".to_owned(),
-        binding: "custom/empty.ts".to_owned(),
-        contract_digest: digest(&bytes),
+        symbol: "hook".to_owned(),
+        binding: "custom/handler.src#chosen".to_owned(),
+        contract_digest: digest(b"reviewed"),
         validated: true,
     });
-    write_input(&root, "custom/empty.ts", &bytes);
-    let error = super::bindings::resolve(&root, target, &coverage).expect_err("export");
-    assert_eq!(error.status(), Status::Invalid);
-    assert_eq!(
-        error.reason_codes().first().map(|code| code.as_str()),
-        Some("managed.extension-unresolved")
-    );
-    let bytes = b"export function missingHook(input) { return input; }\n".to_vec();
-    write_input(&root, "custom/empty.ts", &bytes);
-    coverage.extensions[0].contract_digest = digest(&bytes);
-    assert!(super::bindings::resolve(&root, target, &coverage).is_ok());
+    write_input(&root, "custom/handler.src", b"changed");
+    let result = super::bindings::resolve(&root, &target, &coverage).expect_err("stale pin");
+    assert_eq!(result.status(), Status::Invalid);
+    assert!(result.to_json_string().contains("stale"));
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -2391,33 +2378,6 @@ fn rollback_recreates_outputs_deleted_by_a_later_generation() {
 }
 
 #[test]
-fn binding_qualification_requires_real_callable_exports() {
-    // A commented-out export and a non-callable named export never qualify
-    // (finding 6 / codex 6).
-    let callable = b"export function hook(input) { return input; }\n";
-    assert!(super::bindings::exports_symbol(callable, "hook"));
-    let arrow = b"export const hook = (input) => input;\nexport {};\n";
-    assert!(super::bindings::exports_symbol(arrow, "hook"));
-    let commented = b"/* export function hook() {} */\n// export function hook() {}\nexport {};\n";
-    assert!(
-        !super::bindings::exports_symbol(commented, "hook"),
-        "a commented-out export is invisible",
-    );
-    let noncallable = b"export const hook = 7;\nexport {};\n";
-    assert!(
-        !super::bindings::exports_symbol(noncallable, "hook"),
-        "a non-callable named export is refused",
-    );
-    let renamed = b"const internal = () => 1;\nexport { internal as hook };\n";
-    assert!(super::bindings::exports_symbol(renamed, "hook"));
-    let unterminated = b"/* export function hook() {}\n";
-    assert!(
-        !super::bindings::exports_symbol(unterminated, "hook"),
-        "an unterminated comment fails closed",
-    );
-}
-
-#[test]
 fn equivalence_fails_on_live_drift_even_with_correct_evidence() {
     // The implementation pin is recomputed from the live bytes at
     // adjudication: manual drift fails the gate (finding 5).
@@ -2946,63 +2906,30 @@ fn journal_ids_are_single_component_and_directories_fail_closed() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// Adapter entry conformance is proven over the comment-free executable
-/// surface (r4 finding 4): tokens inside a comment are invisible, and a
-/// comment-only stub never proves locked capability.
 #[test]
-fn comment_only_adapter_tokens_never_prove_capability() {
-    let stub = b"// describe validate verify generate protocol_version\nexport {};\n";
-    let refused =
-        super::authority::adapter_entry_conformance(stub).expect_err("comment-only stub refuses");
-    assert_eq!(refused.status(), Status::Invalid);
-    let real = std::fs::read("tests/fixtures/managed/planner/adapters/managed.mjs")
-        .or_else(|_| std::fs::read("../../tests/fixtures/managed/planner/adapters/managed.mjs"))
-        .expect("fixture adapter");
-    assert!(super::authority::adapter_entry_conformance(&real).is_ok());
-}
+fn adapter_inspection_requires_closed_negotiation_and_lifecycle_evidence() {
+    use super::authority::qualify_adapter_evidence;
+    use serde_json::json;
 
-/// Binding qualification resolves named-export clauses and parenthesized
-/// initializers to real callable declarations (r4 finding 3): both
-/// confirmed non-callable shapes refuse.
-#[test]
-fn export_clauses_and_paren_initializers_require_callables() {
-    // `const hook = 7; export { hook }` — the clause resolves back to a
-    // non-callable declaration.
-    let list = b"const hook = 7;\nexport { hook };\n";
-    assert!(
-        !super::bindings::exports_symbol(list, "hook"),
-        "a named export of a non-callable const refuses",
-    );
-    // `export const hook = (7)` — the parenthesized initializer is an
-    // arbitrary expression, not an arrow or function expression.
-    let paren = b"export const hook = (7);\n";
-    assert!(
-        !super::bindings::exports_symbol(paren, "hook"),
-        "an arbitrary parenthesized initializer refuses",
-    );
-    // Real callable shapes still qualify.
-    assert!(super::bindings::exports_symbol(
-        b"export const hook = (input) => input;\n",
-        "hook"
-    ));
-    assert!(super::bindings::exports_symbol(
-        b"export const hook = (a: string): string => a;\n",
-        "hook"
-    ));
-    assert!(super::bindings::exports_symbol(
-        b"const internal = () => 1;\nexport { internal as hook };\n",
-        "hook"
-    ));
-    assert!(super::bindings::exports_symbol(
-        b"export const hook = async (input) => input;\n",
-        "hook"
-    ));
-    // A re-export from another module cannot be verified here and never
-    // qualifies.
-    assert!(
-        !super::bindings::exports_symbol(b"export { hook } from \"./other.ts\";\n", "hook"),
-        "an unverifiable re-export refuses",
-    );
+    let full = ["describe", "validate", "verify", "generate"];
+    assert!(qualify_adapter_evidence(json!({"operations":full, "protocolVersion":true})).is_ok());
+    let oversized: Vec<_> = full
+        .into_iter()
+        .map(str::to_owned)
+        .chain((0..125).map(|i| format!("extra{i}")))
+        .collect();
+    for invalid in [
+        json!({"operations":full,"protocolVersion":false}),
+        json!({"operations":["describe","validate","verify"],"protocolVersion":true}),
+        json!({"operations":["describe","validate","verify","generate","verify"],"protocolVersion":true}),
+        json!({"operations":["describe","validate","verify","generate","invalid operation"],"protocolVersion":true}),
+        json!({"operations":oversized,"protocolVersion":true}),
+        json!({"operations":full}),
+        json!({"operations":full,"protocolVersion":"true"}),
+        json!({"operations":full,"protocolVersion":true,"other":true}),
+    ] {
+        assert!(qualify_adapter_evidence(invalid).is_err());
+    }
 }
 
 /// A projection `to` rename changes emitted bytes under unchanged
@@ -4410,85 +4337,6 @@ fn equivalence_refuses_repinned_drift_phantom_rows_and_bound_coverage() {
     let _ = std::fs::remove_dir_all(&bound_root);
 }
 
-/// Binding qualification scans only top-level executable positions (r6,
-/// devin F2 / codex F7): nested declarations, string-literal decoys, and
-/// class-shaped bindings never qualify — the emitted test invokes plain
-/// calls, so each shape would fail natively.
-#[test]
-fn binding_qualification_scans_only_top_level_callables() {
-    // A declaration nested inside another scope never satisfies an export
-    // clause (the generated module could not even load).
-    let nested = b"function outer() { function hook(x) { return x; } }\nexport { hook };\n";
-    assert!(
-        !super::bindings::exports_symbol(nested, "hook"),
-        "a nested declaration never satisfies an export clause"
-    );
-    // A string-literal decoy never qualifies: literal contents are blank.
-    let decoy = b"const strhook = \"i am not a function\";\nconst decoy = \"function strhook(x){}\";\nexport { strhook };\n";
-    assert!(
-        !super::bindings::exports_symbol(decoy, "strhook"),
-        "a string-literal decoy never qualifies"
-    );
-    let marker = b"export const marker = \"function hook() {}\";\nexport const hook = 7;\n";
-    assert!(
-        !super::bindings::exports_symbol(marker, "hook"),
-        "a marker string never rescues a non-callable export"
-    );
-    let wrapper = b"export function wrapper() { function hook() {} }\nexport const hook = 7;\n";
-    assert!(
-        !super::bindings::exports_symbol(wrapper, "hook"),
-        "a nested declaration never rescues a non-callable export"
-    );
-    // A class binding never qualifies: the emitted invocation is a plain
-    // call and would throw `Class constructor cannot be invoked without
-    // 'new'`.
-    let class_direct = b"export class hook {}\n";
-    assert!(
-        !super::bindings::exports_symbol(class_direct, "hook"),
-        "a class-shaped binding is refused (plain-call invocation)"
-    );
-    let class_clause = b"class hook {}\nexport { hook };\n";
-    assert!(
-        !super::bindings::exports_symbol(class_clause, "hook"),
-        "a class-shaped named export is refused"
-    );
-    // Genuine top-level callables still qualify.
-    assert!(super::bindings::exports_symbol(
-        b"function hook(x) { return x; }\nexport { hook };\n",
-        "hook"
-    ));
-    assert!(super::bindings::exports_symbol(
-        b"export const hook = (x) => x;\n",
-        "hook"
-    ));
-}
-
-/// Adapter entry conformance is structural, not textual (r6, devin F3 /
-/// codex F8): a token soup inside one string literal never proves locked
-/// capability; a protocol-document entry whose operations are standalone
-/// quoted keys does.
-#[test]
-fn adapter_string_tokens_never_prove_capability() {
-    let soup =
-        b"const tokens = \"describe validate verify generate protocol_version\";\nexport {};\n";
-    let refused =
-        super::authority::adapter_entry_conformance(soup).expect_err("token soup refuses");
-    assert_eq!(refused.status(), Status::Invalid);
-    // A protocol-document spelling: the operations as standalone quoted
-    // keys and the negotiation parameter as a structural property.
-    let quoted = b"const capabilities = { operations: [\"describe\", \"validate\", \"verify\", \"generate\"], protocol_version: \"0.3.2\" };\nexport {};\n";
-    assert!(super::authority::adapter_entry_conformance(quoted).is_ok());
-    // A structural implementation qualifies too.
-    let structural = b"export function describe() {}\nexport function validate() {}\nexport function verify() {}\nexport function generate() {}\nconst handshake = { protocol_version: \"0.3.2\" };\n";
-    assert!(
-        super::authority::adapter_entry_conformance(structural).is_ok(),
-        "a prefix word (protocol_versions) never satisfies protocol_version"
-    );
-    // A prefix word never satisfies the negotiation parameter.
-    let prefix = b"const capabilities = { operations: [\"describe\", \"validate\", \"verify\", \"generate\"], protocol_versions: [\"0.3.2\"] };\nexport {};\n";
-    assert!(super::authority::adapter_entry_conformance(prefix).is_err());
-}
-
 /// The rendered interface is Model-typed, never sample-typed (r6, codex
 /// F9): under byte-identical Model/IR/lock pins, a coverage sample whose
 /// scalar class disagrees with the Model's declared field type refuses —
@@ -5236,81 +5084,6 @@ fn unclaimed_file_inside_generated_root_survives_forged_create() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// Named function expressions and regex bodies never qualify as callable
-/// declarations (devin F3): the name of `(function phook(){})` binds
-/// inside the expression only, and a regex literal's body is pattern
-/// text — `export { phook }` resolves to nothing the generated test
-/// could import.
-#[test]
-fn named_function_expressions_and_regexes_never_declare() {
-    // A parenthesized named function expression (call argument).
-    let paren = b"const g = (function phook(x){ return x; });\nexport { phook };\n";
-    assert!(
-        !super::bindings::exports_symbol(paren, "phook"),
-        "a named function expression inside parentheses never declares module scope"
-    );
-    // A plain assignment-position named function expression.
-    let assigned = b"const g = function nfehook(x){ return x; };\nexport { nfehook };\n";
-    assert!(
-        !super::bindings::exports_symbol(assigned, "nfehook"),
-        "an assignment-position named function expression never declares module scope"
-    );
-    // A regex literal carrying the declaration shape in its body.
-    let regex = b"const r = /function reghook(x)/g;\nexport { reghook };\n";
-    assert!(
-        !super::bindings::exports_symbol(regex, "reghook"),
-        "regex-literal bodies are blank, never declarations"
-    );
-    // A regex in return position (division-lookalike) is backstopped by
-    // statement position: `return` never precedes a declaration.
-    let returned = b"function f(){ return /function bshook(x)/; }\nexport { bshook };\n";
-    assert!(
-        !super::bindings::exports_symbol(returned, "bshook"),
-        "`return` is expression context, never statement position"
-    );
-    // Controls: genuine statement-position declarations still qualify.
-    assert!(super::bindings::exports_symbol(
-        b"function realhook(x) { return x; }\nexport { realhook };\n",
-        "realhook"
-    ));
-    assert!(super::bindings::exports_symbol(
-        b"export async function asyncHook(x) { return x; }\n",
-        "asyncHook"
-    ));
-    assert!(super::bindings::exports_symbol(
-        b"export const arrowhook = (input) => input ?? null;\n",
-        "arrowhook"
-    ));
-}
-
-/// Inert adapter structures never prove capability (devin F4 / codex F5):
-/// object keys with inert values, a literal array bound to any other
-/// name, and literals inside call arguments are exactly as non-behavioral
-/// as the string soup.
-#[test]
-fn inert_adapter_structures_never_prove_capability() {
-    let keys = b"const ops = { describe: 1, validate: 1, verify: 1, generate: 1, protocol_version: 1 };\nexport {};\n";
-    assert!(
-        super::authority::adapter_entry_conformance(keys).is_err(),
-        "inert object keys never qualify the operations"
-    );
-    let array = b"export const ops = [\"describe\", \"validate\", \"verify\", \"generate\"];\nconst handshake = { protocol_version: \"0.8.0\" };\nexport {};\n";
-    assert!(
-        super::authority::adapter_entry_conformance(array).is_err(),
-        "a literal array bound to a non-operations name never qualifies"
-    );
-    let logged = b"console.log(\"describe\");\nconst capabilities = { operations: [\"validate\", \"verify\", \"generate\"], protocol_version: \"0.8.0\" };\n";
-    assert!(
-        super::authority::adapter_entry_conformance(logged).is_err(),
-        "a literal inside a call argument never qualifies"
-    );
-    // Controls: the protocol-document row and invocable identifiers pass.
-    let quoted = b"const capabilities = { operations: [\"describe\", \"validate\", \"verify\", \"generate\"], protocol_version: \"0.3.2\" };\nexport {};\n";
-    assert!(super::authority::adapter_entry_conformance(quoted).is_ok());
-    let structural = b"export function describe() {}\nexport function validate() {}\nexport function verify() {}\nexport function generate() {}\nconst handshake = { protocol_version: \"0.3.2\" };\n";
-    assert!(super::authority::adapter_entry_conformance(structural).is_ok());
-}
-
 /// The confined read path refuses shared-inode leaves (codex F6): an
 /// in-root hardlink to a file outside the project never sources bytes
 /// through `read_file` — the same exclusivity the write path always
@@ -5478,34 +5251,6 @@ fn materialized_closure_forgeries_never_hijack_completion() {
         );
         assert_eq!(history::unresolved(&root).expect("journal").len(), 1);
         let _ = std::fs::remove_dir_all(root);
-    }
-}
-
-#[test]
-fn inline_and_multiline_exports_resolve_at_statement_boundaries() {
-    for source in [
-        "function hook(x) { return x; } export { hook };",
-        "const hook = (x) => x; export { hook };",
-        "function local(x) { return x; }; export {\n local as hook\n};",
-        "void 0; export function hook(x) { return x; }",
-    ] {
-        assert!(
-            bindings::exports_symbol(source.as_bytes(), "hook"),
-            "{source}"
-        );
-    }
-    for source in [
-        "const hook = 7; export { hook };",
-        "export const other = 7; function hook(x) { return x; }",
-        "export default function hook(x) { return x; }",
-        "function outer() { function hook(x) { return x; } export { hook }; }",
-        "export const hook = functionValue;",
-        "function hook(x) { return x; }; export { hook } from 'outside';",
-    ] {
-        assert!(
-            !bindings::exports_symbol(source.as_bytes(), "hook"),
-            "{source}"
-        );
     }
 }
 

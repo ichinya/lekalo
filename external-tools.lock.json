@@ -3,11 +3,11 @@
   "packages": {
     "lekalo-adapter-sdk": {
       "repository": "https://github.com/ichinya/lekalo-adapter-sdk.git",
-      "commit": "6ceb7dc4d085b8cb6cff5a02a6b249c8e841f85b"
+      "commit": "add0b927bbcc6b2a308d6ceecd159f46d5097431"
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "2aaac6ffbde54fbdf070c655e4767e244cde21d9",
+      "commit": "e6323cb5ab47d1aaad4a5cabe7cda907299ef251",
       "testFixtures": [
         "tests/fixtures/ai-lint/model/src",
         "tests/fixtures/bindings/app/src",
@@ -43,7 +43,7 @@
     },
     "lekalo-postgres": {
       "repository": "https://github.com/ichinya/lekalo-postgres.git",
-      "commit": "c73585e0ee6c9e2193f4419be6ff0cfb8d03395a"
+      "commit": "184030a47d4741ddd7868908d5bab8559ba4890c"
     },
     "lekalo-go": {
       "repository": "https://github.com/ichinya/lekalo-go.git",
@@ -106,6 +106,10 @@
     "lekalo-java": {
       "repository": "https://github.com/ichinya/lekalo-java.git",
       "commit": "f97419e556f9a910674d6dc7405b429a0441893d"
+    },
+    "lekalo-mysql": {
+      "repository": "https://github.com/ichinya/lekalo-mysql.git",
+      "commit": "363e2737023a84a6aed4aa1b0fc3550bcef0adea"
     }
   },
   "services": {
@@ -180,6 +184,10 @@
     "managed/node-typescript": {
       "package": "lekalo-typescript",
       "script": "runtime/managed-render.cjs"
+    },
+    "storage-catalog/mysql": {
+      "package": "lekalo-mysql",
+      "script": "bin/lekalo-mysql.cjs"
     }
   }
 }
