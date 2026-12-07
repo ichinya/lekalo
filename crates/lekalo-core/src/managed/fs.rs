@@ -152,6 +152,19 @@ fn validate_chain(root: &std::path::Path, relative: &str) -> std::io::Result<()>
     Ok(())
 }
 
+/// Check the generated directory, including its leaf, before invoking a service.
+pub(crate) fn check_output_directory(
+    root: &std::path::Path,
+    relative: &str,
+) -> Result<(), DomainResult> {
+    validate_chain(root, &format!("{relative}/output")).map_err(|_| {
+        super::diagnostic::failure(
+            super::OWNERSHIP_DENIED,
+            &[("path", relative), ("reason", "unconfined")],
+        )
+    })
+}
+
 /// Validate one leaf file: a plain, exclusively owned regular file —
 /// never a link, a reparse alias, or a shared inode (r6 codex F6: the
 /// read path now applies the same exclusivity the write path always

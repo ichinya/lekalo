@@ -5,7 +5,7 @@
 //! before/after digests, and the self digest over that payload. Same
 //! inputs produce the same plan bytes; changed pins invalidate it.
 
-use super::canonical::{render_inventory, Rendered};
+use super::canonical::{render_for, Rendered};
 use super::coverage::Admission;
 use super::diagnostic;
 use super::wire::{
@@ -155,6 +155,33 @@ pub fn build(
     coverage_digest: String,
     semantics: &[super::authority::Obligation],
 ) -> Result<GenerationPlan, DomainResult> {
+    build_for(
+        std::path::Path::new("."),
+        action,
+        admission,
+        coverage,
+        inputs,
+        before,
+        previous_generation,
+        _lock_pin,
+        coverage_digest,
+        semantics,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_for(
+    project: &std::path::Path,
+    action: PlanAction,
+    admission: &Admission,
+    coverage: &Coverage,
+    inputs: Vec<InputPin>,
+    before: &BeforeState,
+    previous_generation: Option<String>,
+    _lock_pin: Option<String>,
+    coverage_digest: String,
+    semantics: &[super::authority::Obligation],
+) -> Result<GenerationPlan, DomainResult> {
     if !inputs
         .iter()
         .all(|pin| rel_path(&pin.path) && super::pin(&pin.digest))
@@ -166,7 +193,7 @@ pub fn build(
     if super::has_duplicates(closure.iter().map(|p| &p.path)) {
         return Err(invalid("input-closure"));
     }
-    let rendered = render_inventory(coverage, &admission.generated_root, semantics)?;
+    let rendered = render_for(project, coverage, &admission.generated_root, semantics)?;
     let mut outputs = Vec::with_capacity(rendered.len());
     for artifact in &rendered {
         let after = super::digest(&artifact.bytes);

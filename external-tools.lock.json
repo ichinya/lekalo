@@ -7,7 +7,7 @@
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "14b19da999d33024e347986be09161b9a057fdf9",
+      "commit": "2aaac6ffbde54fbdf070c655e4767e244cde21d9",
       "testFixtures": [
         "tests/fixtures/ai-lint/model/src",
         "tests/fixtures/bindings/app/src",
@@ -176,6 +176,10 @@
     "discovery/java": {
       "package": "lekalo-java",
       "script": "bin/discovery.cjs"
+    },
+    "managed/node-typescript": {
+      "package": "lekalo-typescript",
+      "script": "runtime/managed-render.cjs"
     }
   }
 }

@@ -564,6 +564,7 @@ fn record_closure_matches(
 /// rendered inventory is returned for the bound-evidence check.
 #[allow(clippy::too_many_arguments)]
 fn plan_rederives(
+    root: &std::path::Path,
     plan: &super::wire::GenerationPlan,
     base: Option<&super::wire::GenerationRecord>,
     coverage: &super::wire::Coverage,
@@ -580,7 +581,8 @@ fn plan_rederives(
     if plan.extensions != admission.extensions {
         return Err(unanchored());
     }
-    let inventory = super::canonical::render_inventory(
+    let inventory = super::canonical::render_for(
+        root,
         coverage,
         &assignment.generated_root,
         &authority.semantics,
@@ -733,13 +735,29 @@ fn anchor_journal(
         TransactionAction::Apply => {
             let record = anchored_record(root, transaction, committed)?;
             let plan_digest = transaction.plan_digest.value().ok_or_else(unanchored)?;
-            if *plan_digest != record.plan_digest {
-                return Err(unanchored());
-            }
-            let plan = history::plan(root, &record.plan_digest).map_err(|_| unanchored())?;
-            // The custody the apply ran from, and the exact relationship
-            // the minted record bears to it (r6-r7, codex F1).
-            let base = base_custody(root, &record, committed)?;
+            let plan = history::plan(root, plan_digest).map_err(|_| unanchored())?;
+            // A no-op keeps its stable generation and the original record.
+            // Its confirmed subject proof names the later plan. Requalify that
+            // plan against the committed generation it actually ran from.
+            let repeated = committed
+                .is_some_and(|current| current.generation_digest == record.generation_digest)
+                && plan
+                    .before_manifest
+                    .value()
+                    .is_some_and(|base| base.generation_digest == record.generation_digest)
+                && plan
+                    .outputs
+                    .iter()
+                    .all(|output| output.action == super::wire::OutputAction::Unchanged)
+                && super::equivalence::proof_names_plan(root, &record.generation_digest, &plan);
+            let base = if repeated {
+                Some(record.clone())
+            } else {
+                if *plan_digest != record.plan_digest {
+                    return Err(unanchored());
+                }
+                base_custody(root, &record, committed)?
+            };
             plan_matches_record(&plan, &record, base.as_ref())?;
             // The retained plan must re-derive from live, caller-owned,
             // digest-pinned evidence (r6-r7, devin F2 / codex F1+F2):
@@ -757,43 +775,35 @@ fn anchor_journal(
             record_closure_matches(&record, &plan, base.as_ref(), &authority)?;
             let coverage =
                 history::coverage(root, &plan.coverage_digest).map_err(|_| unanchored())?;
-            let inventory =
-                plan_rederives(&plan, base.as_ref(), &coverage, &assignment, &authority)?;
+            let inventory = plan_rederives(
+                root,
+                &plan,
+                base.as_ref(),
+                &coverage,
+                &assignment,
+                &authority,
+            )?;
             // A bound generation's publication carried execution evidence
             // (r6 codex F4): the interrupted apply retained it inside the
             // transaction, so recovery requires exactly that retained
             // document before its journal may anchor.
-            if coverage.extensions.iter().any(|check| check.validated) {
-                let resolve = |test_path: &str| {
+            if let Some(retained) =
+                super::equivalence::recovery_execution(root, &record.generation_digest, &plan)
+                    .map_err(|_| unanchored())?
+            {
+                let resolve = |id: &str| {
                     inventory
                         .iter()
-                        .find(|artifact| artifact.path == test_path)
+                        .find(|artifact| {
+                            artifact.role == super::wire::ArtifactRole::Test
+                                && artifact.requirement == id
+                        })
                         .map(|artifact| super::digest(&artifact.bytes))
                 };
-                let mut retained = false;
-                for candidate in history::objects_for_probe(root) {
-                    let Ok(bytes) = history::object(root, &candidate) else {
-                        continue;
-                    };
-                    let Ok(evidence) = super::parse_equivalence(&bytes) else {
-                        continue;
-                    };
-                    if super::equivalence::verify_execution_evidence(
-                        &plan,
-                        &coverage,
-                        &assignment.generated_root,
-                        &resolve,
-                        &evidence,
-                    )
-                    .is_ok()
-                    {
-                        retained = true;
-                        break;
-                    }
-                }
-                if !retained {
-                    return Err(unanchored());
-                }
+                super::equivalence::verify_execution(&plan, &coverage, &resolve, &retained)
+                    .map_err(|_| unanchored())?;
+            } else if coverage.extensions.iter().any(|check| check.validated) {
+                return Err(unanchored());
             }
             let planned: std::collections::BTreeSet<&str> = plan
                 .outputs

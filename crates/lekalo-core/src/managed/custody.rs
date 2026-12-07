@@ -12,7 +12,7 @@
 //! what the managed lane writes: it is the custody statement about the
 //! bytes the confirmed transaction just published.
 
-use super::canonical::{output_paths, Rendered};
+use super::canonical::Rendered;
 use super::wire::{ArtifactRole, Coverage, GenerationPlan};
 use super::{detail, DomainResult, INPUT_INVALID};
 use crate::artifacts::check::inputs_revision;
@@ -67,6 +67,10 @@ pub fn retain_manifest(root: &Path, generation: &str, bytes: &[u8]) -> Result<()
 /// Read one generation's retained manifest snapshot, fully verified as a
 /// closed manifest document.
 pub fn retained_manifest(root: &Path, generation: &str) -> Result<Vec<u8>, DomainResult> {
+    read_retained_manifest(root, generation)?.ok_or_else(|| invalid("manifest-retained"))
+}
+
+fn read_retained_manifest(root: &Path, generation: &str) -> Result<Option<Vec<u8>>, DomainResult> {
     let hex = generation.strip_prefix("sha256:").unwrap_or(generation);
     if hex.len() != 64
         || !hex
@@ -78,11 +82,59 @@ pub fn retained_manifest(root: &Path, generation: &str) -> Result<Vec<u8>, Domai
     let logical = super::history::custody_logical(&format!("manifests/{hex}"));
     match super::fs::read_file(root, &logical) {
         Ok(Some(bytes)) => ArtifactManifest::parse_canonical(&bytes)
-            .map(|_| bytes)
+            .map(|_| Some(bytes))
             .map_err(|_| invalid("manifest-read")),
-        Ok(None) => Err(invalid("manifest-retained")),
+        Ok(None) => Ok(None),
         Err(_) => Err(invalid("manifest-read")),
     }
+}
+
+/// Resolve a generation's recorded paths to their semantic requirements using
+/// its verified manifest, independent of the currently configured renderer.
+pub(crate) fn recorded_owners(
+    root: &Path,
+    record: &super::wire::GenerationRecord,
+) -> Result<std::collections::BTreeMap<String, String>, DomainResult> {
+    let bytes = match read_retained_manifest(root, &record.generation_digest)? {
+        Some(snapshot) => snapshot,
+        None => {
+            // Imported v0.8 custody may carry only the public manifest.
+            // It describes the current generation after the normal bijection
+            // check. A missing historical snapshot cannot use this fallback.
+            let current = super::history::current_record(root)?;
+            if current.record_digest != record.record_digest {
+                return Err(invalid("manifest-retained"));
+            }
+            super::fs::read_file(root, MANIFEST_LOGICAL)
+                .map_err(|_| invalid("manifest-read"))?
+                .ok_or_else(|| invalid("manifest-retained"))?
+        }
+    };
+    let manifest =
+        ArtifactManifest::parse_canonical(&bytes).map_err(|_| invalid("manifest-read"))?;
+    let entries: std::collections::BTreeMap<_, _> = manifest
+        .artifacts()
+        .iter()
+        .map(|entry| (entry.key().path().as_str(), entry))
+        .collect();
+    record
+        .outputs
+        .iter()
+        .map(|output| {
+            let entry = entries
+                .get(output.path.as_str())
+                .ok_or_else(|| invalid("manifest-bijection"))?;
+            if entry.content().as_str() != output.digest
+                || entry.key().kind() != artifact_kind(output.role, &output.path)
+            {
+                return Err(invalid("manifest-bijection"));
+            }
+            Ok((
+                output.path.clone(),
+                entry.key().semantic_owner().as_str().to_owned(),
+            ))
+        })
+        .collect()
 }
 
 /// The closed artifact kind of one managed output role.
@@ -117,7 +169,7 @@ pub fn publish(
     root: &Path,
     plan: &GenerationPlan,
     coverage: &Coverage,
-    generated_root: &str,
+    _generated_root: &str,
     authority: &super::authority::Authority,
     inventory: &[Rendered],
     record: &super::wire::GenerationRecord,
@@ -134,15 +186,10 @@ pub fn publish(
         .ok_or_else(|| invalid("project-ref"))?;
     // The semantic owner of every output: the requirement symbol whose
     // declared output paths name the file.
-    let mut owners: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
-    for requirement in &coverage.requirements {
-        if let Some((implementation, test)) =
-            output_paths(generated_root, &coverage.module, requirement)
-        {
-            owners.insert(implementation, requirement.id.clone());
-            owners.insert(test, requirement.id.clone());
-        }
-    }
+    let owners: std::collections::BTreeMap<_, _> = inventory
+        .iter()
+        .map(|file| (&file.path, &file.requirement))
+        .collect();
     // The recipe reference rides the manifest as the generator identity:
     // the id is a closed component id, the version a canonical semver.
     let recipe_version = match coverage.recipe.version.split('.').count() {

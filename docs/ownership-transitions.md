@@ -103,6 +103,13 @@ not deleted before a verified replacement exists. Managed to contracted keeps
 the exact implementation bytes as maintained scaffold and removes generated
 cleanup authority by publishing the scaffolded lifecycle.
 
+When a managed renderer changes its layout, the transition first checks the
+previous generated files against their recorded owners and content digests.
+It transfers superseded paths to the project as scaffolded files in the same
+transaction. Later renders preserve these files and generic cleanup skips
+them. Restoring generation authority through rollback requires the original
+bytes to match.
+
 ## Rollback and recovery
 
 Before publication, the transaction retains exact preimages, including typed
@@ -155,6 +162,11 @@ negative and partial-scope checks in private temporary projects:
 node scripts/test-ownership-contracts.mjs
 node scripts/test-ownership-transitions.mjs
 ```
+
+The baseline uses the existing ownership claim or the confirmed native symbol
+for the exact source revision. Declaration-only requests retain their v1.0.0
+entry-point convention. The selected renderer supplies the generated candidate's
+`nativeSymbol` and the implementation and test roles used by the manifest.
 
 The example's managed renderer supports bounded TypeScript projections. It is
 not a generator for complete Node/Laravel HTTP/PostgreSQL applications or

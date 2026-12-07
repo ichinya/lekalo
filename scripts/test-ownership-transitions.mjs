@@ -46,6 +46,94 @@ function prepare(stage, request) {
 function commit(stage, plan) { return invoke(stage, ['ownership', 'apply', '--plan', 'transition-plan.json', '--confirm', plan.planDigest]); }
 function qualify(stage) { qualifyOwnershipCoverage(stage,bin); }
 
+// A second service owns a different layout and native calling convention.
+function checkRendererOwnership(stage, request, firstPlan) {
+  const script = join(home, 'alternate-renderer.cjs');
+  writeFileSync(script, `
+    const { readFileSync } = require('node:fs');
+    const { protocol, request_id, operation, input } = JSON.parse(readFileSync(0, 'utf8'));
+    let result;
+    if (operation === 'describe') {
+      result = { id: 'alternate', version: '1.0.0', rules_api: [], capabilities: [], operations: ['managed.layout', 'managed.render'] };
+    } else if (operation === 'managed.layout') {
+      result = { implementation: {directory:'handlers', suffix:'.mjs'}, test: {directory:'checks', suffix:'.json'} };
+    } else if (operation === 'managed.render') {
+      result = { artifacts: input.requirements.map(({id, name, fields, sample}) => ({
+        id, nativeSymbol: name,
+        implementation: 'export function ' + name + '(input) { return Object.fromEntries(' +
+          JSON.stringify(fields) + '.map(field => [field.to, input[field.from]])); }',
+        test: JSON.stringify(sample),
+      })) };
+    } else { throw Error('unknown operation'); }
+    process.stdout.write(JSON.stringify({ protocol, request_id, result }));
+  `);
+  const original = process.env.LEKALO_SERVICES;
+  try {
+    const services = JSON.parse(original || '{}');
+    services['managed/node-typescript'] = {command: [process.execPath, script]};
+    process.env.LEKALO_SERVICES = JSON.stringify(services);
+    const manifestPath = join(stage, '.lekalo/generated/manifests/ownership.json');
+    const beforeManifest = readFileSync(manifestPath);
+    const oldPaths = firstPlan.claims.map(row => row.binding.path);
+    const oldTest = JSON.parse(beforeManifest).artifacts.find(row => row.artifact_kind === 'test').path;
+    const testPath = join(stage, oldTest);
+    const oldBytes = readFileSync(testPath);
+    const userBytes = Buffer.from('local test edits\n');
+    writeFileSync(testPath, userBytes);
+    json(stage, 'transition-request.json', request);
+    invoke(stage, ['ownership', 'plan', '--request', 'transition-request.json'], false, 'ownership.plan-stale');
+    assert.deepEqual(readFileSync(testPath), userBytes);
+    assert.deepEqual(readFileSync(manifestPath), beforeManifest);
+    writeFileSync(testPath, oldBytes);
+
+    const statePath = 'lekalo/ownership-state.json';
+    const originalState = readFileSync(join(stage, statePath));
+    const wrongOwner = JSON.parse(originalState);
+    const claim = wrongOwner.assignments[0].artifacts.find(row => row.binding.path === oldTest);
+    claim.binding.symbol = firstPlan.candidate.find(b => b.symbol !== claim.binding.symbol).symbol;
+    json(stage, statePath, wrongOwner);
+    invoke(stage, ['ownership', 'plan', '--request', 'transition-request.json'], false, 'ownership.plan-stale');
+    assert.deepEqual(readFileSync(manifestPath), beforeManifest);
+    writeFileSync(join(stage, statePath), originalState);
+
+    const occupied = join(stage, 'apps/planner/gen/handlers/complete-task.mjs');
+    mkdirSync(dirname(occupied), { recursive: true });
+    writeFileSync(occupied, userBytes);
+    invoke(stage, ['ownership', 'plan', '--request', 'transition-request.json'], false, 'ownership.ownership-conflict');
+    assert.deepEqual(readFileSync(occupied), userBytes);
+    rmSync(occupied);
+
+    const plan = prepare(stage, request);
+    assert.deepEqual(plan.baseline.map(b => b.nativeSymbol), ['completeTask', 'focusTask']);
+    assert.deepEqual(plan.candidate.map(b => b.nativeSymbol), ['complete_task', 'focus_task']);
+    const manifest = JSON.parse(plan.edits.find(edit => edit.path === '.lekalo/generated/manifests/ownership.json').content);
+    assert.deepEqual(manifest.artifacts.filter(a => a.artifact_kind === 'test' && a.lifecycle === 'generated').map(a => a.path), [
+      'apps/planner/gen/checks/complete-task.json', 'apps/planner/gen/checks/focus-task.json',
+    ]);
+    assert.deepEqual(plan.claims.filter(c => c.lifecycle === 'scaffolded').map(c => c.binding.path), oldPaths);
+    assert.deepEqual(manifest.artifacts.filter(a => a.regeneration_policy === 'once').map(a => a.path).sort(), [...oldPaths].sort());
+    assert.equal(invoke(stage, ['ownership', 'verify', '--plan', 'transition-plan.json']).verdict, 'match');
+    commit(stage, plan);
+
+    // From now on the former layout belongs to the project. Its owner may edit it.
+    writeFileSync(testPath, userBytes);
+    const downgrade = prepare(stage, {...request, to: 'contracted', coverage: null});
+    commit(stage, downgrade);
+    assert.deepEqual(readFileSync(testPath), userBytes);
+    assert.equal(invoke(stage, ['generate', '--clean', '--dry-run']).count, 0);
+    invoke(stage, ['ownership', 'rollback', '--receipt', downgrade.planDigest, '--confirm', downgrade.planDigest]);
+    invoke(stage, ['ownership', 'rollback', '--receipt', plan.planDigest, '--confirm', plan.planDigest], false, 'ownership.rollback-conflict');
+    assert.deepEqual(readFileSync(testPath), userBytes);
+    writeFileSync(testPath, oldBytes);
+    invoke(stage, ['ownership', 'rollback', '--receipt', plan.planDigest, '--confirm', plan.planDigest]);
+    assert.deepEqual(readFileSync(manifestPath), beforeManifest);
+    assert(plan.candidate.every(binding => !existsSync(join(stage, binding.path))));
+  } finally {
+    if (original === undefined) delete process.env.LEKALO_SERVICES;
+    else process.env.LEKALO_SERVICES = original;
+  }
+}
+
 try {
   const {stage, request} = fixture('complete');
   const maintained = readFileSync(join(stage, 'src/complete_task.mjs'));
@@ -77,6 +165,7 @@ try {
   assert(plan.claims.length > 0);
   const managed = commit(stage, plan);
   assert.equal(managed.to, 'managed');
+  checkRendererOwnership(stage, managedRequest, plan);
   assert(readFileSync(join(stage, 'src/complete_task.mjs')).equals(maintained), 'no early source deletion');
   const generated = readFileSync(join(stage, plan.candidate[0].path));
   const downgrade = prepare(stage, {...request, to: 'contracted', declaration: null});
@@ -207,7 +296,26 @@ try {
   }
   json(imported.stage,'declaration.json',importedDeclaration);
   const legacyBefore=readFileSync(join(imported.stage,'.lekalo/generated/manifests/ownership.json'));
-  const importedPlan=prepare(imported.stage,{...imported.request,to:'contracted',coverage:'coverage.json'});
+  const importRequest = { ...imported.request, to: 'contracted', coverage: 'coverage.json' };
+  json(imported.stage, 'transition-request.json', importRequest);
+  const legacyHome = join(imported.stage, '.lekalo/generated/manifests/managed');
+  const current = readFileSync(join(legacyHome, 'current'), 'utf8').trim();
+  const archive = join(legacyHome, 'manifests', current.slice(7));
+  writeFileSync(archive, '{}');
+  invoke(imported.stage, ['ownership','plan','--request','transition-request.json'], false, 'managed.input-invalid');
+
+  // A v0.8 import can have only the public snapshot. A well-formed
+  // manifest that disagrees with a retained output still refuses.
+  rmSync(archive);
+  const wrongDigest = JSON.parse(legacyBefore);
+  wrongDigest.artifacts[0].content.digest = sha('different generated output');
+  delete wrongDigest.manifest_digest;
+  wrongDigest.manifest_digest = sha(JSON.stringify(canonical(wrongDigest)));
+  const publicManifest = join(imported.stage, '.lekalo/generated/manifests/ownership.json');
+  writeFileSync(publicManifest, JSON.stringify(canonical(wrongDigest)) + '\n');
+  invoke(imported.stage, ['ownership','plan','--request','transition-request.json'], false, 'managed.rollback-refused');
+  writeFileSync(publicManifest, legacyBefore);
+  const importedPlan = prepare(imported.stage, importRequest);
   commit(imported.stage,importedPlan);
   assert.equal(invoke(imported.stage,['generate','--clean','--dry-run']).count,0);
   invoke(imported.stage,['ownership','rollback','--receipt',importedPlan.planDigest,'--confirm',importedPlan.planDigest]);

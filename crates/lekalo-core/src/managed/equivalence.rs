@@ -1,39 +1,9 @@
-//! Neutral behavioral-equivalence adjudication (issue #41).
-//!
-//! The evidence document is producer-owned and independently checked here
-//! against the exact live generation: the implementation pin must be the
-//! digest of the **live** generated implementation bytes of the committed
-//! record (recomputed at adjudication, so any manual drift fails the gate —
-//! finding 5), every live implementation/test byte must equal its
-//! **committed output digest** (r6, codex F5: evidence re-pinned to drifted
-//! bytes is a behavioral contradiction, never a `match`), every scenario
-//! pin must be the exact retained executable scenario of the requirement
-//! it names — the generated behavioral test that invokes the pinned
-//! handler on the pinned sample and asserts the pinned outcome, retained
-//! as a custody object — and the scenario corpus must cover **exactly**
-//! every rendered requirement of the committed record (r6, devin F7:
-//! phantom rows that bind nothing are refused instead of padding the
-//! receipt). The verdict *labels* are caller-authored and are never
-//! authority (r4 finding 2): every scenario must additionally carry an
-//! outcome receipt. For unbound handlers the gate independently recomputes
-//! the pinned projection from reviewed coverage. For bound handlers it can
-//! only check the consistency of caller-supplied native-run attestations,
-//! not observe execution of maintained hooks (r7 devin F5 / codex F3).
-//! Retention binds that attestation to custody; it does not authenticate
-//! the producer or turn its assertion into machine-observed execution.
-//! Success receipts explicitly distinguish `projection-recomputed` from
-//! `caller-attested`; missing bound attestations are `bound-execution`.
-//! A fabricated but consistent attestation can conceal a throwing hook,
-//! so callers must independently run and review the exact native tests.
-//! Any qualified
-//! mismatch is a failed gate. Unsupported or missing coverage is an
-//! incomplete gate, and only a fully supported matching corpus passes.
-//! Timing metrics and raw sources are never part of it.
-
-use super::canonical::output_paths;
+//! Adjudication binds caller-attested execution to the exact committed
+//! implementation and retained tests. A renderer owns its executable behavior.
 use super::diagnostic;
 use super::wire::{ArtifactRole, Equivalence, EquivalenceVerdict, ScenarioOutcome};
 use super::{detail, DomainResult, EQUIVALENCE_FAILED, EQUIVALENCE_INCOMPLETE, INPUT_INVALID};
+use std::path::Path;
 
 /// The adjudication receipt.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -42,8 +12,7 @@ pub struct EquivalenceReceipt {
     pub module: String,
     pub target: String,
     pub verdict: String,
-    /// What supports `match`: offline projection recomputation or a
-    /// caller-supplied attestation, never an implicit native execution.
+    /// The producer that supplied execution evidence.
     pub evidence_basis: &'static str,
     pub scenarios: usize,
     pub matched: usize,
@@ -73,6 +42,45 @@ pub fn verify_execution_evidence(
     resolve_test_digest: &dyn Fn(&str) -> Option<String>,
     evidence: &Equivalence,
 ) -> Result<(), DomainResult> {
+    let layout = super::canonical::layout(Path::new("."), &coverage.target)?;
+    verify_execution(
+        plan,
+        coverage,
+        &|id| {
+            let requirement = coverage.requirements.iter().find(|row| row.id == id)?;
+            let (_, path) = layout.output_paths(generated_root, &coverage.module, requirement)?;
+            resolve_test_digest(&path)
+        },
+        evidence,
+    )
+}
+
+/// Digest the staged implementation and test inventory in canonical plan order.
+pub(crate) fn implementation_digest(plan: &super::wire::GenerationPlan) -> String {
+    let inventory: Vec<_> = plan
+        .outputs
+        .iter()
+        .filter(|output| {
+            matches!(
+                output.role,
+                ArtifactRole::Implementation | ArtifactRole::Test
+            )
+        })
+        .filter_map(|output| Some([output.path.as_str(), output.after_digest.value()?.as_str()]))
+        .flatten()
+        .collect();
+    super::digest(inventory.join("\n").as_bytes())
+}
+
+pub(crate) fn verify_execution(
+    plan: &super::wire::GenerationPlan,
+    coverage: &super::wire::Coverage,
+    test_digest: &dyn Fn(&str) -> Option<String>,
+    evidence: &Equivalence,
+) -> Result<(), DomainResult> {
+    if evidence.implementation_digest != implementation_digest(plan) {
+        return Err(invalid("execution-implementation"));
+    }
     if evidence.module != plan.modules[0] || evidence.target != plan.targets[0] {
         return Err(invalid("execution-subject"));
     }
@@ -88,11 +96,7 @@ pub fn verify_execution_evidence(
             .sample
             .value()
             .ok_or_else(|| invalid("execution-corpus"))?;
-        let Some((_, test_path)) = output_paths(generated_root, &coverage.module, requirement)
-        else {
-            return Err(invalid("execution-corpus"));
-        };
-        let Some(test_digest) = resolve_test_digest(&test_path) else {
+        let Some(test_digest) = test_digest(&requirement.id) else {
             return Err(invalid("execution-corpus"));
         };
         let Some(row) = evidence
@@ -127,40 +131,132 @@ pub fn verify_execution_evidence(
     Ok(())
 }
 
-/// The retained execution evidence of one committed bound generation, if
-/// the apply that committed it retained one (r6 codex F4): a custody
-/// object that parses as an equivalence document and passes
-/// [`verify_execution_evidence`] against the committed record's own
-/// generated test digests. Retention happened inside the confirmed
-/// transaction, so this binds the caller's native-run attestation to the
-/// generated tests, not to an independently observed execution. The offline
-/// gate consumes it with the explicit `caller-attested` evidence basis.
-fn retained_execution_evidence(
-    root: &std::path::Path,
-    record: &super::wire::GenerationRecord,
-    plan: &super::wire::GenerationPlan,
-    coverage: &super::wire::Coverage,
-    generated_root: &str,
-) -> Option<Equivalence> {
-    let resolve = |test_path: &str| {
-        record
-            .outputs
-            .iter()
-            .find(|output| output.path == test_path)
-            .map(|output| output.digest.clone())
-    };
-    for candidate in super::history::objects_for_probe(root) {
-        let Ok(bytes) = super::history::object(root, &candidate) else {
-            continue;
-        };
-        let Ok(evidence) = super::parse_equivalence(&bytes) else {
-            continue;
-        };
-        if verify_execution_evidence(plan, coverage, generated_root, &resolve, &evidence).is_ok() {
-            return Some(evidence);
-        }
+#[derive(Clone, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SubjectProof {
+    plan_digest: String,
+    execution_digest: Option<String>,
+}
+
+type ProofIndex =
+    std::collections::BTreeMap<String, std::collections::BTreeMap<String, SubjectProof>>;
+
+fn proof_path(generation: &str) -> Result<String, DomainResult> {
+    if !super::pin(generation) {
+        return Err(invalid("execution-generation"));
     }
-    None
+    Ok(super::history::custody_logical(&format!(
+        "executions/{}",
+        &generation[7..]
+    )))
+}
+
+fn read_proofs(root: &Path, generation: &str) -> Result<ProofIndex, DomainResult> {
+    match super::fs::read_file(root, &proof_path(generation)?)
+        .map_err(|_| invalid("execution-index"))?
+    {
+        Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| invalid("execution-index")),
+        None => Ok(ProofIndex::default()),
+    }
+}
+
+impl SubjectProof {
+    fn evidence(&self, root: &Path) -> Option<Equivalence> {
+        let bytes = super::history::object(root, self.execution_digest.as_deref()?).ok()?;
+        super::parse_equivalence(&bytes).ok()
+    }
+}
+
+/// Keep each scope's reviewed plan with its execution evidence. A scoped
+/// apply preserves all other modules' outputs and their originating proofs.
+/// A no-op can attach evidence without changing the generation identity.
+pub(crate) fn retain_proofs(
+    root: &Path,
+    generation: &str,
+    previous: Option<&super::wire::GenerationRecord>,
+    plan: &super::wire::GenerationPlan,
+    bytes: Option<&[u8]>,
+) -> Result<(), DomainResult> {
+    let mut proofs = match previous {
+        Some(record) => read_proofs(root, &record.generation_digest)?,
+        None => ProofIndex::default(),
+    };
+    let module = &plan.modules[0];
+    let target = &plan.targets[0];
+    let targets = proofs.entry(module.clone()).or_default();
+    let execution_digest = match bytes {
+        Some(bytes) => Some(super::history::write_object(root, bytes)?),
+        None => targets.get(target).and_then(|prior| {
+            let prior_plan = super::history::plan(root, &prior.plan_digest).ok()?;
+            let prior_run = prior.evidence(root)?;
+            (prior_plan.coverage_digest == plan.coverage_digest
+                && prior_run.module == *module
+                && prior_run.target == *target
+                && prior_run.implementation_digest == implementation_digest(plan))
+            .then(|| prior.execution_digest.clone())
+            .flatten()
+        }),
+    };
+    targets.insert(
+        target.clone(),
+        SubjectProof {
+            plan_digest: plan.plan_digest.clone(),
+            execution_digest,
+        },
+    );
+    super::fs::write_staged(
+        root,
+        &proof_path(generation)?,
+        &super::history::custody_logical("executions/pending"),
+        &serde_json::to_vec(&proofs).expect("typed execution index"),
+    )
+}
+
+fn subject_proof(
+    root: &Path,
+    generation: &str,
+    module: &str,
+    target: &str,
+) -> Option<SubjectProof> {
+    read_proofs(root, generation)
+        .ok()?
+        .get_mut(module)?
+        .remove(target)
+}
+
+pub(crate) fn proof_names_plan(
+    root: &Path,
+    generation: &str,
+    plan: &super::wire::GenerationPlan,
+) -> bool {
+    subject_proof(root, generation, &plan.modules[0], &plan.targets[0])
+        .is_some_and(|proof| proof.plan_digest == plan.plan_digest)
+}
+
+/// Older unbound generations may have no index. A present execution pin
+/// must resolve before recovery can publish an attested generation.
+pub(crate) fn recovery_execution(
+    root: &Path,
+    generation: &str,
+    plan: &super::wire::GenerationPlan,
+) -> Result<Option<Equivalence>, DomainResult> {
+    let proofs = read_proofs(root, generation)?;
+    let Some(proof) = proofs
+        .get(&plan.modules[0])
+        .and_then(|targets| targets.get(&plan.targets[0]))
+    else {
+        return Ok(None);
+    };
+    if proof.plan_digest != plan.plan_digest {
+        return Err(invalid("execution-plan"));
+    }
+    if proof.execution_digest.is_none() {
+        return Ok(None);
+    }
+    proof
+        .evidence(root)
+        .map(Some)
+        .ok_or_else(|| invalid("execution-object"))
 }
 
 /// The digest over the **live** implementation inventory of one module:
@@ -209,13 +305,15 @@ pub(crate) fn live_implementation_digest_for_test(
 }
 
 /// Adjudicate one equivalence evidence document against the exact
-/// committed generation (read-only; `None` custody keeps the pure bytes
-/// behavior for detached callers).
+/// committed generation and its retained execution evidence.
 pub fn adjudicate_for(root: &std::path::Path, bytes: &[u8]) -> DomainResult {
     let evidence: Equivalence = match super::parse_equivalence(bytes) {
         Ok(evidence) => evidence,
         Err(error) => return error,
     };
+    if let Err(error) = super::history::assert_reconciled(root) {
+        return error;
+    }
     let Some(current) = (match super::history::current(root) {
         Ok(Some(current)) => Some(current),
         Ok(None) => None,
@@ -272,30 +370,21 @@ pub fn adjudicate_for(root: &std::path::Path, bytes: &[u8]) -> DomainResult {
     // test that invokes the pinned handler on the pinned sample. Any other
     // retained object — a source file, a foreign snapshot, a zero hash —
     // is not scenario evidence.
-    let mut required: Vec<(String, String)> = record
-        .outputs
-        .iter()
-        .filter(|output| {
-            output.owner_module == evidence.module
-                && output.owner_target == evidence.target
-                && output.role == ArtifactRole::Test
-        })
-        .filter_map(|output| {
-            let name = output
-                .path
-                .rsplit('/')
-                .next()
-                .and_then(|file| file.strip_suffix(".test.ts"))?
-                .to_owned();
-            if name.is_empty() {
-                return None;
-            }
-            Some((
-                format!("{}.{}", evidence.module, name.replace('-', "_")),
-                output.digest.clone(),
-            ))
-        })
-        .collect();
+    let owners = match super::custody::recorded_owners(root, &record) {
+        Ok(owners) => owners,
+        Err(error) => return error,
+    };
+    let mut required = Vec::new();
+    for output in record.outputs.iter().filter(|output| {
+        output.owner_module == evidence.module
+            && output.owner_target == evidence.target
+            && output.role == ArtifactRole::Test
+    }) {
+        let Some(owner) = owners.get(&output.path) else {
+            return invalid("custody");
+        };
+        required.push((owner.clone(), output.digest.clone()));
+    }
     required.sort();
     if required.is_empty() {
         return invalid("custody");
@@ -338,159 +427,66 @@ pub fn adjudicate_for(root: &std::path::Path, bytes: &[u8]) -> DomainResult {
             return diagnostic::failure(EQUIVALENCE_INCOMPLETE, &detail("reference"));
         }
     }
-    // Executed-outcome receipts (r4 finding 2): the verdict labels are
-    // never authority. Every rendered scenario must carry a receipt
-    // pinning the digest of its observed output, and the gate recomputes
-    // that output itself from the retained reviewed coverage — the
-    // deterministic generated handler is exactly the pinned projection
-    // applied to the pinned sample input — so a lying verdict over a
-    // natively-failing artifact can never certify `match`.
-    let evidence_basis = match verify_executed_outcomes(root, &record, &evidence) {
-        Ok(basis) => basis,
-        Err(error) => return error,
+    // A qualified contradiction or a declared coverage gap is actionable even
+    // when an attestation for a successful run has never been submitted.
+    let verdict = adjudicate_checked(evidence.clone(), "caller-attested");
+    if verdict.status() != crate::result::Status::Valid {
+        return verdict;
+    }
+    let missing = || diagnostic::failure(EQUIVALENCE_INCOMPLETE, &detail("execution"));
+    let Some(proof) = subject_proof(
+        root,
+        &record.generation_digest,
+        &evidence.module,
+        &evidence.target,
+    ) else {
+        return missing();
     };
-    adjudicate_checked(evidence, evidence_basis)
-}
-
-/// The generated root the committed record rendered under, derived from
-/// its own test outputs (`<root>/test/<stem>.test.ts`): the coordinate
-/// [`verify_execution_evidence`] resolves test digests for.
-fn generated_root_of(
-    record: &super::wire::GenerationRecord,
-    module: &str,
-    target: &str,
-) -> Option<String> {
-    record
-        .outputs
+    let Ok(plan) = super::history::plan(root, &proof.plan_digest) else {
+        return missing();
+    };
+    let Ok(coverage) = super::history::coverage(root, &plan.coverage_digest) else {
+        return missing();
+    };
+    // A producer claiming a successful scenario with a contradictory outcome
+    // has reported a failure, even if an earlier run of the same bytes passed.
+    if coverage
+        .requirements
         .iter()
-        .filter(|output| {
-            output.owner_module == module
-                && output.owner_target == target
-                && output.role == ArtifactRole::Test
+        .filter(|row| row.kind.renders())
+        .any(|row| {
+            let expected = row
+                .sample
+                .value()
+                .map(|sample| super::digest(super::canonical_bytes(&sample.output).as_bytes()));
+            evidence
+                .execution
+                .iter()
+                .find(|receipt| receipt.scenario == row.id)
+                .is_some_and(|receipt| Some(&receipt.observed) != expected.as_ref())
         })
-        .find_map(|output| {
-            output
-                .path
-                .rsplit_once("/test/")
-                .map(|(root, _)| root.to_owned())
-        })
-}
-
-/// Recompute every rendered scenario's executed output from the retained
-/// reviewed coverage and verify the evidence's executed-outcome receipts
-/// against it (r4 finding 2). The retained coverage is reached only
-/// through transaction-owned evidence: the committed record's
-/// authenticated plan pin, whose coverage pin resolves the retained
-/// coverage object by its own canonical digest.
-fn verify_executed_outcomes(
-    root: &std::path::Path,
-    record: &super::wire::GenerationRecord,
-    evidence: &Equivalence,
-) -> Result<&'static str, DomainResult> {
-    let plan = super::history::plan(root, &record.plan_digest)
-        .map_err(|_| diagnostic::failure(EQUIVALENCE_INCOMPLETE, &detail("corpus")))?;
-    let coverage = super::history::coverage(root, &plan.coverage_digest)
-        .map_err(|_| diagnostic::failure(EQUIVALENCE_INCOMPLETE, &detail("corpus")))?;
-    // Honest scope of the recomputation (r6, codex F5 / devin F2): the
-    // deterministic handler *is* the pinned projection only while no
-    // custom binding participates. A bound coverage's handlers invoke the
-    // maintained hook before returning — a hook that throws fails
-    // natively while the projection recomputation still "matches" — so
-    // for bound coverages the offline gate cannot certify executed
-    // outcomes at all: the verdict is incomplete until independently
-    // produced execution evidence exists for those scenarios. The gate
-    // stops claiming executed-outcome equivalence it cannot recompute.
-    if coverage.extensions.iter().any(|check| check.validated) {
-        // A bound coverage's handlers invoke the maintained hook — a hook
-        // that throws fails natively while the projection recomputation
-        // still "matches" — so the offline gate cannot recompute executed
-        // outcomes. Since r6-r7 (codex F4) the gate consumes the execution
-        // evidence the confirmed apply retained when it committed this
-        // generation: the document is verified against the record's own
-        // generated test digests, and the submitted receipts must equal
-        // the retained ones — a caller cannot upgrade a bound verdict with
-        // receipts no committed transaction vouched for. Without retained
-        // evidence the verdict stays incomplete.
-        let Some(generated_root) = generated_root_of(record, &evidence.module, &evidence.target)
-        else {
-            return Err(diagnostic::failure(
-                EQUIVALENCE_INCOMPLETE,
-                &detail("bound-execution"),
-            ));
-        };
-        let Some(retained) =
-            retained_execution_evidence(root, record, &plan, &coverage, &generated_root)
-        else {
-            return Err(diagnostic::failure(
-                EQUIVALENCE_INCOMPLETE,
-                &detail("bound-execution"),
-            ));
-        };
-        if retained.execution != evidence.execution || retained.scenarios != evidence.scenarios {
-            return Err(diagnostic::failure(
-                EQUIVALENCE_INCOMPLETE,
-                &detail("bound-execution"),
-            ));
-        }
-        return Ok("caller-attested");
+    {
+        return diagnostic::failure(EQUIVALENCE_FAILED, &detail("execution"));
     }
-    for requirement in &coverage.requirements {
-        if !requirement.kind.renders() {
-            continue;
-        }
-        // The scenario identity of one rendered requirement.
-        if !evidence
-            .scenarios
-            .iter()
-            .any(|row| row.scenario == requirement.id)
-        {
-            continue; // corpus completeness is checked above
-        }
-        let sample = requirement
-            .sample
-            .value()
-            .ok_or_else(|| diagnostic::failure(EQUIVALENCE_FAILED, &detail("scenario-input")))?;
-        // The executed output of the generated handler: the pinned
-        // projection applied to the pinned sample input. The handler is
-        // deterministic and side-effect-free over its input (bindings
-        // receive a structured clone), so this recomputation *is* the
-        // executed behavior of the pinned implementation.
-        let mut observed: std::collections::BTreeMap<String, super::wire::Scalar> =
-            std::collections::BTreeMap::new();
-        for projection in &requirement.projection {
-            let value = sample
-                .input
-                .get(&projection.from)
-                .ok_or_else(|| diagnostic::failure(EQUIVALENCE_FAILED, &detail("scenario-input")))?
-                .clone();
-            observed.insert(projection.to.clone(), value);
-        }
-        let recomputed = super::digest(super::canonical_bytes(&observed).as_bytes());
-        let receipt = evidence
-            .execution
-            .iter()
-            .find(|row| row.scenario == requirement.id)
-            .ok_or_else(|| diagnostic::failure(EQUIVALENCE_INCOMPLETE, &detail("execution")))?;
-        if receipt.observed != recomputed {
-            // The receipt does not describe the executed behavior of the
-            // pinned implementation: an unverifiable outcome pin.
-            return Err(diagnostic::failure(
-                EQUIVALENCE_FAILED,
-                &detail("execution"),
-            ));
-        }
-        // The pinned expectation must equal the recomputed executed
-        // output — otherwise the retained scenario's own assertion fails
-        // natively and no honest verdict can be `match` (r4 finding 2's
-        // confirmed exploit: a lying sample over a failing artifact).
-        if sample.output != observed {
-            return Err(diagnostic::failure(
-                EQUIVALENCE_FAILED,
-                &detail("scenario-assertion"),
-            ));
-        }
+    let Some(retained) = proof.evidence(root) else {
+        return missing();
+    };
+    if retained.implementation_digest != live_digest
+        || retained.scenarios != evidence.scenarios
+        || retained.execution != evidence.execution
+    {
+        return missing();
     }
-    Ok("projection-recomputed")
+    let resolve = |id: &str| {
+        required
+            .iter()
+            .find(|(owner, _)| owner == id)
+            .map(|(_, digest)| digest.clone())
+    };
+    if verify_execution(&plan, &coverage, &resolve, &retained).is_err() {
+        return missing();
+    }
+    verdict
 }
 
 /// The pure adjudication over a pre-bound evidence document.

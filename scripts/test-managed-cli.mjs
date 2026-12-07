@@ -58,12 +58,13 @@ function sandbox(name) {
 }
 
 let exits = 0;
-function invoke(project, args, status) {
+function invoke(project, args, status, env = process.env) {
   exits += 1;
   const argv = ['--json', 'managed', ...args];
   if (args[0] !== 'equivalence') argv.push('--project', project);
   const child = spawnSync(bin, argv, {
     cwd: project,
+    env,
     encoding: 'utf8',
     timeout: 120000,
     maxBuffer: 32 * 1024 * 1024,
@@ -110,6 +111,12 @@ function plan(project, coverage, input, name = 'plan.json') {
   const plan = planReceipt(project, coverage, input);
   writeFileSync(join(project, name), JSON.stringify(plan, null, 2) + '\n');
   return plan;
+}
+
+function plannedImplementationDigest(plan) {
+  return `sha256:${createHash('sha256').update(plan.outputs.filter(row =>
+    ['test', 'implementation'].includes(row.role) && row.afterDigest.state === 'known'
+  ).flatMap(row => [row.path, row.afterDigest.value]).join('\n')).digest('hex')}`;
 }
 
 function apply(project, status, planFile = 'plan.json', coverage = 'coverage.json', execution) {
@@ -477,6 +484,73 @@ function rewriteModelCommands(project, keepIds) {
   rmSync(twin.project, { recursive: true, force: true });
 }
 
+// A later scoped apply retains each module's own plan, coverage and execution.
+{
+  const { project } = sandbox('multi-module-equivalence');
+  const json = (file, value) => writeFileSync(join(project, file), JSON.stringify(value));
+  const modules = join(project, 'lekalo/modules');
+  cpSync(join(modules, 'planner'), join(modules, 'neighbor'), { recursive: true });
+  for (const name of readdirSync(join(modules, 'neighbor'))) {
+    const file = join(modules, 'neighbor', name);
+    writeFileSync(file, readFileSync(file, 'utf8').replaceAll('planner', 'neighbor'));
+  }
+  const ownership = JSON.parse(read(`${wire}/planner/ownership.json`));
+  const neighbor = structuredClone(ownership.modules[0]);
+  neighbor.module = 'neighbor';
+  neighbor.targets[0].generatedRoot = 'apps/neighbor/gen';
+  ownership.modules.unshift(neighbor);
+  json('ownership.json', ownership);
+  function commitScope(module, attest) {
+    const coverage = JSON.parse(read(`${wire}/planner/coverage.json`));
+    const { model, ir, lock } = authorityPins(project, module);
+    coverage.module = module;
+    coverage.requirements.forEach(row => { row.id = row.id.replace('planner.', module + '.'); });
+    coverage.authority.value = { model, ir, lock };
+    json(module + '-coverage.json', coverage);
+    const built = invoke(project, ['plan', '--to','managed', '--ownership','ownership.json',
+      '--coverage',module + '-coverage.json','--target','node-typescript','--module',module], 'valid').managed.plan;
+    json(module + '-plan.json', built);
+    const evidence = JSON.parse(read(`${wire}/planner/equivalence.json`));
+    evidence.module = module;
+    evidence.implementationDigest = plannedImplementationDigest(built);
+    evidence.referenceDigest = built.outputs[0].afterDigest;
+    for (const row of evidence.scenarios) {
+      const stem = row.scenario.split('.')[1].replaceAll('_', '-');
+      row.digest = built.outputs.find(output => output.role === 'test' && output.path.endsWith('/' + stem + '.test.ts')).afterDigest.value;
+      row.scenario = row.scenario.replace('planner.', module + '.');
+    }
+    evidence.execution.forEach(row => { row.scenario = row.scenario.replace('planner.', module + '.'); });
+    json(module + '-execution.json', evidence);
+    return apply(project, 'valid', module + '-plan.json', module + '-coverage.json', attest ? module + '-execution.json' : undefined);
+  }
+  const check = (module, status) => invoke(project, ['equivalence', '--evidence', module + '-execution.json'], status, { ...process.env, LEKALO_SERVICES: '{}' });
+  function recoverBeforeClose(receipt, previous) {
+    const home = join(project, '.lekalo/generated/manifests/managed');
+    const journals = join(home, 'transactions');
+    const file = readdirSync(journals).find(name => JSON.parse(readFileSync(join(journals,name))).planDigest.value === receipt.managed.planDigest);
+    const journal = JSON.parse(readFileSync(join(journals,file)));
+    // Exact publishing state between the manifest write and pointer commit.
+    journal.state = 'publishing';
+    writeFileSync(join(journals,file),JSON.stringify(journal));
+    writeFileSync(join(home,'current'),previous + '\n');
+    assert.equal(invoke(project, ['recover'], 'valid').managed.reconciled[0].outcome, 'completed');
+  }
+  const first = commitScope('planner', true);
+  const second = commitScope('neighbor', true);
+  recoverBeforeClose(second, first.managed.generationDigest);
+  check('planner', 'valid');
+  check('neighbor', 'valid');
+  const noop = commitScope('planner', false);
+  assert.equal(noop.managed.generationDigest, second.managed.generationDigest);
+  recoverBeforeClose(noop, second.managed.generationDigest);
+  check('planner', 'valid');
+  check('neighbor', 'valid');
+  writeFileSync(join(project, 'apps/planner/gen/src/complete-task.ts'), '// drift\n');
+  assert.equal(check('planner', 'invalid').reasonCodes[0], 'managed.equivalence-failed');
+  check('neighbor', 'valid');
+  rmSync(project, { recursive: true, force: true });
+}
+
 // ---- 10. Upgrade diff: exact pin changes, zero writes. --------------------
 {
   const candidate = JSON.parse(read(`${wire}/planner/coverage.json`));
@@ -491,9 +565,17 @@ function rewriteModelCommands(project, keepIds) {
 
 // ---- 11. Equivalence verdicts never lower the denominator. ----------------
 {
-  const pass = invoke(primary.project, ['equivalence', '--evidence', 'equivalence.json'], 'valid');
+  const noRun = invoke(primary.project, ['equivalence', '--evidence', 'equivalence.json'], 'unsupported');
+  assert.equal(noRun.reasonCodes[0], 'managed.equivalence-incomplete');
+  for (const test of ['complete-task', 'focus-task']) {
+    execFileSync(process.execPath, [join(primary.project, `apps/planner/gen/test/${test}.test.ts`)], { cwd: primary.project });
+  }
+  plan(primary.project, undefined, undefined, 'attest-plan.json');
+  apply(primary.project, 'valid', 'attest-plan.json', 'coverage.json', 'equivalence.json');
+  const pass = invoke(primary.project, ['equivalence', '--evidence', 'equivalence.json'], 'valid',
+    { ...process.env, LEKALO_SERVICES: '{}' });
   assert.equal(pass.managed.verdict, 'match');
-  assert.equal(pass.managed.evidenceBasis, 'projection-recomputed');
+  assert.equal(pass.managed.evidenceBasis, 'caller-attested');
   const evidence = JSON.parse(read(`${wire}/planner/equivalence.json`));
   const mismatch = { ...evidence, scenarios: [{ ...evidence.scenarios[0], verdict: 'mismatch' }, ...evidence.scenarios.slice(1)] };
   writeFileSync(join(primary.project, 'equivalence-mismatch.json'), JSON.stringify(mismatch, null, 2) + '\n');
@@ -877,7 +959,7 @@ for (const editPlan of [false, true]) {
     identity: 'dev.lekalo.managed-equivalence@0.8.0',
     module: 'planner',
     target: 'node-typescript',
-    implementationDigest: sha256('bound staging attestation'),
+    implementationDigest: plannedImplementationDigest(built),
     referenceDigest: { state: 'absent' },
     scenarios: coverageBound.requirements
       .filter(() => true)
@@ -893,6 +975,13 @@ for (const editPlan of [false, true]) {
     gaps: [],
     verdict: 'match',
   };
+  writeFileSync(join(project, 'execution-wrong-inventory.json'), JSON.stringify({
+    ...executionEvidence, implementationDigest: sha256('earlier implementation'),
+  }));
+  const wrongRun = invoke(project, ['apply', '--plan', 'plan-bound.json', '--coverage', 'coverage-bound.json', '--ownership', 'ownership.json',
+    '--confirm', built.planDigest, '--execution', 'execution-wrong-inventory.json'], 'invalid');
+  assert.equal(wrongRun.diagnostics[0].data.reason, 'execution-implementation');
+  assert(!existsSync(join(project, '.lekalo/generated/manifests/managed/current')));
   writeFileSync(join(project, 'execution-bound.json'), JSON.stringify(executionEvidence, null, 2) + '\n');
   // The preview needs no evidence (the gate is commit-only).
   invoke(project, ['apply', '--plan', 'plan-bound.json', '--coverage', 'coverage-bound.json', '--ownership', 'ownership.json', '--confirm', built.planDigest, '--dry-run'], 'valid');
@@ -962,7 +1051,7 @@ for (const editPlan of [false, true]) {
   const evidence = {
     schemaVersion: `lekalo/managed-equivalence/v${version}`,
     identity: `dev.lekalo.managed-equivalence@${version}`,
-    module: 'planner', target: 'node-typescript', implementationDigest: sha256('caller attestation'),
+    module: 'planner', target: 'node-typescript', implementationDigest: plannedImplementationDigest(built),
     referenceDigest: { state: 'absent' }, verdict: 'match', gaps: [],
     scenarios: coverage.requirements.map((requirement) => ({
       scenario: requirement.id, verdict: 'match',

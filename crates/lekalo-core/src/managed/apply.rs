@@ -11,7 +11,7 @@
 //! moment of consumption, and the committed record merges every unaffected
 //! managed module so scoped applies never drop preserved outputs.
 
-use super::canonical::{render_inventory, Rendered};
+use super::canonical::{render_for, Rendered};
 use super::diagnostic;
 use super::fs;
 use super::history;
@@ -239,7 +239,7 @@ pub fn apply(
     // classes disagree with the Model can never re-render the reviewed
     // bytes.
     let semantics = authority.map(|a| a.semantics.as_slice()).unwrap_or(&[]);
-    let inventory = match render_inventory(&coverage, &admission.generated_root, semantics) {
+    let inventory = match render_for(root, &coverage, &admission.generated_root, semantics) {
         Ok(inventory) => inventory,
         Err(error) => return error,
     };
@@ -256,7 +256,7 @@ pub fn apply(
     // expectations here, then retained in custody inside the transaction.
     // Previews stay free; only the commit is gated.
     let mut execution_retained: Option<Vec<u8>> = None;
-    if !dry_run && !admission.extensions.is_empty() {
+    if !dry_run && (execution.is_some() || !admission.extensions.is_empty()) {
         let bytes = match execution {
             Some(bytes) => bytes,
             None => return invalid("execution-evidence-missing"),
@@ -265,19 +265,17 @@ pub fn apply(
             Ok(evidence) => evidence,
             Err(error) => return error,
         };
-        let resolve = |test_path: &str| {
+        let resolve = |id: &str| {
             inventory
                 .iter()
-                .find(|artifact| artifact.path == test_path)
+                .find(|artifact| {
+                    artifact.role == super::wire::ArtifactRole::Test && artifact.requirement == id
+                })
                 .map(|artifact| super::digest(&artifact.bytes))
         };
-        if let Err(error) = super::equivalence::verify_execution_evidence(
-            &plan,
-            &coverage,
-            &admission.generated_root,
-            &resolve,
-            &evidence,
-        ) {
+        if let Err(error) =
+            super::equivalence::verify_execution(&plan, &coverage, &resolve, &evidence)
+        {
             return error;
         }
         execution_retained = Some(bytes.to_vec());
@@ -612,12 +610,6 @@ fn staged_apply(
     // never to caller-supplied bytes.
     history::write_object(root, &serde_json::to_vec_pretty(plan).expect("typed plan"))?;
     history::write_object(root, coverage_bytes)?;
-    // The execution evidence of a bound generation rides the transaction
-    // (r6 codex F4): retained before any byte moves, so recovery can
-    // require it and the equivalence gate can consume it.
-    if let Some(evidence) = execution_evidence {
-        history::write_object(root, evidence)?;
-    };
     // Content-addressed snapshots: exact before bytes of every replaced or
     // deleted file, exact after bytes of every published file.
     let bytes_of: BTreeMap<&str, &[u8]> = inventory
@@ -717,6 +709,13 @@ fn staged_apply(
         // the caller must derive the generation authority first.
         return Err(invalid("generation-identity"));
     }
+    super::equivalence::retain_proofs(
+        root,
+        &generation,
+        previous_record.as_ref(),
+        plan,
+        execution_evidence,
+    )?;
     record.record_digest = super::record_identity(&record);
     history::write_record(root, &record)?;
     let mut pending = Vec::new();

@@ -27,6 +27,35 @@ fn add(root: &Path, paths: &mut BTreeMap<String, Option<Vec<u8>>>, path: &str) -
     Ok(())
 }
 
+/// A confirmed native name belongs to one exact maintained file revision.
+fn confirmed_export<'a>(
+    index: &'a crate::observed::ObservedIndex,
+    id: &str,
+    path: &str,
+    fingerprint: Option<&str>,
+) -> Option<&'a str> {
+    let row = index.symbol(id)?;
+    let location = row.location.as_ref()?;
+    if fingerprint.is_none()
+        || row.fingerprint.as_deref() != fingerprint
+        || location.path != path
+        || row.state != crate::observed::BindingState::Current
+        || row.status == crate::observed::BindingStatus::Inferred
+        || !row.candidates.is_empty()
+    {
+        return None;
+    }
+    let key = row.stable_key.as_deref()?;
+    let node = index
+        .native_symbols
+        .iter()
+        .find(|node| node.native == key && node.path == path)?;
+    if !mg::token(&node.qualified_name) {
+        return None;
+    }
+    Some(&node.qualified_name)
+}
+
 /// Prepare a scoped handoff. Every native byte consumed by the staged runner
 /// comes from the explicit bounded closure, never a whole-project conversion.
 pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
@@ -118,20 +147,20 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
     {
         add(root, &mut paths, path)?;
     }
+    let index_path = format!(
+        "{}/{}",
+        crate::observed::INDEX_DIR,
+        crate::observed::INDEX_NAME
+    );
+    let observed_context = crate::observed::ObservedContext {
+        model: load.model.clone(),
+        root: root.to_path_buf(),
+    };
+    add(root, &mut paths, &index_path)?;
+    let observed_index =
+        crate::observed::load_index(&observed_context).map_err(DomainResult::invalid)?;
     if from == mg::Mode::Observed {
-        let observed = crate::observed::ObservedContext {
-            model: load.model.clone(),
-            root: root.to_path_buf(),
-        };
-        let index_path = format!(
-            "{}/{}",
-            crate::observed::INDEX_DIR,
-            crate::observed::INDEX_NAME
-        );
-        add(root, &mut paths, &index_path)?;
-        if let Some(index) =
-            crate::observed::load_index(&observed).map_err(DomainResult::invalid)?
-        {
+        if let Some(index) = &observed_index {
             for row in index
                 .symbols
                 .iter()
@@ -161,17 +190,7 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
     };
     let existing = contracted::load_registry(&ctx).map_err(DomainResult::invalid)?;
     let mut all_sources = BTreeMap::<String, BTreeSet<String>>::new();
-    let observed = crate::observed::ObservedContext {
-        model: load.model.clone(),
-        root: root.to_path_buf(),
-    };
-    let observed_path = format!(
-        "{}/{}",
-        crate::observed::INDEX_DIR,
-        crate::observed::INDEX_NAME
-    );
-    add(root, &mut paths, &observed_path)?;
-    if let Some(index) = crate::observed::load_index(&observed).map_err(DomainResult::invalid)? {
+    if let Some(index) = &observed_index {
         for row in &index.symbols {
             if let Some(location) = &row.location {
                 all_sources
@@ -279,16 +298,29 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
         return Err(fail("ownership-contract-incomplete"));
     }
     registry = full_registry;
-    let baseline: Vec<Binding> = registry
-        .symbols
-        .iter()
-        .filter(|row| ids.contains(&row.id))
-        .map(|row| Binding {
+    let mut baseline = Vec::new();
+    for row in registry.symbols.iter().filter(|row| ids.contains(&row.id)) {
+        let saved = previous.as_ref().and_then(|state| {
+            state.artifacts.iter().find(|claim| {
+                claim.binding.symbol == row.id && claim.binding.path == row.source.path
+            })
+        });
+        let native_symbol = if let Some(claim) = saved {
+            claim.binding.native_symbol.clone()
+        } else if let Some(symbol) = observed_index.as_ref().and_then(|index| {
+            confirmed_export(index, &row.id, &row.source.path, row.fingerprint.as_deref())
+        }) {
+            symbol.to_owned()
+        } else {
+            // v1.0.0 declaration-only requests predate recorded native names.
+            mg::canonical::camel(row.id.rsplit('.').next().unwrap_or_default())
+        };
+        baseline.push(Binding {
             symbol: row.id.clone(),
             path: row.source.path.clone(),
-            native_symbol: mg::canonical::camel(row.id.rsplit('.').next().unwrap_or_default()),
-        })
-        .collect();
+            native_symbol,
+        });
+    }
     if baseline.iter().any(|row| {
         row.path.starts_with(".lekalo/")
             || row.path.starts_with("scratch/")
@@ -308,31 +340,15 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
         if generation_plan.coverage_digest != mg::hash(&coverage) {
             return Err(fail("ownership-legacy-coverage-stale"));
         }
-        let target = policy
-            .modules
-            .iter()
-            .find(|row| row.module == request.module)
-            .and_then(|row| {
-                row.targets
-                    .iter()
-                    .find(|target| target.target == coverage.target)
-            })
-            .ok_or_else(|| fail("ownership-legacy-target"))?;
+        let owners = mg::custody::recorded_owners(root, &record)?;
         let mut claims = Vec::new();
         for output in &record.outputs {
             if output.owner_module != request.module || output.owner_target != coverage.target {
                 continue;
             }
-            let id = coverage
-                .requirements
-                .iter()
-                .find(|row| {
-                    mg::canonical::output_paths(&target.generated_root, &coverage.module, row)
-                        .is_some_and(|(implementation, test)| {
-                            implementation == output.path || test == output.path
-                        })
-                })
-                .map(|row| row.id.clone())
+            let id = owners
+                .get(&output.path)
+                .cloned()
                 .ok_or_else(|| fail("ownership-legacy-artifact"))?;
             if !ids.contains(&id) {
                 continue;
@@ -348,7 +364,12 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
                 binding: Binding {
                     symbol: id.clone(),
                     path: output.path.clone(),
-                    native_symbol: mg::canonical::camel(id.rsplit('.').next().unwrap_or_default()),
+                    native_symbol: baseline
+                        .iter()
+                        .find(|binding| binding.symbol == id)
+                        .ok_or_else(|| fail("ownership-legacy-binding"))?
+                        .native_symbol
+                        .clone(),
                 },
                 digest: output.digest.clone(),
                 lifecycle: "generated".to_owned(),
@@ -375,8 +396,26 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
             artifacts: claims,
         });
     }
+    let previous_claims: BTreeMap<_, _> = previous
+        .iter()
+        .flat_map(|assignment| &assignment.artifacts)
+        .filter(|claim| selected(&request, &claim.binding.symbol))
+        .map(|claim| (claim.binding.path.as_str(), claim))
+        .collect();
+    for (&path, claim) in &previous_claims {
+        if !ids.contains(&claim.binding.symbol) {
+            return Err(fail("ownership-claim-scope"));
+        }
+        if claim.lifecycle == "generated" {
+            add(root, &mut paths, path)?;
+            if paths[path].as_deref().map(mg::digest).as_ref() != Some(&claim.digest) {
+                return Err(fail("ownership-generated-drift"));
+            }
+        }
+    }
     let mut artifacts = Vec::new();
     let mut generated_coverage = None;
+    let mut generated_roles = BTreeMap::new();
     let mut edits = BTreeMap::<String, Option<Vec<u8>>>::new();
     if request.to == mg::Mode::Managed {
         let coverage_path = request
@@ -417,7 +456,8 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
         scoped_coverage
             .requirements
             .retain(|row| ids.contains(&row.id));
-        let rendered = mg::canonical::render_inventory(
+        let rendered = mg::canonical::render_for(
+            root,
             &scoped_coverage,
             &target.generated_root,
             &authority.semantics,
@@ -427,30 +467,35 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
         }
         candidate.clear();
         for output in rendered {
-            let id = scoped_coverage
-                .requirements
-                .iter()
-                .find(|row| {
-                    mg::canonical::output_paths(&target.generated_root, &coverage.module, row)
-                        .is_some_and(|(implementation, test)| {
-                            implementation == output.path || test == output.path
-                        })
-                })
-                .map(|row| row.id.clone())
-                .ok_or_else(|| fail("ownership-artifact-owner"))?;
+            generated_roles.insert(output.path.clone(), output.role);
+            let id = output.requirement.clone();
             let binding = Binding {
                 symbol: id.clone(),
                 path: output.path.clone(),
-                native_symbol: mg::canonical::camel(id.rsplit('.').next().unwrap_or_default()),
+                native_symbol: output
+                    .native_symbol
+                    .ok_or_else(|| fail("ownership-renderer-native-symbol"))?,
             };
             let before = read(root, &output.path)?;
-            let claimed = previous.as_ref().is_some_and(|row| {
-                row.artifacts.iter().any(|claim| {
-                    claim.binding.path == output.path
-                        && before.as_deref().map(mg::digest).as_ref() == Some(&claim.digest)
-                })
+            let prior = previous_claims.get(output.path.as_str());
+            if prior.is_some_and(|claim| {
+                claim.binding.symbol != id
+                    || (from == mg::Mode::Managed && claim.lifecycle == "scaffolded")
+            }) {
+                return Err(fail("ownership-unclaimed-output"));
+            }
+            let claimed = prior.is_some_and(|claim| {
+                before.as_deref().map(mg::digest).as_ref() == Some(&claim.digest)
             });
-            if before.is_some() && !claimed && !baseline.iter().any(|row| row.path == output.path) {
+            if all_sources
+                .get(&output.path)
+                .is_some_and(|owners| owners.iter().any(|owner| owner != &id))
+                || (before.is_some()
+                    && !claimed
+                    && !baseline
+                        .iter()
+                        .any(|row| row.path == output.path && row.symbol == id))
+            {
                 return Err(fail("ownership-unclaimed-output"));
             }
             if output.role == mg::ArtifactRole::Implementation {
@@ -470,27 +515,18 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
         {
             return Err(fail("ownership-generator-scope-incomplete"));
         }
-    } else if from == mg::Mode::Managed {
-        let previous = previous
-            .as_ref()
-            .ok_or_else(|| fail("ownership-legacy-managed-import-required"))?;
-        for claim in previous
-            .artifacts
-            .iter()
-            .filter(|claim| ids.contains(&claim.binding.symbol))
-        {
-            if required(root, &claim.binding.path).map(|bytes| mg::digest(&bytes))? != claim.digest
-            {
-                return Err(fail("ownership-generated-drift"));
-            }
-            add(root, &mut paths, &claim.binding.path)?;
-            let mut maintained = claim.clone();
+    }
+    // A renderer can move or stop emitting an artifact. Relinquish cleanup
+    // authority on its existing bytes and keep the handoff in the same journal.
+    for (&path, claim) in &previous_claims {
+        if !generated_roles.contains_key(path) {
+            let mut maintained = (*claim).clone();
             maintained.lifecycle = "scaffolded".to_owned();
             artifacts.push(maintained);
         }
-        if artifacts.is_empty() {
-            return Err(fail("ownership-downgrade-empty"));
-        }
+    }
+    if from == mg::Mode::Managed && request.to == mg::Mode::Contracted && artifacts.is_empty() {
+        return Err(fail("ownership-downgrade-empty"));
     }
     for binding in &candidate {
         let row = registry
@@ -514,7 +550,9 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
             mg::custody::MANIFEST_LOGICAL.to_owned(),
             Some(super::manifest::prepare(
                 root,
+                &previous_claims,
                 &artifacts,
+                &generated_roles,
                 generated_coverage.as_ref(),
                 &authority,
             )?),
