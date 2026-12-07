@@ -288,12 +288,14 @@ fn run_check(args: CheckArgs) -> Outcome {
             .iter()
             .find(|target| target.target == coverage.target)
             .ok_or_else(|| invalid("target"))?;
+        let project_root = root(&args.project.project);
+        core::fs::check_output_directory(&project_root, &target.generated_root)?;
         // The generation authority is derived from the exact project: the
         // coverage evidence must pin it and discharge every required
         // obligation before it admits (finding D).
         let authority =
             core::authority::derive(&selection(&args.project.project), &coverage.module)?;
-        core::authority::qualify(&root(&args.project.project), &coverage, &authority)?;
+        core::authority::qualify(&project_root, &coverage, &authority)?;
         core::authority::ledger_complete(&coverage, &authority)?;
         core::coverage::admit(assignment, target, &coverage)?;
         // Ownership provenance resolves against the locked components too
@@ -302,7 +304,7 @@ fn run_check(args: CheckArgs) -> Outcome {
         core::authority::resolve_target_provenance(target, &authority)?;
         // Every validated custom/foreign binding resolves to a real pinned
         // implementation file (finding K).
-        core::bindings::resolve(&root(&args.project.project), target, &coverage)?;
+        core::bindings::resolve(&project_root, target, &coverage)?;
         admitted.push(format!("{}/{}", coverage.module, coverage.target));
         coverage_digest = Some(core::hash(&coverage));
     }
@@ -363,12 +365,14 @@ fn run_plan(args: PlanArgs) -> Outcome {
         .find(|target| target.target == args.target)
         .ok_or_else(|| invalid("target"))?;
     let admission = core::coverage::admit(assignment, target, &coverage)?;
+    let project_root = root(&args.project.project);
+    core::fs::check_output_directory(&project_root, &target.generated_root)?;
     // The generation authority: the exact canonical Model/IR/lock the plan
     // is derived under, qualified against the coverage evidence; every
     // required obligation must be discharged before any plan exists
     // (finding D).
     let authority = core::authority::derive(&selection(&args.project.project), &args.module)?;
-    core::authority::qualify(&root(&args.project.project), &coverage, &authority)?;
+    core::authority::qualify(&project_root, &coverage, &authority)?;
     core::authority::ledger_complete(&coverage, &authority)?;
     // Ownership provenance resolves against the locked components too
     // (r4 finding 6): forged `profileRef`/`implementationRef` pins never
@@ -376,12 +380,11 @@ fn run_plan(args: PlanArgs) -> Outcome {
     core::authority::resolve_target_provenance(target, &authority)?;
     // Every validated custom/foreign binding resolves to a real pinned
     // implementation file before any plan exists (finding K).
-    core::bindings::resolve(&root(&args.project.project), target, &coverage)?;
+    core::bindings::resolve(&project_root, target, &coverage)?;
     // The complete file-pin set is re-derivable from live caller-owned
     // policy, not an arbitrary saved-plan array (r7 devin F2 / codex F1).
     // --input only asserts a declared selection; omission still includes
     // every policy-selected supplemental input.
-    let project_root = root(&args.project.project);
     for input in &args.input {
         let path = input.replace('\\', "/");
         if !ownership.inputs.contains(&path) {
@@ -520,30 +523,24 @@ fn run_apply(args: ApplyArgs) -> Outcome {
         ));
     }
     let coverage_doc = core::parse_coverage(&coverage)?;
+    let target = ownership
+        .modules
+        .iter()
+        .find(|module| module.module == parsed_plan.modules[0])
+        .and_then(|module| {
+            module
+                .targets
+                .iter()
+                .find(|target| target.target == parsed_plan.targets[0])
+        })
+        .ok_or_else(|| invalid("module"))?;
+    let project_root = root(&args.project.project);
+    core::fs::check_output_directory(&project_root, &target.generated_root)?;
     let authority =
         core::authority::derive(&selection(&args.project.project), &parsed_plan.modules[0])?;
-    core::authority::qualify(&root(&args.project.project), &coverage_doc, &authority)?;
+    core::authority::qualify(&project_root, &coverage_doc, &authority)?;
     core::authority::ledger_complete(&coverage_doc, &authority)?;
-    // Every validated custom/foreign binding re-resolves at apply time.
-    if let (Some(_module), Some(target)) = (
-        ownership
-            .modules
-            .iter()
-            .find(|m| m.module == parsed_plan.modules[0]),
-        ownership
-            .modules
-            .iter()
-            .find(|m| m.module == parsed_plan.modules[0])
-            .and_then(|m| {
-                m.targets
-                    .iter()
-                    .find(|t| t.target == parsed_plan.targets[0])
-            }),
-    ) {
-        core::bindings::resolve(&root(&args.project.project), target, &coverage_doc)?;
-    } else {
-        return Err(invalid("module"));
-    }
+    core::bindings::resolve(&project_root, target, &coverage_doc)?;
     // The execution evidence of a bound generation (r6 codex F4): the
     // behavioral gate a binding makes structurally incomplete offline —
     // supplied, verified, and retained by the core before the commit.

@@ -109,10 +109,21 @@ impl DriftReport {
     }
 }
 
-/// Compare one declared projection (derived for its namespace) against
-/// one evidence document. Pure and read-only; byte-identical for
-/// value-equal inputs.
+/// Compare with the catalog service selected by the nearest runtime configuration.
 pub fn introspect_check(
+    attachment: &StorageProjectionAttachment,
+    namespace: Namespace,
+    evidence: &StorageIntrospection,
+) -> Result<DriftReport, crate::diagnostics::DiagnosticSet> {
+    let cwd =
+        std::env::current_dir().map_err(|_| super::diagnostic::diff_invalid("provider-root"))?;
+    introspect_check_in(catalog_root(&cwd)?, attachment, namespace, evidence)
+}
+
+/// Compare in an explicitly selected project. The same root selects the
+/// locked catalog service and bounds its access to the project.
+pub fn introspect_check_in(
+    root: &std::path::Path,
     attachment: &StorageProjectionAttachment,
     namespace: Namespace,
     evidence: &StorageIntrospection,
@@ -156,7 +167,7 @@ pub fn introspect_check(
             });
         }
     }
-    compare_columns(evidence.engine().engine(), &columns, &mut drifts)?;
+    compare_columns(root, evidence.engine().engine(), &columns, &mut drifts)?;
     drifts.sort();
     Ok(DriftReport {
         equal: drifts.is_empty(),
@@ -262,6 +273,7 @@ fn catalog_root(
 /// The provider receives only the type spellings. The host owns finding paths
 /// and records secondary discrepancies only when the types compare equal.
 fn compare_columns(
+    root: &std::path::Path,
     engine: super::EngineEcho,
     columns: &[ColumnComparison<'_>],
     drifts: &mut Vec<Drift>,
@@ -270,8 +282,7 @@ fn compare_columns(
     if columns.is_empty() {
         return Ok(());
     }
-    let root = std::env::current_dir().map_err(|_| diff_invalid("provider-root"))?;
-    let service = crate::runtime::services::one(catalog_root(&root)?, "storage-catalog")
+    let service = crate::runtime::services::one(root, "storage-catalog")
         .map_err(|failure| diff_invalid(&failure.detail))?;
     let pairs: Vec<_> = columns.iter().map(|column| {
         serde_json::json!({"declared":column.declared.storage_type(), "observed":column.observed.storage_type()})

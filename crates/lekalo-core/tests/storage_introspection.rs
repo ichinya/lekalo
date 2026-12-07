@@ -7,7 +7,7 @@
 //! nothing touches the network, and no database is ever contacted.
 
 use lekalo_core::storage_introspection::{
-    introspect_check, DriftKind, StorageIntrospection, REQUIRED_SQL_MODE,
+    introspect_check_in, DriftKind, DriftReport, StorageIntrospection, REQUIRED_SQL_MODE,
 };
 use lekalo_core::storage_projection::Namespace;
 use lekalo_core::storage_projection::StorageProjectionAttachment;
@@ -107,6 +107,25 @@ fn projection() -> StorageProjectionAttachment {
     StorageProjectionAttachment::from_value(&value).expect("valid fixture")
 }
 
+fn compare_fixture(
+    attachment: &StorageProjectionAttachment,
+    namespace: Namespace,
+    evidence: &StorageIntrospection,
+) -> Result<DriftReport, lekalo_core::diagnostics::DiagnosticSet> {
+    let project = tempfile::tempdir().expect("private fixture project");
+    std::fs::write(
+        project.path().join("projection.json"),
+        attachment.canonical_bytes()?,
+    )
+    .expect("write fixture");
+    std::fs::write(
+        project.path().join("evidence.json"),
+        evidence.canonical_bytes()?,
+    )
+    .expect("write fixture");
+    introspect_check_in(project.path(), attachment, namespace, evidence)
+}
+
 #[test]
 fn golden_normalizes_and_canonicalizes_byte_identically() {
     let evidence = parse(GOLDEN);
@@ -153,8 +172,7 @@ fn drift_pairs_classify_the_closed_kinds() {
     let attachment = projection();
     for (name, bytes, kind) in DRIFTS {
         let evidence = parse(bytes);
-        let report =
-            introspect_check(&attachment, Namespace::Mysql, &evidence).expect("comparable");
+        let report = compare_fixture(&attachment, Namespace::Mysql, &evidence).expect("comparable");
         assert!(!report.equal, "{name} must drift");
         assert!(
             report.drifts.iter().any(|drift| drift.kind == *kind),
@@ -171,7 +189,7 @@ fn agreeing_evidence_reports_no_drift() {
     // The golden evidence was produced against the mysql projection of
     // this exact attachment: the type renders agree (the drift pairs
     // mutate single facts out of this baseline).
-    let report = introspect_check(&attachment, Namespace::Mysql, &evidence).expect("comparable");
+    let report = compare_fixture(&attachment, Namespace::Mysql, &evidence).expect("comparable");
     // The committed baseline may legitimately carry neutral gaps (the
     // declared columns the fixture evidence intentionally omits, like
     // the external-link table), but none of the closed mismatch kinds
@@ -196,7 +214,7 @@ fn agreeing_evidence_reports_no_drift() {
 fn agreeing_baseline_carries_no_engine_or_column_drift() {
     let attachment = projection();
     let evidence = parse(GOLDEN);
-    let report = introspect_check(&attachment, Namespace::Mysql, &evidence).expect("comparable");
+    let report = compare_fixture(&attachment, Namespace::Mysql, &evidence).expect("comparable");
     for drift in &report.drifts {
         assert!(
             !matches!(
@@ -249,8 +267,8 @@ fn drift_report_is_deterministic() {
         include_bytes!("../../../tests/fixtures/storage-introspection/drift/type-mismatch.json")
             .as_slice(),
     );
-    let first = introspect_check(&attachment, Namespace::Mysql, &evidence).expect("comparable");
-    let second = introspect_check(&attachment, Namespace::Mysql, &evidence).expect("comparable");
+    let first = compare_fixture(&attachment, Namespace::Mysql, &evidence).expect("comparable");
+    let second = compare_fixture(&attachment, Namespace::Mysql, &evidence).expect("comparable");
     assert_eq!(
         serde_json::to_string(&first).expect("json"),
         serde_json::to_string(&second).expect("json")
@@ -278,7 +296,7 @@ fn parameter_drift_is_type_drift_and_suffix_is_not() {
         .expect("title column");
     title["type"] = serde_json::Value::String("varchar(64)".to_owned());
     let narrowed = StorageIntrospection::from_value(&value).expect("parses");
-    let report = introspect_check(&attachment, Namespace::Mysql, &narrowed).expect("comparable");
+    let report = compare_fixture(&attachment, Namespace::Mysql, &narrowed).expect("comparable");
     assert!(report.drifts.iter().any(|drift| {
         drift.kind == DriftKind::TypeMismatch && drift.path == "tables/task/columns/title"
     }));
@@ -298,7 +316,7 @@ fn parameter_drift_is_type_drift_and_suffix_is_not() {
         .expect("tenant column");
     tenant["type"] = serde_json::Value::String("binary unsigned".to_owned());
     let suffixed = StorageIntrospection::from_value(&value).expect("parses");
-    let report = introspect_check(&attachment, Namespace::Mysql, &suffixed).expect("comparable");
+    let report = compare_fixture(&attachment, Namespace::Mysql, &suffixed).expect("comparable");
     assert!(!report
         .drifts
         .iter()
@@ -323,7 +341,7 @@ fn one_sided_and_zero_padded_parameters_agree() {
         .expect("tag table")["columns"][2]["type"] =
         serde_json::Value::String("varchar".to_owned());
     let abbreviated = StorageIntrospection::from_value(&value).expect("parses");
-    let report = introspect_check(&attachment, Namespace::Mysql, &abbreviated).expect("comparable");
+    let report = compare_fixture(&attachment, Namespace::Mysql, &abbreviated).expect("comparable");
     assert!(!report
         .drifts
         .iter()
@@ -338,7 +356,7 @@ fn one_sided_and_zero_padded_parameters_agree() {
         .expect("tag table")["columns"][2]["type"] =
         serde_json::Value::String("varchar(064)".to_owned());
     let padded = StorageIntrospection::from_value(&value).expect("parses");
-    let report = introspect_check(&attachment, Namespace::Mysql, &padded).expect("comparable");
+    let report = compare_fixture(&attachment, Namespace::Mysql, &padded).expect("comparable");
     assert!(!report
         .drifts
         .iter()
@@ -353,7 +371,7 @@ fn one_sided_and_zero_padded_parameters_agree() {
         .expect("tag table")["columns"][2]["type"] =
         serde_json::Value::String("varchar(128)".to_owned());
     let widened = StorageIntrospection::from_value(&value).expect("parses");
-    let report = introspect_check(&attachment, Namespace::Mysql, &widened).expect("comparable");
+    let report = compare_fixture(&attachment, Namespace::Mysql, &widened).expect("comparable");
     assert!(report
         .drifts
         .iter()
@@ -378,7 +396,7 @@ fn collation_flip_is_collation_drift() {
     tag["collation"] = serde_json::Value::String("utf8mb4_bin".to_owned());
     tag["columns"][2]["collation"] = serde_json::Value::String("utf8mb4_bin".to_owned());
     let flipped = StorageIntrospection::from_value(&value).expect("parses");
-    let report = introspect_check(&attachment, Namespace::Mysql, &flipped).expect("comparable");
+    let report = compare_fixture(&attachment, Namespace::Mysql, &flipped).expect("comparable");
     assert!(report.drifts.iter().any(|drift| {
         drift.kind == DriftKind::CollationMismatch && drift.path == "tables/tag/columns/label"
     }));

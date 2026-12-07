@@ -89,19 +89,42 @@ fn storage_diff_classifies_and_stays_data() {
 
 #[test]
 fn storage_introspect_check_reports_drift_as_data() {
-    let projection = workspace_path(PROJECTION);
-    let evidence = workspace_path(EVIDENCE);
-    let output = lekalo(&[
-        "--json",
-        "storage",
-        "introspect-check",
-        "--projection",
-        projection.to_str().expect("projection"),
-        "--evidence",
-        evidence.to_str().expect("evidence"),
-        "--namespace",
-        "mysql",
-    ]);
+    let project = tempfile::tempdir().expect("private fixture project");
+    let inputs = project.path().join("model");
+    std::fs::create_dir(&inputs).unwrap();
+    std::fs::copy(workspace_path(PROJECTION), inputs.join("projection.json")).unwrap();
+    std::fs::copy(workspace_path(EVIDENCE), inputs.join("evidence.json")).unwrap();
+    let package = workspace_path("tests/external/lekalo-mysql");
+    let config = serde_json::json!({
+        "schema":"lekalo/runtime-config/v1",
+        "components":{},
+        "services":{"storage-catalog/fixture":format!("path:{}", package.display())}
+    });
+    std::fs::write(project.path().join("lekalo.yaml"), config.to_string()).unwrap();
+    let run = |cwd: &Path, args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_lekalo"))
+            .current_dir(cwd)
+            .env_remove("LEKALO_SERVICES")
+            .args(args)
+            .output()
+            .expect("run the real lekalo binary")
+    };
+    let lock = run(project.path(), &["runtime", "lock"]);
+    assert!(lock.status.success(), "{}", stderr(&lock));
+    let output = run(
+        &inputs,
+        &[
+            "--json",
+            "storage",
+            "introspect-check",
+            "--projection",
+            "projection.json",
+            "--evidence",
+            "evidence.json",
+            "--namespace",
+            "mysql",
+        ],
+    );
     assert_eq!(output.status.code(), Some(0), "{:?}", stderr(&output));
     let stdout = stdout(&output);
     // The agreeing facts of the fixture evidence hold; the drift
