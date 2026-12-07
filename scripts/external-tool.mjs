@@ -109,12 +109,11 @@ export function provisionPhp() {
 }
 
 // Some host regressions consume example inputs maintained alongside the adapter.
-function provisionTestFixtures(name, paths) {
+function provisionTestFixtures(name, paths, prefix = 'host-tests/') {
   if (!paths?.length) return;
   const owner = externalRoot(name);
-  const prefix = 'host-tests/';
   for (const path of paths) {
-    if (!/^tests\/fixtures\/[\w/-]+$/.test(path) || path.includes('..')) throw Error('Invalid fixture directory: ' + path);
+    if (!/^(?:tests\/fixtures|examples)\/[\w/-]+$/.test(path) || path.includes('..')) throw Error('Invalid fixture directory: ' + path);
     const entries = execFileSync('git', ['-C', owner, 'ls-files', '-z', '--', prefix + path + '/'], {encoding:'utf8'}).split('\0').filter(Boolean);
     if (!entries.length) throw Error('Missing package fixtures: ' + path);
     for (const entry of entries) {
@@ -130,6 +129,7 @@ export function provision() {
   provisionPhp();
   for (const [name, pin] of Object.entries(JSON.parse(readFileSync(join(hostRoot,'external-tools.lock.json'))).packages)) {
     provisionTestFixtures(name, pin.testFixtures);
+    provisionTestFixtures(name, pin.packageFixtures, '');
     if (name !== 'lekalo-php' && name !== 'lekalo-php-laravel') linkCheckout(name);
   }
   if (process.env.GITHUB_ENV) {

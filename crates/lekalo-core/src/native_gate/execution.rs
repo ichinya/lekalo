@@ -294,7 +294,7 @@ fn profile(bytes: &[u8]) -> Result<Profile, Failure> {
     let profile: Profile = decode(bytes)?;
     if !scopes::is_token(&profile.id)
         || !matches!(profile.mode.as_str(), "observed" | "contracted")
-        || profile.target != "node-typescript"
+        || !crate::target_protocol::scopes::is_token(&profile.target)
         || profile.read_roots.is_empty()
         || profile.read_roots.len() > 32
         || profile.exclusions.len() > 64
@@ -801,7 +801,7 @@ fn prepare(
             &command,
             CallRequest {
                 operation: wire::Operation::PlanNative,
-                target: Some("node-typescript"),
+                target: Some(&profile.target),
                 profile: Some(&profile.id),
                 profile_resolution: None,
                 ir_path: None,

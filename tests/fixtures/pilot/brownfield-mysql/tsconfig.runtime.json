@@ -1,5 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "include": ["packages/*/src", "packages/*/runtime"],
-  "exclude": ["packages/*/types"]
-}

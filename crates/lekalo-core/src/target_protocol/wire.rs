@@ -73,7 +73,6 @@ pub fn validate_request(request: &RequestEnvelope) -> Result<(), super::TargetFa
                 | super::version::EXEC_VERSION
                 | super::version::NATIVE_SCAN_VERSION
                 | super::version::SOURCE_PATH_VERSION
-                | super::version::COMPILER_RUNTIME_VERSION
                 | super::version::EVIDENCE_SCAN_VERSION
                 | super::version::HTTP_SCAN_VERSION
         ) || request.target.is_none()
@@ -509,7 +508,6 @@ fn validate_bounds(response: &ResponseEnvelope) -> Result<(), ResponseInvalidity
                 | super::version::EXEC_VERSION
                 | super::version::NATIVE_SCAN_VERSION
                 | super::version::SOURCE_PATH_VERSION
-                | super::version::COMPILER_RUNTIME_VERSION
                 | super::version::EVIDENCE_SCAN_VERSION
                 | super::version::HTTP_SCAN_VERSION
         ) || response.operation != Operation::Lint)
@@ -561,7 +559,6 @@ fn validate_bounds(response: &ResponseEnvelope) -> Result<(), ResponseInvalidity
                         | super::version::EXEC_VERSION
                         | super::version::NATIVE_SCAN_VERSION
                         | super::version::SOURCE_PATH_VERSION
-                        | super::version::COMPILER_RUNTIME_VERSION
                         | super::version::EVIDENCE_SCAN_VERSION
                         | super::version::HTTP_SCAN_VERSION
                 ) {
@@ -578,7 +575,6 @@ fn validate_bounds(response: &ResponseEnvelope) -> Result<(), ResponseInvalidity
                     | super::version::EXEC_VERSION
                     | super::version::NATIVE_SCAN_VERSION
                     | super::version::SOURCE_PATH_VERSION
-                    | super::version::COMPILER_RUNTIME_VERSION
                     | super::version::EVIDENCE_SCAN_VERSION
                     | super::version::HTTP_SCAN_VERSION
             ) && c.operations.contains(&Operation::Lint))
@@ -1055,7 +1051,7 @@ pub enum WriteAction {
     Delete,
 }
 
-/// Exact selected native compiler provenance, admitted only by protocol 1.3.0.
+/// Exact selected native compiler provenance, provided by protocols that support supervised runtimes.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CompilerRuntime {
@@ -1074,7 +1070,7 @@ pub struct CompilerRuntime {
 pub struct Evidence {
     pub adapter: AdapterIdentity,
     /// The selected host-admitted native resource. Entry digest semantics stay
-    /// unchanged; only the 1.3.0 successor admits this separate provenance.
+    /// unchanged; newer protocols can carry this separate provenance.
     #[serde(
         default,
         deserialize_with = "present",

@@ -12,8 +12,8 @@ function files(home) {
     const path = `${home}/${entry.name}`; return entry.isDirectory() ? files(path) : [path];
   });
 }
-const paths = ['planner-shared', 'planner-node', 'brownfield-hono-drizzle-mysql'].flatMap((name) => files(`examples/${name}`));
-paths.push(...files('tests/fixtures/pilot/brownfield-mysql'), 'examples/compose.yaml', 'examples/extraction.compose.yaml',
+const paths = ['planner-shared', 'brownfield-hono-drizzle-mysql'].flatMap((name) => files(`examples/${name}`));
+paths.push('examples/compose.yaml', 'examples/extraction.compose.yaml',
   'scripts/materialize-reference-project.mjs', 'scripts/lib/reference-clock-probe.mjs');
 const lock = {
   formatVersion: 1,

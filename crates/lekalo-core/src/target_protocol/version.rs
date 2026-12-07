@@ -37,12 +37,11 @@ pub const EXEC_VERSION: &str = "0.9.1";
 pub const NATIVE_SCAN_VERSION: &str = "1.1.0";
 /// Source-bound opt-in HTTP registration facts and framework uncertainty.
 pub const HTTP_SCAN_VERSION: &str = "1.2.0";
-pub const COMPILER_RUNTIME_VERSION: &str = "1.3.0";
 /// Compiler-bound scan with case-preserving input paths.
 pub const SOURCE_PATH_VERSION: &str = "1.3.1";
 /// Source-bound facts with independently supplied family schemas.
 pub const EVIDENCE_SCAN_VERSION: &str = "1.4.0";
-pub const SUPPORTED_VERSIONS: [&str; 10] = [
+pub const SUPPORTED_VERSIONS: [&str; 9] = [
     "0.3.2",
     LINT_VERSION,
     WATCH_VERSION,
@@ -50,7 +49,6 @@ pub const SUPPORTED_VERSIONS: [&str; 10] = [
     EXEC_VERSION,
     NATIVE_SCAN_VERSION,
     HTTP_SCAN_VERSION,
-    COMPILER_RUNTIME_VERSION,
     SOURCE_PATH_VERSION,
     EVIDENCE_SCAN_VERSION,
 ];
@@ -64,7 +62,6 @@ pub fn supports_watch(protocol: &str) -> bool {
             | NATIVE_SCAN_VERSION
             | HTTP_SCAN_VERSION
             | SOURCE_PATH_VERSION
-            | COMPILER_RUNTIME_VERSION
             | EVIDENCE_SCAN_VERSION
     )
 }
@@ -77,7 +74,6 @@ pub fn supports_scan_custody(protocol: &str) -> bool {
             | NATIVE_SCAN_VERSION
             | HTTP_SCAN_VERSION
             | SOURCE_PATH_VERSION
-            | COMPILER_RUNTIME_VERSION
             | EVIDENCE_SCAN_VERSION
     )
 }
@@ -85,11 +81,7 @@ pub fn supports_scan_custody(protocol: &str) -> bool {
 pub fn supports_native_scan(protocol: &str) -> bool {
     matches!(
         protocol,
-        NATIVE_SCAN_VERSION
-            | HTTP_SCAN_VERSION
-            | SOURCE_PATH_VERSION
-            | COMPILER_RUNTIME_VERSION
-            | EVIDENCE_SCAN_VERSION
+        NATIVE_SCAN_VERSION | HTTP_SCAN_VERSION | SOURCE_PATH_VERSION | EVIDENCE_SCAN_VERSION
     )
 }
 
@@ -101,16 +93,12 @@ pub fn supports_complete_native_plan(protocol: &str) -> bool {
             | NATIVE_SCAN_VERSION
             | HTTP_SCAN_VERSION
             | SOURCE_PATH_VERSION
-            | COMPILER_RUNTIME_VERSION
             | EVIDENCE_SCAN_VERSION
     )
 }
 
 pub fn supports_compiler_runtime(protocol: &str) -> bool {
-    matches!(
-        protocol,
-        SOURCE_PATH_VERSION | COMPILER_RUNTIME_VERSION | EVIDENCE_SCAN_VERSION
-    )
+    matches!(protocol, SOURCE_PATH_VERSION | EVIDENCE_SCAN_VERSION)
 }
 
 pub fn scan_detail_limit(protocol: &str, operation: super::wire::Operation) -> usize {
@@ -218,12 +206,13 @@ mod tests {
         );
         assert_eq!(declared(&["0.3.2"]).as_deref(), Some("0.3.2"));
         assert_eq!(declared(&["0.3.1"]).as_deref(), None, "0.3.1 is refused");
-        for old in ["0.2.15", "1.0.0", "1.3.1"] {
+        for old in ["0.2.15", "1.0.0", "1.3.0"] {
             assert_eq!(declared(&[old]), None);
             assert!(!is_supported_version(old));
             assert_eq!(declared(&[old, "0.3.2"]).as_deref(), Some("0.3.2"));
         }
-        assert_eq!(declared(&["1.1.0", "1.3.0"]).as_deref(), Some("1.3.0"));
+        assert_eq!(declared(&["1.3.0"]), None);
+        assert_eq!(declared(&["1.3.0", "1.3.1"]).as_deref(), Some("1.3.1"));
         assert!(
             !is_supported_version("0.3.1"),
             "current-only: 0.3.1 refused"

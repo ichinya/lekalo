@@ -226,7 +226,7 @@ mod tests {
             assert!(!scope_covers("src/**", path));
         }
         assert!(!read_scope_covers("src/UI/**", "src/ui/Item.src"));
-        assert!(!is_read_path("src/CON.ts"));
+        assert!(!is_read_path("src/CON.src"));
         assert!(!is_read_path("src/../Item.src"));
     }
 

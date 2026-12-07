@@ -308,6 +308,9 @@ fn apply_staged(
     #[cfg(unix)]
     let manifest =
         ManifestDocument::from_bytes(&plan.manifest_bytes).map_err(|_| recovery("stage"))?;
+    #[cfg(unix)]
+    let peer = crate::target_protocol::runtime_bundle::installed_peer(source_dir, &manifest)
+        .map_err(|_| recovery("stage"))?;
     for action in &plan.actions {
         if let InstallAction::Stage { path, digest } = action {
             let fs = crate::project_fs::Fs::open(source_dir).map_err(|_| conflict(path))?;
@@ -334,7 +337,7 @@ fn apply_staged(
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                if path.starts_with("runtime/") && name == "tsc" {
+                if peer.as_deref() == Some(path.as_str()) {
                     std::fs::set_permissions(&to, std::fs::Permissions::from_mode(0o500))
                         .map_err(|_| recovery("stage"))?;
                 } else if path == manifest.entry() {

@@ -27,14 +27,15 @@ for (const [path, digest] of [...Object.entries(lock.files), ...installedAdapter
 }
 const inputs = { ...lock.files };
 let sourcePackage;
-if (target === 'laravel') {
-  const id = 'lekalo-php-laravel';
+{
+  const id = target === 'laravel' ? 'lekalo-php-laravel' : 'lekalo-typescript';
+  const packagePath = target === 'brownfield' ? 'host-tests/' + source : source;
   const cwd = externalRoot(id);
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim();
   sourcePackage = { id, commit };
   // Read the committed tree even if a developer has installed vendor/ in the checkout.
-  const tree = execFileSync('git', ['ls-tree', '-rz', commit + ':' + source], { cwd, encoding: 'utf8' });
-  assert.ok(tree.length, 'empty Laravel reference tree');
+  const tree = execFileSync('git', ['ls-tree', '-rz', commit + ':' + packagePath], { cwd, encoding: 'utf8' });
+  assert.ok(tree.length, 'empty package reference tree');
   const files = tree.split('\0').filter(Boolean).map(entry => {
     const match = /^(100644|100755) blob ([0-9a-f]{40})\t([^\t\r\n]+)$/.exec(entry);
     assert.ok(match, 'expected a regular reference file');
@@ -50,8 +51,6 @@ if (target === 'laravel') {
     writeFileSync(join(output, path), bytes, { flag: 'wx' });
     if (mode === '100755') chmodSync(join(output, path), 0o755);
   }
-} else {
-  cpSync(join(root, source), output, { recursive: true, filter: (path) => !['vendor', 'node_modules', '.gitignore'].includes(path.split(/[\\/]/).at(-1)) });
 }
 if (target !== 'brownfield') {
   cpSync(join(root, 'examples/planner-shared/lekalo'), join(output, 'lekalo'), { recursive: true });
