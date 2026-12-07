@@ -30,7 +30,7 @@ pub(super) fn valid(bytes: &[u8]) -> bool {
     static NATIVE: OnceLock<Result<Validator, ()>> = OnceLock::new();
     static HTTP: OnceLock<Result<Validator, ()>> = OnceLock::new();
     static GENERIC: OnceLock<Result<Validator, ()>> = OnceLock::new();
-    static COMPILER: OnceLock<Result<Validator, ()>> = OnceLock::new();
+    static SOURCE_PATH: OnceLock<Result<Validator, ()>> = OnceLock::new();
     let native = value
         .as_ref()
         .and_then(|v| v.get("protocol_version"))
@@ -41,11 +41,6 @@ pub(super) fn valid(bytes: &[u8]) -> bool {
         .and_then(|v| v.get("protocol_version"))
         .and_then(Value::as_str)
         == Some(super::version::HTTP_SCAN_VERSION);
-    let compiler = value
-        .as_ref()
-        .and_then(|v| v.get("protocol_version"))
-        .and_then(Value::as_str)
-        == Some(super::version::COMPILER_RUNTIME_VERSION);
     let generic = value
         .as_ref()
         .and_then(|v| v.get("protocol_version"))
@@ -59,10 +54,12 @@ pub(super) fn valid(bytes: &[u8]) -> bool {
             .map_err(|_| ())?;
             compile(&schema)
         })
-    } else if compiler {
-        COMPILER.get_or_init(|| {
+    } else if value.as_ref().and_then(|v| v["protocol_version"].as_str())
+        == Some(super::version::SOURCE_PATH_VERSION)
+    {
+        SOURCE_PATH.get_or_init(|| {
             let schema = serde_json::from_slice(include_bytes!(
-                "../../../../contracts/target-protocol.schema.v1.3.0.json"
+                "../../../../contracts/target-protocol.schema.v1.3.1.json"
             ))
             .map_err(|_| ())?;
             compile(&schema)

@@ -5213,22 +5213,19 @@
       ],
       "properties": {
         "schema_version": {
-          "const": "lekalo/compiler-runtime/v1.3.0"
+          "const": "lekalo/compiler-runtime/v1.3.1"
         },
         "kind": {
-          "const": "typescript-native"
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
         },
         "version": {
-          "const": "7.0.2"
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9.+-]{1,64}$"
         },
         "platform": {
-          "enum": [
-            "darwin-arm64",
-            "darwin-x64",
-            "linux-arm64",
-            "linux-x64",
-            "win32-x64"
-          ]
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
         },
         "digest": {
           "type": "string",

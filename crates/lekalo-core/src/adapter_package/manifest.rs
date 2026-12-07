@@ -464,6 +464,12 @@ impl ManifestDocument {
             .unwrap_or_default()
     }
 
+    /// The package accepts explicit operator-provided roots for observed scan sessions.
+    pub(crate) fn accepts_scan_profile_roots(&self) -> bool {
+        self.canonical_member(&["capabilities", "constraints", "scanProfileReadRoots"])
+            == Some(serde_json::Value::Bool(true))
+    }
+
     /// The declared write scopes, sorted.
     pub fn write_scopes(&self) -> Vec<String> {
         self.canonical_member(&["capabilities", "writeScopes"])

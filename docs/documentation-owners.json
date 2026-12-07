@@ -3190,6 +3190,15 @@
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },
     {
+      "id": "contract:contracts/ai-lint-evidence.schema.v1.3.2.json",
+      "kind": "contract",
+      "source": "contracts/ai-lint-evidence.schema.v1.3.2.json",
+      "sourceDigest": "sha256:119c5f9251fa87be8a7714ec83cc220d33c733aa47cd85f19e75f1a73eb3ef62",
+      "owner": "docs/ai-lint.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
       "id": "contract:contracts/ai-lint-report.schema.v0.6.4.json",
       "kind": "contract",
       "source": "contracts/ai-lint-report.schema.v0.6.4.json",
@@ -3469,11 +3478,11 @@
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },
     {
-      "id": "contract:contracts/compiler-runtime.schema.v1.3.0.json",
+      "id": "contract:contracts/compiler-runtime.schema.v1.3.1.json",
       "kind": "contract",
-      "source": "contracts/compiler-runtime.schema.v1.3.0.json",
-      "sourceDigest": "sha256:4f596ec0b014db0b178382d175629adfcbe4913a8765fcee1733a0757daf6869",
-      "owner": "docs/typescript-native-runtime.md",
+      "source": "contracts/compiler-runtime.schema.v1.3.1.json",
+      "sourceDigest": "sha256:e464392a2041aceb34a063bb81bf4cfd8a1abb1b89012e4bf25a1817299e223f",
+      "owner": "docs/target-protocol.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },
@@ -4693,6 +4702,15 @@
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },
     {
+      "id": "contract:contracts/observed-index.schema.v1.3.1.json",
+      "kind": "contract",
+      "source": "contracts/observed-index.schema.v1.3.1.json",
+      "sourceDigest": "sha256:0336ec5cfa0bacb10924a91041fe075ffd76dceb64d8f07cc1ad80cf940f9e3d",
+      "owner": "docs/observed-mode.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
       "id": "contract:contracts/observed-scan.schema.v0.2.16.json",
       "kind": "contract",
       "source": "contracts/observed-scan.schema.v0.2.16.json",
@@ -4715,6 +4733,15 @@
       "kind": "contract",
       "source": "contracts/observed-scan.schema.v1.2.0.json",
       "sourceDigest": "sha256:1bb37514870fe347e00b635a548abc761501a6f9100a053466e0e5624263379d",
+      "owner": "docs/observed-mode.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
+      "id": "contract:contracts/observed-scan.schema.v1.3.1.json",
+      "kind": "contract",
+      "source": "contracts/observed-scan.schema.v1.3.1.json",
+      "sourceDigest": "sha256:85cd5c6ec4e85c5ce80a24ed6d9e6c82596cdc743052b513c33e77098bbc0481",
       "owner": "docs/observed-mode.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
@@ -5359,10 +5386,10 @@
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },
     {
-      "id": "contract:contracts/target-protocol.schema.v1.3.0.json",
+      "id": "contract:contracts/target-protocol.schema.v1.3.1.json",
       "kind": "contract",
-      "source": "contracts/target-protocol.schema.v1.3.0.json",
-      "sourceDigest": "sha256:d6938f1b46c399b5cc97b6cd1743ee8c5e77de3b32788e21a647f846abeb0b71",
+      "source": "contracts/target-protocol.schema.v1.3.1.json",
+      "sourceDigest": "sha256:17c2a59b364462e73606ebecd3b56ace9dc10adacf2f3ac3e0c712d36149d92d",
       "owner": "docs/target-protocol.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
@@ -5371,7 +5398,7 @@
       "id": "contract:contracts/target-protocol.schema.v1.4.0.json",
       "kind": "contract",
       "source": "contracts/target-protocol.schema.v1.4.0.json",
-      "sourceDigest": "sha256:89a45de3567939c15a79c64885083cf7a5d754f4d409b726f90f3bed98a88bb7",
+      "sourceDigest": "sha256:1ee1b2bb3da89a6c0ed0541398af2cde2785e87d124feea99faf8df6d70d7044",
       "owner": "docs/target-protocol.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"

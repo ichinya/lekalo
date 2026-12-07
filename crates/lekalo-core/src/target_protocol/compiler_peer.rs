@@ -173,7 +173,7 @@ pub(super) fn pump(
                         .as_ref()
                         .err()
                         .copied()
-                        .unwrap_or(TransportFailure::Spawn),
+                        .unwrap_or(TransportFailure::CompilerExited),
                 );
             }
         }
@@ -213,7 +213,7 @@ impl<P: Process> Process for Peer<'_, P> {
         let observed = self.child.poll()?;
         if matches!(self.role, Role::Compiler) {
             if observed.is_some() && !self.session.stopped() {
-                self.session.fail(TransportFailure::Spawn);
+                self.session.fail(TransportFailure::CompilerExited);
             }
             if observed.is_none() && self.session.check.load(Ordering::Acquire) {
                 self.session.verified.store(true, Ordering::Release);

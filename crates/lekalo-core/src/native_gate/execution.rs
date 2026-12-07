@@ -294,7 +294,7 @@ fn profile(bytes: &[u8]) -> Result<Profile, Failure> {
     let profile: Profile = decode(bytes)?;
     if !scopes::is_token(&profile.id)
         || !matches!(profile.mode.as_str(), "observed" | "contracted")
-        || profile.target != "node-typescript"
+        || !crate::target_protocol::scopes::is_token(&profile.target)
         || profile.read_roots.is_empty()
         || profile.read_roots.len() > 32
         || profile.exclusions.len() > 64
@@ -717,7 +717,18 @@ fn prepare(
         .map_err(|_| Failure::RunInfrastructure)?;
         std::fs::write(target, bytes).map_err(|_| Failure::RunInfrastructure)?;
     }
-    let entry = stage.path().join("adapter.mjs");
+    let entry = if resources.is_empty() {
+        stage.path().join("adapter.mjs")
+    } else {
+        // Supervised peers verify their descriptor against the admitted package
+        // manifest again when starting from this private staging directory.
+        std::fs::write(
+            stage.path().join("adapter.manifest.json"),
+            adapter.canonical_bytes(),
+        )
+        .map_err(|_| Failure::RunInfrastructure)?;
+        stage.path().join(adapter.entry())
+    };
     std::fs::write(&entry, entry_bytes).map_err(|_| Failure::RunInfrastructure)?;
     // Only the explicit verified runtime closure can extend the single-file
     // planner contract. Recheck every byte while staging to bind the plan
@@ -801,7 +812,7 @@ fn prepare(
             &command,
             CallRequest {
                 operation: wire::Operation::PlanNative,
-                target: Some("node-typescript"),
+                target: Some(&profile.target),
                 profile: Some(&profile.id),
                 profile_resolution: None,
                 ir_path: None,

@@ -38,7 +38,7 @@ fn target_protocol_conformance_error_codes_count_unicode_characters() {
             stderr_truncated: false,
         };
         let failure = TargetClient::default()
-            .interpret(Ok(exchange), &request, None)
+            .interpret(Ok(exchange), &request, None, None)
             .unwrap_err();
         assert_eq!(
             matches!(failure, TargetFailure::OperationFailed { .. }),
@@ -211,7 +211,7 @@ fn validate_raw_response(
         stdout_truncated: false,
         stderr_truncated: false,
     };
-    let response = client.interpret(Ok(exchange), request, None)?;
+    let response = client.interpret(Ok(exchange), request, None, None)?;
     if request.operation == Operation::Describe {
         if response.result.is_some() || response.writes.is_some() {
             return Err(TargetFailure::ResponseInvalid {
@@ -223,8 +223,8 @@ fn validate_raw_response(
             .ok_or(TargetFailure::ResponseInvalid {
                 detail: ResponseInvalidity::Shape,
             })?;
-        client.validate_scopes(&capabilities.read_scopes, true)?;
-        client.validate_scopes(&capabilities.write_scopes, false)?;
+        client.validate_scopes(&capabilities.read_scopes, true, &request.protocol_version)?;
+        client.validate_scopes(&capabilities.write_scopes, false, &request.protocol_version)?;
         Ok(())
     } else {
         let call = CallRequest {

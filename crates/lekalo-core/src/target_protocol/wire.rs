@@ -65,6 +65,11 @@ pub fn validate_request(request: &RequestEnvelope) -> Result<(), super::TargetFa
         return invalid("lint-request");
     }
     if let Some(lint) = &request.lint_request {
+        let valid_path = if request.protocol_version == super::version::SOURCE_PATH_VERSION {
+            scopes::is_read_path
+        } else {
+            scopes::is_logical_path
+        };
         if !matches!(
             request.protocol_version.as_str(),
             super::version::LINT_VERSION
@@ -72,7 +77,7 @@ pub fn validate_request(request: &RequestEnvelope) -> Result<(), super::TargetFa
                 | super::version::SCAN_VERSION
                 | super::version::EXEC_VERSION
                 | super::version::NATIVE_SCAN_VERSION
-                | super::version::COMPILER_RUNTIME_VERSION
+                | super::version::SOURCE_PATH_VERSION
                 | super::version::EVIDENCE_SCAN_VERSION
                 | super::version::HTTP_SCAN_VERSION
         ) || request.target.is_none()
@@ -90,7 +95,7 @@ pub fn validate_request(request: &RequestEnvelope) -> Result<(), super::TargetFa
             || lint.bindings.len() > 10_000
             || lint.files.len() > 4096
             || !crate::ai_lint::input::sorted(&lint.files)
-            || lint.files.iter().any(|p| !scopes::is_logical_path(p))
+            || lint.files.iter().any(|p| !valid_path(p))
         {
             return invalid("lint-request");
         }
@@ -101,7 +106,7 @@ pub fn validate_request(request: &RequestEnvelope) -> Result<(), super::TargetFa
         }
         let mut binding_keys = std::collections::BTreeSet::new();
         for binding in &lint.bindings {
-            if !scopes::is_logical_path(&binding.path)
+            if !valid_path(&binding.path)
                 || !binding_keys.insert((&binding.path, &binding.native_id, &binding.kind))
                 || !lint.files.contains(&binding.path)
                 || !is_sha256_digest(&binding.fingerprint)
@@ -507,7 +512,7 @@ fn validate_bounds(response: &ResponseEnvelope) -> Result<(), ResponseInvalidity
                 | super::version::SCAN_VERSION
                 | super::version::EXEC_VERSION
                 | super::version::NATIVE_SCAN_VERSION
-                | super::version::COMPILER_RUNTIME_VERSION
+                | super::version::SOURCE_PATH_VERSION
                 | super::version::EVIDENCE_SCAN_VERSION
                 | super::version::HTTP_SCAN_VERSION
         ) || response.operation != Operation::Lint)
@@ -558,7 +563,7 @@ fn validate_bounds(response: &ResponseEnvelope) -> Result<(), ResponseInvalidity
                         | super::version::SCAN_VERSION
                         | super::version::EXEC_VERSION
                         | super::version::NATIVE_SCAN_VERSION
-                        | super::version::COMPILER_RUNTIME_VERSION
+                        | super::version::SOURCE_PATH_VERSION
                         | super::version::EVIDENCE_SCAN_VERSION
                         | super::version::HTTP_SCAN_VERSION
                 ) {
@@ -574,7 +579,7 @@ fn validate_bounds(response: &ResponseEnvelope) -> Result<(), ResponseInvalidity
                     | super::version::SCAN_VERSION
                     | super::version::EXEC_VERSION
                     | super::version::NATIVE_SCAN_VERSION
-                    | super::version::COMPILER_RUNTIME_VERSION
+                    | super::version::SOURCE_PATH_VERSION
                     | super::version::EVIDENCE_SCAN_VERSION
                     | super::version::HTTP_SCAN_VERSION
             ) && c.operations.contains(&Operation::Lint))
@@ -629,10 +634,16 @@ fn validate_bounds(response: &ResponseEnvelope) -> Result<(), ResponseInvalidity
         }
     }
     if let Some(result) = &response.result {
+        if result.lint_evidence.as_ref().is_some_and(|evidence| {
+            evidence.schema_version == "lekalo/ai-lint-evidence/v1.3.2"
+                && response.protocol_version != super::version::SOURCE_PATH_VERSION
+        }) {
+            return invalid;
+        }
         if result.entries.as_ref().is_some_and(|entries| {
             entries.len() > 10000
                 || entries.iter().any(|e| {
-                    !scopes::is_logical_path(&e.path)
+                    !(if response.protocol_version == super::version::SOURCE_PATH_VERSION && response.operation == Operation::Scan { scopes::is_read_path(&e.path) } else { scopes::is_logical_path(&e.path) })
                         || (public_scan && e.evidence.as_ref().and_then(|v| v.source_digest.as_deref()).is_none_or(|v| !is_sha256_digest(v)))
                         || (!public_scan && e.evidence.as_ref().is_some_and(|v| v.source_digest.is_some()))
                         || !bounded(&e.kind, 128)
@@ -1051,7 +1062,7 @@ pub enum WriteAction {
     Delete,
 }
 
-/// Exact selected native compiler provenance, admitted only by protocol 1.3.0.
+/// Exact selected native compiler provenance, provided by protocols that support supervised runtimes.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CompilerRuntime {
@@ -1070,7 +1081,7 @@ pub struct CompilerRuntime {
 pub struct Evidence {
     pub adapter: AdapterIdentity,
     /// The selected host-admitted native resource. Entry digest semantics stay
-    /// unchanged; only the 1.3.0 successor admits this separate provenance.
+    /// unchanged; newer protocols can carry this separate provenance.
     #[serde(
         default,
         deserialize_with = "present",

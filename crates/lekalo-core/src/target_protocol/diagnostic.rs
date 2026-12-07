@@ -27,6 +27,160 @@ fn subject(raw: &str) -> crate::diagnostics::types::DataValue {
     ))
 }
 
+/// Bounded information from a scan error. File paths come from the host snapshot.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ScanContext {
+    File {
+        reason: &'static str,
+        path: String,
+        line: u32,
+        range: Option<crate::diagnostics::Range>,
+    },
+    Bytes {
+        found: u64,
+        limit: u64,
+    },
+}
+
+pub(super) fn scan_context(
+    operation: super::wire::Operation,
+    error: &super::wire::OperationError,
+    snapshot: Option<(&super::plan::Snapshot, &crate::project_fs::Fs)>,
+) -> Vec<ScanContext> {
+    if operation != super::wire::Operation::Scan {
+        return Vec::new();
+    }
+    let Some(details) = &error.detail else {
+        return Vec::new();
+    };
+    let Some((snapshot, fs)) = snapshot else {
+        return Vec::new();
+    };
+    let mut result = Vec::new();
+    for row in details.iter().take(8) {
+        let mut parts = row.split(':');
+        let (Some(kind), Some(value), Some(number), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        if kind == "bytes" && error.code == "outcome-failed-scan-source-budget" {
+            if let (Ok(found), Ok(limit)) = (value.parse::<u64>(), number.parse::<u64>()) {
+                if found > limit && found <= 64 * 1024 * 1024 {
+                    result.push(ScanContext::Bytes { found, limit });
+                }
+            }
+            continue;
+        }
+        let reason = match kind {
+            "scan-unresolved-import" => "scan-unresolved-import",
+            "scan-reference-budget" => "scan-reference-budget",
+            "scan-compiler-error" => "scan-compiler-error",
+            "scan-uncertain-symbol" => "scan-uncertain-symbol",
+            _ => continue,
+        };
+        if !matches!(
+            error.code.as_str(),
+            "outcome-partial-scan-unresolved-import"
+                | "outcome-partial-scan-reference-budget"
+                | "outcome-partial-scan-compiler-error"
+                | "outcome-partial-scan-uncertain-symbol"
+        ) {
+            continue;
+        }
+        let (line, span) = number
+            .split_once('.')
+            .map_or((number, None), |(line, span)| (line, Some(span)));
+        let Ok(line) = line.parse::<u32>() else {
+            continue;
+        };
+        if line > 1_000_000 || value.len() != 64 || (span.is_some() && line == 0) {
+            continue;
+        }
+        if let Some((path, digest)) = snapshot.iter().find(|(path, digest)| {
+            digest.as_str() != "directory" && super::plan::sha256_hex(path.as_bytes()) == value
+        }) {
+            let item = ScanContext::File {
+                reason,
+                path: path.clone(),
+                line,
+                range: span.and_then(|span| source_range(fs, path, digest, line, span)),
+            };
+            if !result.contains(&item) {
+                result.push(item);
+            }
+        }
+    }
+    result
+}
+
+/// Resolve the adapter's UTF-16 columns against admitted, digest-checked source.
+fn source_range(
+    fs: &crate::project_fs::Fs,
+    path: &str,
+    digest: &str,
+    line: u32,
+    span: &str,
+) -> Option<crate::diagnostics::Range> {
+    use crate::diagnostics::{Position, Range};
+    let (column, width) = span.split_once('.')?;
+    let column = column.parse::<usize>().ok()?.checked_sub(1)?;
+    let width = width.parse::<usize>().ok()?;
+    if !(1..=128).contains(&width) {
+        return None;
+    }
+    let end = column.checked_add(width)?;
+    let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let bytes = fs
+        .read_file_opt(dir, name, super::version::MAX_FILE_BYTES)
+        .ok()??;
+    if super::plan::sha256_hex(&bytes) != digest {
+        return None;
+    }
+    let text = std::str::from_utf8(&bytes).ok()?;
+    let mut lines = text.split_inclusive('\n');
+    let mut offset = 0;
+    for _ in 1..line {
+        offset += lines.next()?.len();
+    }
+    let text_line = lines.next()?.trim_end_matches(['\r', '\n']);
+    let mut units = 0;
+    let mut start = None;
+    for (index, (byte, ch)) in text_line
+        .char_indices()
+        .chain(std::iter::once((text_line.len(), '\0')))
+        .enumerate()
+    {
+        let position = Position {
+            byte: offset + byte,
+            line: line as usize,
+            column: index + 1,
+        };
+        if units == column {
+            start = Some(position);
+        }
+        if units == end {
+            return Some(Range {
+                start: start?,
+                end: position,
+            });
+        }
+        units += ch.len_utf16();
+    }
+    None
+}
+
+fn cause(id: &str, data: DataObject) -> crate::diagnostics::DiagnosticCause {
+    let d = one(id, data);
+    crate::diagnostics::DiagnosticCause {
+        id: d.id,
+        code: d.code,
+        message_id: d.message_id,
+        message: d.message,
+        data: d.data,
+    }
+}
+
 /// The registered rule id and status of one failure.
 pub fn rule_for(failure: &TargetFailure) -> (&'static str, Status) {
     match failure {
@@ -102,14 +256,33 @@ impl From<&TargetFailure> for DomainResult {
                 }
                 data.insert("detail".to_owned(), token_value(detail));
             }
-            TargetFailure::OperationFailed { class, partial, .. } => {
+            TargetFailure::OperationFailed {
+                class,
+                code,
+                partial,
+                ..
+            } => {
                 data.insert("class".to_owned(), token_value(class.as_str()));
                 data.insert(
                     "code".to_owned(),
-                    token_value(if *partial {
-                        "adapter-error-partial"
-                    } else {
-                        "adapter-error"
+                    token_value(match code.as_str() {
+                        "profile-provenance-disposition" => "profile-provenance-disposition",
+                        "root-invalid" | "outcome-failed-root-invalid" => "scan-root-invalid",
+                        "outcome-failed-compiler" => "scan-compiler-error",
+                        "outcome-failed-read-denied" => "scan-read-denied",
+                        "outcome-failed-enumeration" => "scan-enumeration",
+                        "outcome-failed-scan-failed" => "scan-analysis-failed",
+                        "outcome-partial-native-inventory-unrepresentable"
+                        | "outcome-unrepresentable" => "unrepresentable-result",
+                        "outcome-failed-scan-source-budget" => "scan-source-budget",
+                        "outcome-failed-scan-inventory-bound" => "scan-inventory-bound",
+                        "outcome-partial-native-inventory-bound" => "scan-inventory-bound",
+                        "outcome-partial-scan-unresolved-import" => "scan-unresolved-import",
+                        "outcome-partial-scan-reference-budget" => "scan-reference-budget",
+                        "outcome-partial-scan-compiler-error" => "scan-compiler-error",
+                        "outcome-partial-scan-uncertain-symbol" => "scan-uncertain-symbol",
+                        _ if *partial => "adapter-error-partial",
+                        _ => "adapter-error",
                     }),
                 );
             }
@@ -143,7 +316,66 @@ impl From<&TargetFailure> for DomainResult {
                 data.insert("detail".to_owned(), token_value(detail));
             }
         }
-        let diagnostic = one(id, data);
+        let mut diagnostic = one(id, data);
+        if let TargetFailure::OperationFailed { context, code, .. } = failure {
+            if code == "profile-provenance-disposition" {
+                diagnostic.causes.push(cause(
+                    "target.request-invalid",
+                    DataObject::from([(
+                        "detail".into(),
+                        token_value(
+                            "provenance.disposition=public-fixture|user-confirmed|unconfirmed",
+                        ),
+                    )]),
+                ));
+            }
+            for item in context {
+                match item {
+                    ScanContext::Bytes { found, limit } => {
+                        diagnostic.causes.push(cause(
+                            "observed.scan-limit",
+                            DataObject::from([
+                                (
+                                    "found".into(),
+                                    crate::diagnostics::types::DataValue::Count(*found),
+                                ),
+                                (
+                                    "limit".into(),
+                                    crate::diagnostics::types::DataValue::Count(*limit),
+                                ),
+                            ]),
+                        ));
+                    }
+                    ScanContext::File {
+                        path,
+                        reason,
+                        line,
+                        range,
+                    } => {
+                        let location = crate::diagnostics::SourceLocation {
+                            path: Some(path.clone()),
+                            range: *range,
+                        };
+                        if diagnostic.source.is_none() {
+                            diagnostic.source = Some(location.clone());
+                        }
+                        let mut data = DataObject::from([("detail".into(), token_value(reason))]);
+                        if *line > 0 {
+                            data.insert("target".into(), token_value(&format!("line-{line}")));
+                        }
+                        let row = cause("observed.scan-invalid", data);
+                        diagnostic
+                            .related_locations
+                            .push(crate::diagnostics::RelatedLocation {
+                                relation: row.id.clone(),
+                                message_id: row.message_id.clone(),
+                                location,
+                            });
+                        diagnostic.causes.push(row);
+                    }
+                }
+            }
+        }
         let set = DomainResult::from_wire_set(status, vec![diagnostic]);
         match status {
             Status::Invalid => DomainResult::Invalid { diagnostics: set },

@@ -633,3 +633,6 @@ fn the_generated_manifest_can_never_claim_an_observed_file() {
     let generated = lekalo_core::artifacts::GeneratedPath::claim(".lekalo/generated/app.ts");
     assert!(generated.is_some(), "generated paths parse");
 }
+
+#[path = "observed/source_paths.rs"]
+mod source_paths;

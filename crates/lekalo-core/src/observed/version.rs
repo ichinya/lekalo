@@ -18,10 +18,11 @@ pub const SCHEMA_VERSION: &str = "lekalo/observed-index/v0.2.16";
 /// extension. A scan in either spelling decodes; the additive members
 /// (target, profile, candidates, native test bindings) exist only on a
 /// 0.2.16 document.
-pub const SCAN_SCHEMA_VERSIONS: [&str; 3] = [
+pub const SCAN_SCHEMA_VERSIONS: [&str; 4] = [
     "lekalo/observed-scan/v0.2.16",
     "lekalo/observed-scan/v1.1.0",
     "lekalo/observed-scan/v1.2.0",
+    SOURCE_SCAN_SCHEMA_VERSION,
 ];
 
 /// Exact successor identities for the source-bound native inventory.
@@ -32,20 +33,27 @@ pub const HTTP_INDEX_SCHEMA_VERSION: &str = "lekalo/observed-index/v1.2.0";
 pub const HTTP_INDEX_IDENTITY: &str = "dev.lekalo.observed-index@1.2.0";
 pub const HTTP_SCAN_SCHEMA_VERSION: &str = "lekalo/observed-scan/v1.2.0";
 
+pub const SOURCE_SCAN_SCHEMA_VERSION: &str = "lekalo/observed-scan/v1.3.1";
+pub const SOURCE_INDEX_SCHEMA_VERSION: &str = "lekalo/observed-index/v1.3.1";
+pub const SOURCE_INDEX_IDENTITY: &str = "dev.lekalo.observed-index@1.3.1";
+
 pub const EVIDENCE_INDEX_SCHEMA_VERSION: &str = "lekalo/observed-index/v1.3.0";
 pub const EVIDENCE_INDEX_IDENTITY: &str = "dev.lekalo.observed-index@1.3.0";
 
 pub fn native_index(schema: &str) -> bool {
     matches!(
         schema,
-        NATIVE_INDEX_SCHEMA_VERSION | HTTP_INDEX_SCHEMA_VERSION | EVIDENCE_INDEX_SCHEMA_VERSION
+        NATIVE_INDEX_SCHEMA_VERSION
+            | SOURCE_INDEX_SCHEMA_VERSION
+            | HTTP_INDEX_SCHEMA_VERSION
+            | EVIDENCE_INDEX_SCHEMA_VERSION
     )
 }
 
 pub fn native_scan(schema: &str) -> bool {
     matches!(
         schema,
-        NATIVE_SCAN_SCHEMA_VERSION | HTTP_SCAN_SCHEMA_VERSION
+        NATIVE_SCAN_SCHEMA_VERSION | SOURCE_SCAN_SCHEMA_VERSION | HTTP_SCAN_SCHEMA_VERSION
     )
 }
 

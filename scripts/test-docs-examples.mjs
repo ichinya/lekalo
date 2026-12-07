@@ -42,7 +42,10 @@ function validateRegistry(value) {
     }
   }
 }
-function validateBlocks(value, read = text) {
+function readTutorial(path) {
+  return text(path === "docs/tutorial-brownfield-typescript.md" ? "tests/external/lekalo-typescript/" + path : path);
+}
+function validateBlocks(value, read = readTutorial) {
   const found = new Set();
   for(const document of P0) {
     for(const block of fences(read(document).replaceAll("\r\n","\n"))) {
@@ -91,7 +94,7 @@ const duplicate = structuredClone(registry); duplicate.examples.push(duplicate.e
 assert.throws(()=>validateRegistry(duplicate));
 const changed = structuredClone(registry); changed.examples[0].commands[0].line += " --invented";
 assert.throws(()=>validateBlocks(changed));
-assert.throws(()=>validateBlocks(registry,path=>text(path)+(path==="README.md"?"\n\`\`\`sh\nnode unknown.mjs\n\`\`\`\n":"")));
+assert.throws(()=>validateBlocks(registry,path=>readTutorial(path)+(path==="README.md"?"\n\`\`\`sh\nnode unknown.mjs\n\`\`\`\n":"")));
 assert.throws(()=>safePath("../fixture-escape"));
 assert.throws(()=>validatePlannerWalkthrough(registry,path=>text(path).replaceAll("tests/fixtures/docs/contracted-module","tests/fixtures/contracted/planner-slice")),/linked planner fixture drift/);
 assert.throws(()=>validatePlannerWalkthrough(registry,path=>text(path).replaceAll("Working root:","Unregistered root:")),/missing\/duplicate planner working root/);

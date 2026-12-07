@@ -163,6 +163,7 @@ pub enum TargetFailure {
         class: wire::ErrorClass,
         code: String,
         partial: bool,
+        context: Vec<diagnostic::ScanContext>,
     },
     /// The response is malformed (unparseable or semantically invalid).
     ResponseInvalid { detail: ResponseInvalidity },
@@ -248,6 +249,7 @@ pub struct TargetClient {
     /// Watch opts into resource controls on every exchange (including
     /// macOS' honestly degraded sampled supervisor, not a hard cap).
     bounded_read_only: bool,
+    scan_exclusions: Vec<String>,
     launch_pin: Option<LaunchPin>,
 }
 
@@ -282,8 +284,13 @@ impl TargetClient {
             binding: None,
             budget: SessionBudget::strict_implicit(),
             bounded_read_only: false,
+            scan_exclusions: Vec::new(),
             launch_pin: None,
         }
+    }
+
+    pub(crate) fn set_scan_exclusions(&mut self, exclusions: Vec<String>) {
+        self.scan_exclusions = exclusions;
     }
 
     pub(crate) fn set_launch_pin(&mut self, pin: LaunchPin) {
@@ -395,7 +402,12 @@ impl TargetClient {
         // handshake runs with empty scopes and an empty environment
         // regardless of the session budget (issue #89).
         let exchange = sandbox.run(command, &serialized, &self.limits, false, cancel, &[]);
-        let response = self.interpret(exchange, &envelope, sandbox.compiler_runtime().as_ref())?;
+        let response = self.interpret(
+            exchange,
+            &envelope,
+            sandbox.compiler_runtime().as_ref(),
+            None,
+        )?;
         let invalid = |detail| Err(TargetFailure::ResponseInvalid { detail });
         if response.writes.is_some() {
             return invalid(ResponseInvalidity::UnexpectedMember);
@@ -424,8 +436,8 @@ impl TargetClient {
         if capabilities.transports.is_empty() {
             return invalid(ResponseInvalidity::Shape);
         }
-        self.validate_scopes(&capabilities.read_scopes, true)?;
-        self.validate_scopes(&capabilities.write_scopes, false)?;
+        self.validate_scopes(&capabilities.read_scopes, true, session_version)?;
+        self.validate_scopes(&capabilities.write_scopes, false, session_version)?;
         if !scopes::is_token(&capabilities.adapter.id)
             || !wire::is_sha256_digest(&capabilities.adapter.digest)
         {
@@ -530,13 +542,18 @@ impl TargetClient {
                 !capabilities
                     .read_scopes
                     .iter()
-                    .any(|scope| scopes::scope_covers(scope, path))
+                    .any(|scope| scopes::read_scope_covers(scope, path))
             }) {
                 return Err(TargetFailure::RequestInvalid {
                     detail: "lint-read-scope",
                 });
             }
             (lint.files.clone(), Vec::new())
+        } else if request.operation == Operation::Scan
+            && described.negotiated_version == version::SOURCE_PATH_VERSION
+        {
+            // Generator output scopes grant no file access during an observed scan.
+            (capabilities.read_scopes.clone(), Vec::new())
         } else {
             (
                 capabilities.read_scopes.clone(),
@@ -583,7 +600,37 @@ impl TargetClient {
         })?;
         // The budget-checked (effective) scopes — not the raw describe
         // claim — drive every snapshot and the sandbox view (issue #89).
-        let inputs = snapshot_scopes(&fs, &effective.read)?;
+        let scan = request.operation == Operation::Scan;
+        let exclusions = if scan {
+            self.scan_exclusions.as_slice()
+        } else {
+            &[]
+        };
+        let read_inputs = || {
+            plan::snapshot_read_view(&fs, &effective.read, exclusions).map_err(|error| {
+                if let plan::SnapshotRejection::FileSize { path, found, limit } = error {
+                    if scan {
+                        return TargetFailure::OperationFailed {
+                            class: wire::ErrorClass::Invalid,
+                            partial: false,
+                            code: "outcome-failed-scan-source-budget".into(),
+                            context: vec![
+                                diagnostic::ScanContext::File {
+                                    reason: "scan-source-budget",
+                                    path,
+                                    line: 0,
+                                    range: None,
+                                },
+                                diagnostic::ScanContext::Bytes { found, limit },
+                            ],
+                        };
+                    }
+                    return TargetFailure::scope_violation(None, "scope-limit");
+                }
+                snapshot_rejection(error)
+            })
+        };
+        let inputs = read_inputs()?;
         if request
             .ir_path
             .is_some_and(|path| inputs.get(path).is_none_or(|value| value == "directory"))
@@ -679,9 +726,9 @@ impl TargetClient {
         let serialized = serialize(&envelope)?;
         let use_file = !capabilities.transports.contains(&wire::Transport::Stdin);
 
-        let sandbox = confinement::Sandbox::new(
+        let sandbox = confinement::Sandbox::from_read_view(
             &root,
-            &effective.read,
+            &inputs,
             &effective.write,
             applying,
             confinement::SandboxPolicy::from_budget(&self.budget)
@@ -704,7 +751,12 @@ impl TargetClient {
             cancel,
             &granted_env,
         );
-        let response = self.interpret(exchange, &envelope, sandbox.compiler_runtime().as_ref())?;
+        let response = self.interpret(
+            exchange,
+            &envelope,
+            sandbox.compiler_runtime().as_ref(),
+            Some((&inputs, &stage_fs)),
+        )?;
         self.validate_response_payload(&request, &response, &capabilities)?;
         if response.evidence.watch_digest != selection.map(watch::WatchSelection::digest) {
             return Err(TargetFailure::ResponseInvalid {
@@ -789,9 +841,7 @@ impl TargetClient {
                 plan::verify_applied(&stage_fs, &writes, &stage_before, &after)?;
                 // Validate every response and staged byte before publishing.
                 // Re-check real inputs/output pre-state after the child exits.
-                if snapshot_scopes(&fs, &effective.read)? != inputs
-                    || snapshot_scopes(&fs, &effective.write)? != before
-                {
+                if read_inputs()? != inputs || snapshot_scopes(&fs, &effective.write)? != before {
                     return Err(TargetFailure::plan_mismatch(None, "before-drift"));
                 }
                 if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)) {
@@ -827,6 +877,7 @@ impl TargetClient {
         exchange: Result<transport::TransportSuccess, TargetFailure>,
         request: &RequestEnvelope,
         runtime: Option<&wire::CompilerRuntime>,
+        snapshot: Option<(&plan::Snapshot, &Fs)>,
     ) -> Result<ResponseEnvelope, TargetFailure> {
         let success = exchange?;
         // The envelope is the protocol: unparseable output is an
@@ -913,6 +964,7 @@ impl TargetClient {
                 class: error.class,
                 code: error.code.clone(),
                 partial: error.partial.unwrap_or(false),
+                context: diagnostic::scan_context(request.operation, error, snapshot),
             });
         }
         Ok(response)
@@ -1019,12 +1071,22 @@ impl TargetClient {
     }
 
     /// Validate the grammar and protection rules of one declared scope list.
-    fn validate_scopes(&self, scope_list: &[String], read: bool) -> Result<(), TargetFailure> {
+    fn validate_scopes(
+        &self,
+        scope_list: &[String],
+        read: bool,
+        protocol: &str,
+    ) -> Result<(), TargetFailure> {
         if scope_list.len() > version::MAX_SCOPES {
             return Err(TargetFailure::scope_violation(None, "scope-limit"));
         }
         for scope in scope_list {
-            if !scopes::is_scope(scope) {
+            let valid = if read && protocol == version::SOURCE_PATH_VERSION {
+                scopes::is_read_scope(scope)
+            } else {
+                scopes::is_scope(scope)
+            };
+            if !valid {
                 return Err(TargetFailure::scope_violation(
                     Some(scope.clone()),
                     "grammar",
@@ -1219,6 +1281,9 @@ fn snapshot_scopes(fs: &Fs, write_scopes: &[String]) -> Result<plan::Snapshot, T
 fn transport_failure(error: transport::TransportFailure) -> TargetFailure {
     match error {
         transport::TransportFailure::Spawn => TargetFailure::TransportFailed { detail: "spawn" },
+        transport::TransportFailure::CompilerExited => TargetFailure::TransportFailed {
+            detail: "compiler-exited",
+        },
         transport::TransportFailure::ResourceLimit => TargetFailure::TransportFailed {
             detail: "resident-memory-limit",
         },

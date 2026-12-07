@@ -135,7 +135,9 @@ pub fn parse_index(bytes: &[u8]) -> Result<ObservedIndex, DiagnosticSet> {
     let generic_inventory = index.schema_version == version::EVIDENCE_INDEX_SCHEMA_VERSION
         && index.identity == version::EVIDENCE_INDEX_IDENTITY;
     let http_inventory = legacy_http || (generic_inventory && index.http_projection.is_some());
-    let native_inventory = http_inventory
+    let native_inventory = (index.schema_version == version::SOURCE_INDEX_SCHEMA_VERSION
+        && index.identity == version::SOURCE_INDEX_IDENTITY)
+        || http_inventory
         || generic_inventory
         || (index.schema_version == version::NATIVE_INDEX_SCHEMA_VERSION
             && index.identity == version::NATIVE_INDEX_IDENTITY);
@@ -370,15 +372,23 @@ fn merge_index(
             None,
         ));
     }
+    let keep_source_format = previous
+        .as_ref()
+        .is_some_and(|p| p.schema_version == version::SOURCE_INDEX_SCHEMA_VERSION);
+    let source_format = scan.case_preserving_paths || keep_source_format;
     if scan.native_inventory {
         index.schema_version = if scan.http_inventory {
             version::HTTP_INDEX_SCHEMA_VERSION
+        } else if source_format {
+            version::SOURCE_INDEX_SCHEMA_VERSION
         } else {
             version::NATIVE_INDEX_SCHEMA_VERSION
         }
         .to_owned();
         index.identity = if scan.http_inventory {
             version::HTTP_INDEX_IDENTITY
+        } else if source_format {
+            version::SOURCE_INDEX_IDENTITY
         } else {
             version::NATIVE_INDEX_IDENTITY
         }
@@ -417,6 +427,7 @@ fn merge_index(
                     from: stale_record.location.as_ref().map(|l| l.path.clone()),
                     to: None,
                 });
+                trim_history(&mut stale_record);
                 index.symbols.push(stale_record);
                 staled.push(record.id.clone());
             }
@@ -541,6 +552,29 @@ fn merge_index(
         );
         if !super::evidence::valid_index(&index) {
             return Err(diagnostic::scan_invalid_set("evidence-index-invalid", None));
+        }
+    }
+    // HTTP and generic evidence have separate versioned path contracts. A
+    // retained location or history row must still fit the destination format.
+    if keep_source_format && index.schema_version != version::SOURCE_INDEX_SCHEMA_VERSION {
+        for record in &index.symbols {
+            let mut paths = record
+                .location
+                .iter()
+                .map(|l| &l.path)
+                .chain(record.candidates.iter().map(|c| &c.path))
+                .chain(
+                    record
+                        .history
+                        .iter()
+                        .flat_map(|h| h.from.iter().chain(&h.to)),
+                );
+            if paths.any(|path| crate::project_fs::path_violation(path).is_some()) {
+                return Err(diagnostic::scan_invalid_set(
+                    "source-path-downgrade",
+                    Some(&record.id),
+                ));
+            }
         }
     }
     save_index(ctx, &index)?;
@@ -711,7 +745,12 @@ pub fn bind_explicit(
             return Err(diagnostic::scan_invalid_set("stable-key", Some(symbol_id)));
         }
     }
-    if crate::project_fs::path_violation(path).is_some() {
+    let check_path = if index.schema_version == version::SOURCE_INDEX_SCHEMA_VERSION {
+        crate::project_fs::source_path_violation
+    } else {
+        crate::project_fs::path_violation
+    };
+    if check_path(path).is_some() {
         return Err(diagnostic::scan_invalid_set(
             "location-path",
             Some(symbol_id),

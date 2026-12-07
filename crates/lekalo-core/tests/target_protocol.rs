@@ -723,7 +723,8 @@ fn in_envelope_operation_errors_project_their_class() {
         TargetFailure::OperationFailed {
             class: ErrorClass::Invalid,
             code: "fake-invalid".to_owned(),
-            partial: false
+            partial: false,
+            context: Vec::new(),
         }
     );
     assert_eq!(

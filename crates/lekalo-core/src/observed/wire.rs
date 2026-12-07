@@ -125,6 +125,12 @@ pub(super) fn parse_scan(
     // The additive issue #42 members exist only on a 0.2.16 document; the
     // frozen 0.2.16 key sets refuse them exactly as unknown members.
     let native_inventory = version::native_scan(&schema_version);
+    let case_preserving_paths = schema_version == version::SOURCE_SCAN_SCHEMA_VERSION;
+    let check_path = if case_preserving_paths {
+        crate::project_fs::source_path_violation
+    } else {
+        crate::project_fs::path_violation
+    };
     let http_inventory = schema_version == version::HTTP_SCAN_SCHEMA_VERSION;
     let mut keys = TOP_LEVEL_KEYS.to_vec();
     if native_inventory {
@@ -173,7 +179,7 @@ pub(super) fn parse_scan(
     let mut symbols = Vec::with_capacity(symbols_member.len());
     let mut seen_symbols = HashSet::new();
     for entry in symbols_member {
-        let symbol = parse_symbol(entry, model_version)?;
+        let symbol = parse_symbol(entry, model_version, check_path)?;
         if !seen_symbols.insert(symbol.id.clone()) {
             return Err(diagnostic::scan_invalid_set(
                 "duplicate-id",
@@ -193,7 +199,7 @@ pub(super) fn parse_scan(
     let mut endpoints = Vec::with_capacity(endpoints_member.len());
     let mut seen_endpoints = HashSet::new();
     for entry in endpoints_member {
-        let endpoint = parse_endpoint(entry, http_inventory)?;
+        let endpoint = parse_endpoint(entry, http_inventory, case_preserving_paths)?;
         if !seen_symbols.contains(&endpoint.symbol) {
             return Err(diagnostic::scan_invalid_set(
                 "unresolved-endpoint-symbol",
@@ -272,7 +278,7 @@ pub(super) fn parse_scan(
     let mut test_bindings = Vec::with_capacity(test_bindings_member.len());
     let mut seen_test_bindings = HashSet::new();
     for entry in test_bindings_member {
-        let binding = parse_test_binding(entry)?;
+        let binding = parse_test_binding(entry, check_path)?;
         if !seen_symbols.contains(&binding.symbol) {
             return Err(diagnostic::scan_invalid_set(
                 "unresolved-test-symbol",
@@ -298,6 +304,12 @@ pub(super) fn parse_scan(
     } else {
         Vec::new()
     };
+    if native_symbols
+        .iter()
+        .any(|row| check_path(&row.path).is_some())
+    {
+        return Err(diagnostic::scan_invalid_set("native-path", None));
+    }
     let mut binding_evidence = Vec::new();
     if native_inventory {
         for item in map
@@ -372,6 +384,7 @@ pub(super) fn parse_scan(
         profile,
         test_bindings,
         native_inventory,
+        case_preserving_paths,
         http_inventory,
         native_symbols,
         binding_evidence,
@@ -382,6 +395,7 @@ pub(super) fn parse_scan(
 fn parse_symbol(
     value: &Json,
     model_version: ModelVersion,
+    check_path: fn(&str) -> Option<&'static str>,
 ) -> Result<ScanSymbol, crate::diagnostics::DiagnosticSet> {
     let map = as_object(value, "symbol")?;
     exact_keys(map, SYMBOL_KEYS)?;
@@ -404,7 +418,7 @@ fn parse_symbol(
             let map = as_object(value, "location")?;
             exact_keys(map, LOCATION_KEYS)?;
             let path = string_member(map, "path")?;
-            if crate::project_fs::path_violation(&path).is_some() {
+            if check_path(&path).is_some() {
                 return Err(diagnostic::scan_invalid_set("location-path", Some(&id)));
             }
             let line = match map.get("line") {
@@ -446,7 +460,7 @@ fn parse_symbol(
         }
         let mut candidates = Vec::with_capacity(member.len());
         for entry in member {
-            candidates.push(parse_candidate(entry, &id)?);
+            candidates.push(parse_candidate(entry, &id, check_path)?);
         }
         candidates.sort_by(|left, right| {
             (&left.confidence, &left.native).cmp(&(&right.confidence, &right.native))
@@ -470,6 +484,7 @@ fn parse_symbol(
 fn parse_candidate(
     value: &Json,
     id: &str,
+    check_path: fn(&str) -> Option<&'static str>,
 ) -> Result<CandidateRecord, crate::diagnostics::DiagnosticSet> {
     let map = as_object(value, "candidate")?;
     exact_keys(map, CANDIDATE_KEYS)?;
@@ -478,7 +493,7 @@ fn parse_candidate(
         return Err(diagnostic::scan_invalid_set("candidate-native", Some(id)));
     }
     let path = string_member(map, "path")?;
-    if crate::project_fs::path_violation(&path).is_some() {
+    if check_path(&path).is_some() {
         return Err(diagnostic::scan_invalid_set("candidate-path", Some(id)));
     }
     let line = match map.get("line") {
@@ -515,7 +530,10 @@ fn parse_candidate(
 }
 
 /// One native test binding (issue #42).
-fn parse_test_binding(value: &Json) -> Result<ScanTestBinding, crate::diagnostics::DiagnosticSet> {
+fn parse_test_binding(
+    value: &Json,
+    check_path: fn(&str) -> Option<&'static str>,
+) -> Result<ScanTestBinding, crate::diagnostics::DiagnosticSet> {
     let map = as_object(value, "testBinding")?;
     exact_keys(map, TEST_BINDING_KEYS)?;
     let id = string_member(map, "id")?;
@@ -530,7 +548,7 @@ fn parse_test_binding(value: &Json) -> Result<ScanTestBinding, crate::diagnostic
         ));
     }
     let path = string_member(map, "path")?;
-    if crate::project_fs::path_violation(&path).is_some() {
+    if check_path(&path).is_some() {
         return Err(diagnostic::scan_invalid_set("test-binding-path", Some(&id)));
     }
     let fingerprint = optional_string_member(map, "fingerprint")?;
@@ -682,6 +700,7 @@ fn parse_fields(
 fn parse_endpoint(
     value: &Json,
     http: bool,
+    case_preserving: bool,
 ) -> Result<ScanEndpoint, crate::diagnostics::DiagnosticSet> {
     let map = as_object(value, "endpoint")?;
     let mut keys = ENDPOINT_KEYS.to_vec();
@@ -707,7 +726,7 @@ fn parse_endpoint(
     if !(if http {
         path.starts_with('/') && crate::http_routes::printable(&path, 2048)
     } else {
-        is_endpoint_path(&path)
+        is_endpoint_path(&path, case_preserving)
     }) {
         return Err(diagnostic::scan_invalid_set("endpoint-path", Some(&id)));
     }
@@ -796,12 +815,13 @@ fn is_type_expression(text: &str) -> bool {
 }
 
 /// The endpoint route grammar (`^(/[a-z0-9:_{}-]+)+$`, bounded).
-fn is_endpoint_path(text: &str) -> bool {
+fn is_endpoint_path(text: &str, case_preserving: bool) -> bool {
     (1..=512).contains(&text.len())
         && text.split('/').skip(1).all(|segment| {
             !segment.is_empty()
                 && segment.bytes().all(|byte| {
                     byte.is_ascii_lowercase()
+                        || (case_preserving && byte.is_ascii_uppercase())
                         || byte.is_ascii_digit()
                         || matches!(byte, b':' | b'_' | b'{' | b'}' | b'-')
                 })

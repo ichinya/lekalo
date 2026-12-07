@@ -7,12 +7,26 @@
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "11932d05a6b1b42403a0f35efa2ea5e9dc7d73a1",
+      "commit": "14b19da999d33024e347986be09161b9a057fdf9",
       "testFixtures": [
+        "tests/fixtures/ai-lint/model/src",
+        "tests/fixtures/bindings/app/src",
         "tests/fixtures/client-sdk",
+        "tests/fixtures/contracted/planner-slice/src",
+        "tests/fixtures/docs/contracted-module/src",
+        "tests/fixtures/managed/planner/expected",
         "tests/fixtures/node-native-tools",
+        "tests/fixtures/observed/task-domain/src",
+        "tests/fixtures/pilot/brownfield-mysql",
         "tests/fixtures/pilot/brownfield-ts",
-        "tests/fixtures/public-typescript-scan"
+        "tests/fixtures/pilot/taskhub",
+        "tests/fixtures/public-typescript-scan",
+        "tests/fixtures/storage-mysql/drizzle"
+      ],
+      "packageFixtures": [
+        "tests/fixtures/node-native-gates/npm-standalone",
+        "tests/fixtures/node-native-gates/pnpm-monorepo",
+        "examples/planner-node"
       ]
     },
     "lekalo-typescript-hono": {
