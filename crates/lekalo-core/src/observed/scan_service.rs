@@ -33,11 +33,18 @@ const REQUIRED_CAPABILITY: &str = "scan.symbols";
 
 /// The manifest may opt into roots supplied by the caller on the launch argv.
 /// A describe response cannot add a root or confer write authority.
-fn scan_profile_read_roots(args: &[String]) -> Result<Option<Vec<String>>, DomainResult> {
+struct ScanProfileReads {
+    roots: Vec<String>,
+    exclusions: Vec<String>,
+}
+
+fn scan_profile_read_roots(args: &[String]) -> Result<Option<ScanProfileReads>, DomainResult> {
     #[derive(serde::Deserialize)]
     struct Profile {
         #[serde(rename = "readRoots")]
         read_roots: Vec<Root>,
+        #[serde(default)]
+        exclusions: Vec<String>,
     }
     #[derive(serde::Deserialize)]
     struct Root {
@@ -80,7 +87,20 @@ fn scan_profile_read_roots(args: &[String]) -> Result<Option<Vec<String>>, Domai
     }
     scopes.sort();
     scopes.dedup();
-    Ok(Some(scopes))
+    let mut exclusions = Vec::new();
+    for entry in profile.exclusions {
+        let path = entry.strip_suffix("/**").unwrap_or(&entry);
+        if !crate::target_protocol::scopes::is_read_path(path) {
+            return Err(invalid());
+        }
+        exclusions.push(path.to_owned());
+    }
+    exclusions.sort();
+    exclusions.dedup();
+    Ok(Some(ScanProfileReads {
+        roots: scopes,
+        exclusions,
+    }))
 }
 
 /// One scan request: the target token (validated against the adapter's
@@ -301,8 +321,9 @@ pub fn run(
     } else {
         None
     };
-    if let Some(roots) = &profile_roots {
-        budget.bind_scan_reads(roots);
+    if let Some(profile) = &profile_roots {
+        budget.bind_scan_reads(&profile.roots);
+        client.set_scan_exclusions(profile.exclusions.clone());
     }
     client.set_budget(budget);
     let discovered = Discovery::run(&mut client, &request.command, &ctx.root)?;
@@ -315,7 +336,9 @@ pub fn run(
         crate::adapter_package::consistency::check_with_read_scopes(
             &gate_manifest,
             &discovered,
-            &profile_roots.unwrap_or_else(|| gate_manifest.read_scopes()),
+            &profile_roots
+                .map(|profile| profile.roots)
+                .unwrap_or_else(|| gate_manifest.read_scopes()),
         )
         .map_err(|mismatch| {
             crate::adapter_package::diagnostic::domain_result(

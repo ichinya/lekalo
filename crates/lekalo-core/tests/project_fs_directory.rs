@@ -55,13 +55,13 @@ fn directory_operations_reject_linked_ancestors_before_missing_children() {
     fs::write(root.join("ordinary/one"), b"one").unwrap();
     assert!(matches!(
         cap.entries_bounded("ordinary", 0),
-        Err(FsErrorKind::Limit { max: 0 })
+        Err(FsErrorKind::Limit { max: 0, .. })
     ));
     assert_eq!(cap.entries_bounded("ordinary", 1).unwrap().len(), 1);
     fs::write(root.join("ordinary/two"), b"two").unwrap();
     assert!(matches!(
         cap.entries_bounded("ordinary", 1),
-        Err(FsErrorKind::Limit { max: 1 })
+        Err(FsErrorKind::Limit { max: 1, .. })
     ));
     assert!(matches!(
         cap.entries("ordinary/missing"),

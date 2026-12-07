@@ -93,7 +93,7 @@ pub enum FsErrorKind {
     /// The entry does not exist; the only legal "absent" signal.
     NotFound,
     /// A read exceeded its byte limit.
-    Limit { max: usize },
+    Limit { max: usize, found: u64 },
 }
 
 /// Whether raw metadata identifies a symlink or Windows reparse point.
@@ -442,7 +442,10 @@ mod imp {
                     continue;
                 }
                 if collected.len() >= max {
-                    return Err(FsErrorKind::Limit { max });
+                    return Err(FsErrorKind::Limit {
+                        max,
+                        found: collected.len() as u64 + 1,
+                    });
                 }
                 let name = raw.to_str().map_err(|_| FsErrorKind::Io)?.to_owned();
                 let entry_type = match entry.file_type() {
@@ -497,6 +500,12 @@ mod imp {
             {
                 return Err(FsErrorKind::Io);
             }
+            if after.st_size as u64 > max as u64 {
+                return Err(FsErrorKind::Limit {
+                    max,
+                    found: after.st_size as u64,
+                });
+            }
             read_limited(std::fs::File::from(file), max).map(Some)
         }
     }
@@ -508,7 +517,10 @@ mod imp {
             .read_to_end(&mut buffer)
             .map_err(|_| FsErrorKind::Io)?;
         if buffer.len() > max {
-            return Err(FsErrorKind::Limit { max });
+            return Err(FsErrorKind::Limit {
+                max,
+                found: buffer.len() as u64,
+            });
         }
         Ok(buffer)
     }
@@ -636,7 +648,10 @@ mod imp {
             let mut collected = Vec::new();
             for entry in read {
                 if collected.len() >= max {
-                    return Err(FsErrorKind::Limit { max });
+                    return Err(FsErrorKind::Limit {
+                        max,
+                        found: collected.len() as u64 + 1,
+                    });
                 }
                 let entry = entry.map_err(|error| error_of(&error))?;
                 let name = entry
@@ -683,12 +698,21 @@ mod imp {
             {
                 return Err(FsErrorKind::Io);
             }
+            if after.len() > max as u64 {
+                return Err(FsErrorKind::Limit {
+                    max,
+                    found: after.len(),
+                });
+            }
             let mut buffer = Vec::new();
             file.take((max as u64) + 1)
                 .read_to_end(&mut buffer)
                 .map_err(|_| FsErrorKind::Io)?;
             if buffer.len() > max {
-                return Err(FsErrorKind::Limit { max });
+                return Err(FsErrorKind::Limit {
+                    max,
+                    found: buffer.len() as u64,
+                });
             }
             Ok(Some(buffer))
         }

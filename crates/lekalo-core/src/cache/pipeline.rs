@@ -380,7 +380,7 @@ impl Session {
                     );
                 }
                 Err(crate::project_fs::FsErrorKind::NotFound) if *kind == DocKind::Symbol => {}
-                Err(crate::project_fs::FsErrorKind::Limit { max }) => {
+                Err(crate::project_fs::FsErrorKind::Limit { max, .. }) => {
                     diagnostics.push(
                         Diagnostic::new("loader.limit-exceeded")
                             .with_path(logical.clone())

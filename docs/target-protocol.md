@@ -19,10 +19,16 @@ source paths. An adapter manifest can set
 `capabilities.constraints.scanProfileReadRoots` to `true` for observed scans.
 The host reads the caller's `--lekalo-project-profile-json` argument, validates
 its explicit file and tree roots and uses them as the session's read ceiling.
+The adapter can request individual files or subtrees inside that ceiling.
+The host skips profile exclusions before it reads or stages matching paths.
+A per-file scan budget refusal reports the path, observed bytes and limit.
 The empty describe view and the manifest's write ceiling continue to apply.
 The resulting [observed scan](../contracts/observed-scan.schema.v1.3.1.json)
 and [index](../contracts/observed-index.schema.v1.3.1.json) preserve source
-spelling through later binding and inspection commands.
+spelling through later binding and inspection commands. A subsequent native
+1.1.0 scan retains the case-preserving index format and binding history.
+The lint exchange accepts the same file spellings. Evidence carrying
+mixed-case paths uses the [1.3.2 evidence schema](../contracts/ai-lint-evidence.schema.v1.3.2.json).
 
 Protocol `0.9.0` retains the `0.8.0` wire surface and adds exact
 source/profile custody for successful scans, with scan detail capacity of

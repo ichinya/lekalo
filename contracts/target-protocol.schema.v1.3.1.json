@@ -3490,98 +3490,196 @@
       }
     },
     "LintEvidence": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "schemaVersion",
-        "identity",
-        "target",
-        "scope",
-        "producer",
-        "pins",
-        "inputManifestDigest",
-        "sources",
-        "locations",
-        "coverage",
-        "records",
-        "limitations"
-      ],
-      "properties": {
-        "schemaVersion": {
-          "const": "lekalo/ai-lint-evidence/v0.6.4"
-        },
-        "identity": {
-          "const": "dev.lekalo.ai-lint-evidence@0.6.4"
-        },
-        "target": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/#@\\\\-]*$"
-        },
-        "scope": {
-          "type": "array",
-          "maxItems": 10000,
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/#@\\\\-]*$"
-          },
-          "uniqueItems": true
-        },
-        "producer": {
-          "$ref": "#/$defs/Producer"
-        },
-        "pins": {
-          "$ref": "#/$defs/Pins"
-        },
-        "inputManifestDigest": {
-          "type": "string",
-          "pattern": "^sha256:[0-9a-f]{64}$",
-          "maxLength": 71
-        },
-        "sources": {
-          "type": "array",
-          "maxItems": 10000,
-          "items": {
-            "$ref": "#/$defs/Source"
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schemaVersion",
+            "identity",
+            "target",
+            "scope",
+            "producer",
+            "pins",
+            "inputManifestDigest",
+            "sources",
+            "locations",
+            "coverage",
+            "records",
+            "limitations"
+          ],
+          "properties": {
+            "schemaVersion": {
+              "const": "lekalo/ai-lint-evidence/v0.6.4"
+            },
+            "identity": {
+              "const": "dev.lekalo.ai-lint-evidence@0.6.4"
+            },
+            "target": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/#@\\\\-]*$"
+            },
+            "scope": {
+              "type": "array",
+              "maxItems": 10000,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/#@\\\\-]*$"
+              },
+              "uniqueItems": true
+            },
+            "producer": {
+              "$ref": "#/$defs/Producer"
+            },
+            "pins": {
+              "$ref": "#/$defs/Pins"
+            },
+            "inputManifestDigest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "maxLength": 71
+            },
+            "sources": {
+              "type": "array",
+              "maxItems": 10000,
+              "items": {
+                "$ref": "#/$defs/Source"
+              }
+            },
+            "locations": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "$ref": "#/$defs/Span"
+              },
+              "uniqueItems": true
+            },
+            "coverage": {
+              "type": "array",
+              "maxItems": 10000,
+              "items": {
+                "$ref": "#/$defs/Coverage"
+              }
+            },
+            "records": {
+              "type": "array",
+              "maxItems": 10000,
+              "items": {
+                "$ref": "#/$defs/Record"
+              }
+            },
+            "limitations": {
+              "type": "array",
+              "maxItems": 10000,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/#@\\\\-]*$"
+              },
+              "uniqueItems": true
+            }
           }
         },
-        "locations": {
-          "type": "array",
-          "maxItems": 32,
-          "items": {
-            "$ref": "#/$defs/Span"
-          },
-          "uniqueItems": true
-        },
-        "coverage": {
-          "type": "array",
-          "maxItems": 10000,
-          "items": {
-            "$ref": "#/$defs/Coverage"
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schemaVersion",
+            "identity",
+            "target",
+            "scope",
+            "producer",
+            "pins",
+            "inputManifestDigest",
+            "sources",
+            "locations",
+            "coverage",
+            "records",
+            "limitations"
+          ],
+          "properties": {
+            "schemaVersion": {
+              "const": "lekalo/ai-lint-evidence/v1.3.2"
+            },
+            "identity": {
+              "const": "dev.lekalo.ai-lint-evidence@1.3.2"
+            },
+            "target": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/#@\\\\-]*$"
+            },
+            "scope": {
+              "type": "array",
+              "maxItems": 10000,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/#@\\\\-]*$"
+              },
+              "uniqueItems": true
+            },
+            "producer": {
+              "$ref": "#/$defs/Producer"
+            },
+            "pins": {
+              "$ref": "#/$defs/Pins"
+            },
+            "inputManifestDigest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "maxLength": 71
+            },
+            "sources": {
+              "type": "array",
+              "maxItems": 10000,
+              "items": {
+                "$ref": "#/$defs/CasePreservingSource"
+              }
+            },
+            "locations": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "$ref": "#/$defs/Span"
+              },
+              "uniqueItems": true
+            },
+            "coverage": {
+              "type": "array",
+              "maxItems": 10000,
+              "items": {
+                "$ref": "#/$defs/Coverage"
+              }
+            },
+            "records": {
+              "type": "array",
+              "maxItems": 10000,
+              "items": {
+                "$ref": "#/$defs/Record"
+              }
+            },
+            "limitations": {
+              "type": "array",
+              "maxItems": 10000,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/#@\\\\-]*$"
+              },
+              "uniqueItems": true
+            }
           }
-        },
-        "records": {
-          "type": "array",
-          "maxItems": 10000,
-          "items": {
-            "$ref": "#/$defs/Record"
-          }
-        },
-        "limitations": {
-          "type": "array",
-          "maxItems": 10000,
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/#@\\\\-]*$"
-          },
-          "uniqueItems": true
         }
-      }
+      ]
     },
     "LintBinding": {
       "type": "object",
@@ -3595,7 +3693,7 @@
       ],
       "properties": {
         "path": {
-          "$ref": "#/$defs/logicalPath"
+          "$ref": "#/$defs/sourcePath"
         },
         "nativeId": {
           "$ref": "#/$defs/StateString/oneOf/0/properties/value"
@@ -3650,7 +3748,7 @@
           "maxItems": 4096,
           "uniqueItems": true,
           "items": {
-            "$ref": "#/$defs/logicalPath"
+            "$ref": "#/$defs/sourcePath"
           }
         }
       }
@@ -5158,6 +5256,37 @@
       "type": "string",
       "pattern": "^(?!(?:.*[/])?(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])(?:[./]|$))(?!(?:.*[/])?\\.{1,2}(?:/|$))(?!.*\\.(?:/|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,63}(?:/[A-Za-z0-9._][A-Za-z0-9._-]{0,63})*(?:/\\*\\*)?$",
       "maxLength": 512
+    },
+    "CasePreservingSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "fingerprint",
+        "bytes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/#@\\\\-]*$"
+        },
+        "path": {
+          "$ref": "#/$defs/sourcePath"
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "maxLength": 71
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8388608
+        }
+      }
     }
   }
 }

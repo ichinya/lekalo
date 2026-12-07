@@ -134,7 +134,7 @@ impl ScopeCaps {
 /// recursive cap covers the contents below its base, never the bare
 /// base itself — an exact described scope `a` under a cap `a/**`
 /// refuses (issue #89 fix round 2, C-F6).
-fn scope_within(scope: &str, cap: &str) -> bool {
+pub(super) fn scope_within(scope: &str, cap: &str) -> bool {
     if scope == cap {
         return true;
     }

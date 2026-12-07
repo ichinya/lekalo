@@ -118,7 +118,11 @@ pub(crate) fn check_with_read_scopes(
     // Scopes: the described scopes must never exceed the manifest's
     // declaration (a manifest is least-privilege; describing more is an
     // escalation attempt).
-    if !subset(&discovered.read_scopes, read_scopes) {
+    if !discovered.read_scopes.iter().all(|scope| {
+        read_scopes
+            .iter()
+            .any(|cap| super::budget::scope_within(scope, cap))
+    }) {
         return Err(Mismatch::ReadScopes);
     }
     if !subset(&discovered.write_scopes, &manifest.write_scopes()) {
@@ -232,6 +236,27 @@ mod tests {
             &describe(&["describe", "scan"], &["scan.symbols"])
         )
         .is_ok());
+    }
+
+    #[test]
+    fn describe_can_narrow_a_read_tree() {
+        let ops = ["describe", "scan"];
+        let caps = ["scan.symbols"];
+        let manifest = ManifestDocument::from_value(manifest_json(
+            crate::target_protocol::version::VERSION,
+            &ops,
+            &named(&caps),
+        ))
+        .unwrap();
+        let mut discovered = describe(&ops, &caps);
+        for path in ["src/Score.src", "src/domain/**"] {
+            discovered.read_scopes = vec![path.into()];
+            assert_eq!(check(&manifest, &discovered), Ok(()));
+        }
+        for path in ["src", "src-other/item.src", "other/**"] {
+            discovered.read_scopes = vec![path.into()];
+            assert_eq!(check(&manifest, &discovered), Err(Mismatch::ReadScopes));
+        }
     }
 
     #[test]

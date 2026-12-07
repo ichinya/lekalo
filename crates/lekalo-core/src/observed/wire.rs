@@ -199,7 +199,7 @@ pub(super) fn parse_scan(
     let mut endpoints = Vec::with_capacity(endpoints_member.len());
     let mut seen_endpoints = HashSet::new();
     for entry in endpoints_member {
-        let endpoint = parse_endpoint(entry, http_inventory)?;
+        let endpoint = parse_endpoint(entry, http_inventory, case_preserving_paths)?;
         if !seen_symbols.contains(&endpoint.symbol) {
             return Err(diagnostic::scan_invalid_set(
                 "unresolved-endpoint-symbol",
@@ -700,6 +700,7 @@ fn parse_fields(
 fn parse_endpoint(
     value: &Json,
     http: bool,
+    case_preserving: bool,
 ) -> Result<ScanEndpoint, crate::diagnostics::DiagnosticSet> {
     let map = as_object(value, "endpoint")?;
     let mut keys = ENDPOINT_KEYS.to_vec();
@@ -725,7 +726,7 @@ fn parse_endpoint(
     if !(if http {
         path.starts_with('/') && crate::http_routes::printable(&path, 2048)
     } else {
-        is_endpoint_path(&path)
+        is_endpoint_path(&path, case_preserving)
     }) {
         return Err(diagnostic::scan_invalid_set("endpoint-path", Some(&id)));
     }
@@ -814,12 +815,13 @@ fn is_type_expression(text: &str) -> bool {
 }
 
 /// The endpoint route grammar (`^(/[a-z0-9:_{}-]+)+$`, bounded).
-fn is_endpoint_path(text: &str) -> bool {
+fn is_endpoint_path(text: &str, case_preserving: bool) -> bool {
     (1..=512).contains(&text.len())
         && text.split('/').skip(1).all(|segment| {
             !segment.is_empty()
                 && segment.bytes().all(|byte| {
                     byte.is_ascii_lowercase()
+                        || (case_preserving && byte.is_ascii_uppercase())
                         || byte.is_ascii_digit()
                         || matches!(byte, b':' | b'_' | b'{' | b'}' | b'-')
                 })

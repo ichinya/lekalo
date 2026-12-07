@@ -89,6 +89,10 @@ fn validate_tree(v: &serde_json::Value, key: &str, depth: usize) -> Result<(), D
                 if !prose(s) {
                     return Err(invalid());
                 }
+            } else if key == "path" {
+                if !crate::target_protocol::scopes::is_read_path(s) {
+                    return Err(invalid());
+                }
             } else if !token(s) {
                 return Err(invalid());
             }
@@ -166,7 +170,7 @@ pub fn parse_config(bytes: &[u8]) -> Result<Config, DomainResult> {
     Ok(config)
 }
 pub fn read_source(fs: &Fs, path: &str) -> Result<Vec<u8>, DomainResult> {
-    if crate::project_fs::path_violation(path).is_some() || path.len() > 512 {
+    if !crate::target_protocol::scopes::is_read_path(path) {
         return Err(failure("ai-lint.input-invalid", "source-path"));
     }
     let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
@@ -193,7 +197,19 @@ pub fn admit_evidence(
 ) -> Result<(), DomainResult> {
     // Typed protocol decoding must enforce the same wire bounds as file replay.
     validate_tree(&serde_json::to_value(e).expect("typed wire"), "", 0)?;
-    check_header("evidence", &e.schema_version, &e.identity)?;
+    if e.schema_version == "lekalo/ai-lint-evidence/v1.3.2" {
+        if e.identity != "dev.lekalo.ai-lint-evidence@1.3.2" {
+            return Err(failure("ai-lint.version-unsupported", "contract"));
+        }
+    } else {
+        check_header("evidence", &e.schema_version, &e.identity)?;
+        if e.sources
+            .iter()
+            .any(|source| !crate::target_protocol::scopes::is_logical_path(&source.path))
+        {
+            return Err(failure("ai-lint.input-invalid", "source-path"));
+        }
+    }
     if e.producer.recipe != "ai-readability/1" {
         return Err(failure("ai-lint.version-unsupported", "detector-recipe"));
     }
