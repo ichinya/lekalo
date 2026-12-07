@@ -17,6 +17,7 @@ pub mod input;
 pub mod introspection;
 pub mod laravel_input;
 pub mod migration;
+mod migration_statement;
 pub mod postgres;
 pub(crate) mod provider;
 pub mod rollback;
