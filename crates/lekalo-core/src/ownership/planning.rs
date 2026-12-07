@@ -156,17 +156,11 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
         model: load.model.clone(),
         root: root.to_path_buf(),
     };
-    let observed = if from == mg::Mode::Observed {
-        add(root, &mut paths, &index_path)?;
-        crate::observed::load_index(&observed_context).map_err(DomainResult::invalid)?
-    } else {
-        // A contracted declaration can exist independently of observed custody.
-        crate::observed::load_index(&observed_context)
-            .ok()
-            .flatten()
-    };
+    add(root, &mut paths, &index_path)?;
+    let observed_index =
+        crate::observed::load_index(&observed_context).map_err(DomainResult::invalid)?;
     if from == mg::Mode::Observed {
-        if let Some(index) = &observed {
+        if let Some(index) = &observed_index {
             for row in index
                 .symbols
                 .iter()
@@ -196,17 +190,7 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
     };
     let existing = contracted::load_registry(&ctx).map_err(DomainResult::invalid)?;
     let mut all_sources = BTreeMap::<String, BTreeSet<String>>::new();
-    let observed = crate::observed::ObservedContext {
-        model: load.model.clone(),
-        root: root.to_path_buf(),
-    };
-    let observed_path = format!(
-        "{}/{}",
-        crate::observed::INDEX_DIR,
-        crate::observed::INDEX_NAME
-    );
-    add(root, &mut paths, &observed_path)?;
-    if let Some(index) = crate::observed::load_index(&observed).map_err(DomainResult::invalid)? {
+    if let Some(index) = &observed_index {
         for row in &index.symbols {
             if let Some(location) = &row.location {
                 all_sources
@@ -323,10 +307,9 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
         });
         let native_symbol = if let Some(claim) = saved {
             claim.binding.native_symbol.clone()
-        } else if let Some(symbol) = observed.as_ref().and_then(|index| {
+        } else if let Some(symbol) = observed_index.as_ref().and_then(|index| {
             confirmed_export(index, &row.id, &row.source.path, row.fingerprint.as_deref())
         }) {
-            add(root, &mut paths, &index_path)?;
             symbol.to_owned()
         } else {
             // v1.0.0 declaration-only requests predate recorded native names.
