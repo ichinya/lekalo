@@ -3190,6 +3190,15 @@
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },
     {
+      "id": "contract:contracts/ai-lint-evidence.schema.v1.3.2.json",
+      "kind": "contract",
+      "source": "contracts/ai-lint-evidence.schema.v1.3.2.json",
+      "sourceDigest": "sha256:119c5f9251fa87be8a7714ec83cc220d33c733aa47cd85f19e75f1a73eb3ef62",
+      "owner": "docs/ai-lint.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
       "id": "contract:contracts/ai-lint-report.schema.v0.6.4.json",
       "kind": "contract",
       "source": "contracts/ai-lint-report.schema.v0.6.4.json",
@@ -5380,7 +5389,7 @@
       "id": "contract:contracts/target-protocol.schema.v1.3.1.json",
       "kind": "contract",
       "source": "contracts/target-protocol.schema.v1.3.1.json",
-      "sourceDigest": "sha256:ddfeafe730d8abe348e67df63f151a15530b0742d5f57acfd487ce8c725edbba",
+      "sourceDigest": "sha256:17c2a59b364462e73606ebecd3b56ace9dc10adacf2f3ac3e0c712d36149d92d",
       "owner": "docs/target-protocol.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
