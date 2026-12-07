@@ -2067,6 +2067,31 @@ fn apply_first_generation(root: &std::path::Path) -> super::wire::GenerationPlan
 }
 
 #[test]
+fn legacy_public_manifest_must_match_the_exact_current_record() {
+    let root = project_root("legacy-owner-identity");
+    apply_first_generation(&root);
+    let current = history::current_record(&root).expect("current record");
+    let archive =
+        history::custody_logical(&format!("manifests/{}", &current.generation_digest[7..]));
+    std::fs::remove_file(root.join(archive)).expect("legacy custody without a snapshot");
+    assert_eq!(
+        custody::recorded_owners(&root, &current)
+            .expect("current owners")
+            .len(),
+        current.outputs.len()
+    );
+
+    // Stable generation identity alone does not authenticate the input pins.
+    let mut different = current.clone();
+    different.plan_digest = PIN_C.to_owned();
+    different.record_digest = record_identity(&different);
+    assert!(verify_record_identity(&different).is_ok());
+    assert_eq!(generation_digest(&different), current.generation_digest);
+    assert!(custody::recorded_owners(&root, &different).is_err());
+    std::fs::remove_dir_all(root).expect("remove fixture");
+}
+
+#[test]
 fn write_file_refuses_a_shared_inode_and_preserves_the_alias() {
     // A hardlink at a generated path is a regular file: the mutation must
     // refuse instead of truncating the outside bytes (finding 9).
