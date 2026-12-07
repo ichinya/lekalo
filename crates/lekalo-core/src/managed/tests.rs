@@ -316,7 +316,6 @@ fn name_helpers_follow_the_ledger_spelling() {
     );
     assert_eq!(requirement_name("planner", "other.focus_task"), None);
     assert_eq!(camel("focus_task"), "focusTask");
-    assert_eq!(super::canonical::pascal("focus_task"), "FocusTask");
 }
 
 #[test]

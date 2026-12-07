@@ -318,6 +318,7 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
                     .find(|target| target.target == coverage.target)
             })
             .ok_or_else(|| fail("ownership-legacy-target"))?;
+        let layout = mg::canonical::layout(root, &coverage.target)?;
         let mut claims = Vec::new();
         for output in &record.outputs {
             if output.owner_module != request.module || output.owner_target != coverage.target {
@@ -327,7 +328,8 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
                 .requirements
                 .iter()
                 .find(|row| {
-                    mg::canonical::output_paths(&target.generated_root, &coverage.module, row)
+                    layout
+                        .output_paths(&target.generated_root, &coverage.module, row)
                         .is_some_and(|(implementation, test)| {
                             implementation == output.path || test == output.path
                         })
@@ -417,7 +419,8 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
         scoped_coverage
             .requirements
             .retain(|row| ids.contains(&row.id));
-        let rendered = mg::canonical::render_inventory(
+        let rendered = mg::canonical::render_for(
+            root,
             &scoped_coverage,
             &target.generated_root,
             &authority.semantics,
@@ -427,17 +430,7 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
         }
         candidate.clear();
         for output in rendered {
-            let id = scoped_coverage
-                .requirements
-                .iter()
-                .find(|row| {
-                    mg::canonical::output_paths(&target.generated_root, &coverage.module, row)
-                        .is_some_and(|(implementation, test)| {
-                            implementation == output.path || test == output.path
-                        })
-                })
-                .map(|row| row.id.clone())
-                .ok_or_else(|| fail("ownership-artifact-owner"))?;
+            let id = output.requirement.clone();
             let binding = Binding {
                 symbol: id.clone(),
                 path: output.path.clone(),

@@ -11,7 +11,7 @@
 //! moment of consumption, and the committed record merges every unaffected
 //! managed module so scoped applies never drop preserved outputs.
 
-use super::canonical::{render_inventory, Rendered};
+use super::canonical::{render_for, Rendered};
 use super::diagnostic;
 use super::fs;
 use super::history;
@@ -239,7 +239,7 @@ pub fn apply(
     // classes disagree with the Model can never re-render the reviewed
     // bytes.
     let semantics = authority.map(|a| a.semantics.as_slice()).unwrap_or(&[]);
-    let inventory = match render_inventory(&coverage, &admission.generated_root, semantics) {
+    let inventory = match render_for(root, &coverage, &admission.generated_root, semantics) {
         Ok(inventory) => inventory,
         Err(error) => return error,
     };
@@ -271,7 +271,8 @@ pub fn apply(
                 .find(|artifact| artifact.path == test_path)
                 .map(|artifact| super::digest(&artifact.bytes))
         };
-        if let Err(error) = super::equivalence::verify_execution_evidence(
+        if let Err(error) = super::equivalence::verify_execution_for(
+            root,
             &plan,
             &coverage,
             &admission.generated_root,

@@ -12,7 +12,7 @@
 //! what the managed lane writes: it is the custody statement about the
 //! bytes the confirmed transaction just published.
 
-use super::canonical::{output_paths, Rendered};
+use super::canonical::Rendered;
 use super::wire::{ArtifactRole, Coverage, GenerationPlan};
 use super::{detail, DomainResult, INPUT_INVALID};
 use crate::artifacts::check::inputs_revision;
@@ -117,7 +117,7 @@ pub fn publish(
     root: &Path,
     plan: &GenerationPlan,
     coverage: &Coverage,
-    generated_root: &str,
+    _generated_root: &str,
     authority: &super::authority::Authority,
     inventory: &[Rendered],
     record: &super::wire::GenerationRecord,
@@ -134,15 +134,10 @@ pub fn publish(
         .ok_or_else(|| invalid("project-ref"))?;
     // The semantic owner of every output: the requirement symbol whose
     // declared output paths name the file.
-    let mut owners: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
-    for requirement in &coverage.requirements {
-        if let Some((implementation, test)) =
-            output_paths(generated_root, &coverage.module, requirement)
-        {
-            owners.insert(implementation, requirement.id.clone());
-            owners.insert(test, requirement.id.clone());
-        }
-    }
+    let owners: std::collections::BTreeMap<_, _> = inventory
+        .iter()
+        .map(|file| (&file.path, &file.requirement))
+        .collect();
     // The recipe reference rides the manifest as the generator identity:
     // the id is a closed component id, the version a canonical semver.
     let recipe_version = match coverage.recipe.version.split('.').count() {

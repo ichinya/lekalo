@@ -75,6 +75,26 @@ adapter/CI owner's gate. Binding resolution similarly checks top-level
 callable exports (including inline and multiline export clauses), not the
 behavior of their bodies.
 
+## Selecting a renderer
+
+The project selects one `managed/<target>` service in `lekalo.yaml`, then pins it with `lekalo runtime lock --project .`. The target name must match the ownership assignment. For example, an installed renderer for a target named `zen` can be selected as follows.
+
+```yaml
+schema: lekalo/runtime-config/v1
+components: {}
+services:
+  managed/zen:
+    command: [zen-managed-renderer]
+```
+
+The service uses the [runtime process protocol](external-services.md). It advertises `managed.layout` and `managed.render` in its description. A missing renderer produces a capability gap before the host writes generated files.
+
+- `managed.layout` returns the relative directory and filename suffix for each of the two roles, `implementation` and `test`. The host joins these to the reviewed generated root and the requirement's portable stem.
+- `managed.render` receives the module, target, recipe, generated root, extensions and ordered requirements. Each requirement carries its semantic id, local name, projected fields with Model types, and input/output samples as ordered field names and canonical JSON scalar spellings.
+- The response contains an `artifacts` array with one row per requested id in order. Each row supplies the implementation and test as UTF-8 strings. The host checks the inventory and bounds, hashes the bytes, and owns writes and rollback.
+
+The [TypeScript runtime package](https://github.com/ichinya/lekalo-typescript) ships the planner renderer. Projects with existing managed output must select its matching renderer before replanning or applying changes.
+
 ## Deterministic planning and the reviewed plan
 
 `managed plan` previews the immutable

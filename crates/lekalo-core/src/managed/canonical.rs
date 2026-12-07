@@ -1,15 +1,11 @@
-//! The deterministic managed renderer (issue #41).
-//!
-//! The generation function is `G(pinned closure, coverage) -> exact file
-//! bytes`: fixed UTF-8 with LF endings, sorted fields, no wall clock, no
-//! host paths, no ambient environment. The renderer reads only admitted
-//! coverage descriptors; it never reads previous implementation sources.
-
-use super::diagnostic;
-use super::wire::{
-    ArtifactRole, Coverage, ExtensionCheck, Reference, Requirement, Scalar, Support, MAX_BYTES,
-};
-use super::{detail, DomainResult, INPUT_INVALID};
+//! Managed generation through the project's selected runtime service.
+use super::wire::{ArtifactRole, Coverage, Requirement, Scalar, Support, MAX_BYTES};
+use super::{detail, diagnostic, DomainResult, CAPABILITY_GAP, INPUT_INVALID};
+use crate::runtime::services::{self, Service};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 /// The byte budget of one rendered artifact.
 pub const RENDER_LIMIT: usize = MAX_BYTES;
@@ -19,6 +15,7 @@ pub const RENDER_LIMIT: usize = MAX_BYTES;
 pub struct Rendered {
     pub path: String,
     pub role: ArtifactRole,
+    pub requirement: String,
     pub bytes: Vec<u8>,
 }
 
@@ -53,424 +50,258 @@ pub fn camel(name: &str) -> String {
     out
 }
 
-/// `focus_task` renders as `focus-task`: the artifact file spelling (the
-/// accepted artifact path policy only admits portable lowercase names).
-pub fn file_stem(name: &str) -> String {
-    name.replace('_', "-")
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArtifactPattern {
+    directory: String,
+    suffix: String,
 }
 
-/// `focus_task` renders as `FocusTask` for type names.
-pub fn pascal(name: &str) -> String {
-    let camel = camel(name);
-    let mut characters = camel.chars();
-    match characters.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + characters.as_str(),
-        None => camel,
+impl ArtifactPattern {
+    fn valid(&self) -> bool {
+        super::rel_path(&self.directory)
+            && !self.suffix.is_empty()
+            && self.suffix.len() <= 32
+            && self.suffix.starts_with(['.', '_', '-'])
+            && !self.suffix.contains("..")
+            && self
+                .suffix
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+    }
+
+    pub(crate) fn path(&self, root: &str, name: &str) -> String {
+        format!(
+            "{root}/{}/{}{}",
+            self.directory,
+            name.replace('_', "-"),
+            self.suffix
+        )
+    }
+
+    pub fn coordinate<'a>(&self, path: &'a str) -> Option<(&'a str, &'a str)> {
+        let (directory, file) = path.rsplit_once('/')?;
+        let root = directory.strip_suffix(&self.directory)?.strip_suffix('/')?;
+        let name = file.strip_suffix(&self.suffix)?;
+        if name.is_empty() || !super::rel_path(root) {
+            return None;
+        }
+        Some((root, name))
     }
 }
 
-/// The TypeScript spelling of one resolved Model type (r6, codex F9):
-/// the rendered interface types come from the Model's declared field
-/// types — resolved through the compiled project by the authority — never
-/// from the coverage sample values. A spelling the renderer cannot type
-/// (an entity/value-object ref, an unresolved symbol) refuses the render:
-/// an interface field the Model cannot type is a coverage-owned type
-/// change wearing Model-derived provenance.
-fn ts_spelling(spelling: &str) -> Result<String, DomainResult> {
-    if let Some(inner) = spelling
-        .strip_prefix("optional<")
-        .and_then(|rest| rest.strip_suffix('>'))
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Layout {
+    implementation: ArtifactPattern,
+    pub test: ArtifactPattern,
+}
+
+fn select(project: &Path, target: &str) -> Result<Service, DomainResult> {
+    if !crate::target_protocol::scopes::is_token(target) {
+        return Err(invalid("renderer-target"));
+    }
+    services::one(project, &format!("managed/{target}"))
+        .map_err(|error| diagnostic::failure(CAPABILITY_GAP, &detail(&error.detail)))
+}
+
+impl Layout {
+    pub fn output_paths(
+        &self,
+        root: &str,
+        module: &str,
+        requirement: &Requirement,
+    ) -> Option<(String, String)> {
+        let name = requirement_name(module, &requirement.id)?;
+        Some((
+            self.implementation.path(root, name),
+            self.test.path(root, name),
+        ))
+    }
+}
+
+fn layout_of(service: &Service) -> Result<Layout, DomainResult> {
+    let value = service
+        .invoke("managed.layout", json!({}))
+        .map_err(|_| invalid("renderer-layout"))?;
+    let layout: Layout = serde_json::from_value(value).map_err(|_| invalid("renderer-layout"))?;
+    if !layout.implementation.valid()
+        || !layout.test.valid()
+        || (layout
+            .implementation
+            .directory
+            .eq_ignore_ascii_case(&layout.test.directory)
+            && layout
+                .implementation
+                .suffix
+                .eq_ignore_ascii_case(&layout.test.suffix))
     {
-        return Ok(format!("{} | null", ts_spelling(inner)?));
+        return Err(invalid("renderer-layout"));
     }
-    if let Some(inner) = spelling
-        .strip_prefix("list<")
-        .and_then(|rest| rest.strip_suffix('>'))
-    {
-        return Ok(format!("{}[]", ts_spelling(inner)?));
-    }
-    match spelling {
-        "string" | "date" | "datetime" | "uuid" | "uri" => Ok("string".to_owned()),
-        "number" => Ok("number".to_owned()),
-        "boolean" => Ok("boolean".to_owned()),
-        _ => Err(super::diagnostic::failure(
-            super::CAPABILITY_GAP,
-            &[("type", spelling), ("reason", "type-not-model")],
-        )),
-    }
+    Ok(layout)
 }
 
-fn json_literal(value: &Scalar) -> String {
-    serde_json::to_value(value).expect("scalar").to_string()
+pub fn layout(project: &Path, target: &str) -> Result<Layout, DomainResult> {
+    layout_of(&select(project, target)?)
 }
 
-fn record_literal(fields: &std::collections::BTreeMap<String, Scalar>) -> String {
-    let members: Vec<String> = fields
+fn literals(fields: &BTreeMap<String, Scalar>) -> Vec<(&str, String)> {
+    fields
         .iter()
-        .map(|(key, value)| format!("{key}: {}", json_literal(value)))
-        .collect();
-    format!("{{ {} }}", members.join(", "))
+        .map(|(key, value)| {
+            (
+                key.as_str(),
+                serde_json::to_value(value).expect("scalar").to_string(),
+            )
+        })
+        .collect()
 }
 
-fn header_comment(
-    recipe: &Reference,
+fn render_input(
     module: &str,
-    target: &str,
     requirement: &Requirement,
-) -> String {
-    format!(
-        "// Generated by lekalo managed generation; do not edit.\n\
-         // Recipe: {id}@{version} ({digest})\n\
-         // Module: {module}; target: {target}; requirement: {requirement}.\n\
-         // Source of truth: the pinned Lekalo Model inputs of this generation.\n",
-        id = recipe.id,
-        version = recipe.version,
-        digest = recipe.digest,
-        module = module,
-        target = target,
-        requirement = requirement.id,
+    semantics: &[super::authority::Obligation],
+) -> Result<Value, DomainResult> {
+    let gap = |reason| {
+        diagnostic::failure(
+            CAPABILITY_GAP,
+            &[("requirement", requirement.id.as_str()), ("reason", reason)],
+        )
+    };
+    let name =
+        requirement_name(module, &requirement.id).ok_or_else(|| invalid("requirement-name"))?;
+    let obligation = semantics
+        .iter()
+        .find(|row| row.id == requirement.id)
+        .ok_or_else(|| gap("semantics"))?;
+    let (declared, missing) = match obligation.kind {
+        crate::ir::DefinitionKind::Command => (&obligation.input, "projection-not-model"),
+        crate::ir::DefinitionKind::Query => (&obligation.return_fields, "query-input-not-model"),
+        _ => return Err(gap("semantics")),
+    };
+    let declared: BTreeMap<_, _> = declared.iter().map(|(name, ty)| (name, ty)).collect();
+    let mut fields = Vec::new();
+    for projection in &requirement.projection {
+        let ty = declared.get(&projection.from).ok_or_else(|| gap(missing))?;
+        fields.push(json!({"from":projection.from,"to":projection.to,"type":ty}));
+    }
+    let sample = requirement.sample.value().ok_or_else(|| gap("sample"))?;
+    Ok(
+        json!({"id":requirement.id,"name":name,"fields":fields,"sample":{"input":literals(&sample.input),"output":literals(&sample.output)}}),
     )
 }
 
-/// The implementation and test file names of one admitted requirement.
-pub fn output_paths(
-    generated_root: &str,
-    module: &str,
-    requirement: &Requirement,
-) -> Option<(String, String)> {
-    let name = requirement_name(module, &requirement.id)?;
-    let stem = file_stem(name);
-    Some((
-        format!("{generated_root}/src/{stem}.ts"),
-        format!("{generated_root}/test/{stem}.test.ts"),
-    ))
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reply {
+    artifacts: Vec<ArtifactPair>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ArtifactPair {
+    id: String,
+    implementation: String,
+    test: String,
 }
 
-/// The Model-derived TypeScript types of one requirement's rendered
-/// interface (r6, codex F9): `(input field -> ts type, output field ->
-/// ts type)`. Commands type their input surface from the Model's declared
-/// input fields and their output surface from the projected source field;
-/// queries type both surfaces from the returned entity's declared fields.
-/// A requirement with no Model obligation, or a field the Model does not
-/// type as a scalar surface, refuses the render — coverage samples are
-/// evidence inputs, never authority over the generated interface.
-type FieldTypes = (
-    std::collections::BTreeMap<String, String>,
-    std::collections::BTreeMap<String, String>,
-);
-
-fn model_field_types(
-    semantics: &[super::authority::Obligation],
-    requirement: &Requirement,
-) -> Result<FieldTypes, DomainResult> {
-    let obligation = semantics
-        .iter()
-        .find(|obligation| obligation.id == requirement.id)
-        .ok_or_else(|| {
-            super::diagnostic::failure(
-                super::CAPABILITY_GAP,
-                &[
-                    ("requirement", requirement.id.as_str()),
-                    ("reason", "semantics"),
-                ],
-            )
-        })?;
-    let mut input = std::collections::BTreeMap::new();
-    let mut output = std::collections::BTreeMap::new();
-    match obligation.kind {
-        crate::ir::DefinitionKind::Command => {
-            let declared: std::collections::BTreeMap<&str, &str> = obligation
-                .input
-                .iter()
-                .map(|(name, spelling)| (name.as_str(), spelling.as_str()))
-                .collect();
-            for projection in &requirement.projection {
-                let Some(spelling) = declared.get(projection.from.as_str()) else {
-                    return Err(super::diagnostic::failure(
-                        super::CAPABILITY_GAP,
-                        &[
-                            ("requirement", requirement.id.as_str()),
-                            ("reason", "projection-not-model"),
-                        ],
-                    ));
-                };
-                input.insert(projection.from.clone(), ts_spelling(spelling)?);
-                output.insert(projection.to.clone(), ts_spelling(spelling)?);
-            }
-        }
-        crate::ir::DefinitionKind::Query => {
-            let declared: std::collections::BTreeMap<&str, &str> = obligation
-                .return_fields
-                .iter()
-                .map(|(name, spelling)| (name.as_str(), spelling.as_str()))
-                .collect();
-            for projection in &requirement.projection {
-                let Some(spelling) = declared.get(projection.from.as_str()) else {
-                    return Err(super::diagnostic::failure(
-                        super::CAPABILITY_GAP,
-                        &[
-                            ("requirement", requirement.id.as_str()),
-                            ("reason", "query-input-not-model"),
-                        ],
-                    ));
-                };
-                input.insert(projection.from.clone(), ts_spelling(spelling)?);
-                output.insert(projection.to.clone(), ts_spelling(spelling)?);
-            }
-        }
-        _ => {
-            return Err(super::diagnostic::failure(
-                super::CAPABILITY_GAP,
-                &[
-                    ("requirement", requirement.id.as_str()),
-                    ("reason", "semantics"),
-                ],
-            ))
-        }
-    }
-    Ok((input, output))
-}
-
-fn render_implementation(
-    recipe: &Reference,
-    module: &str,
-    target: &str,
-    requirement: &Requirement,
-    extensions: &[ExtensionCheck],
-    generated_root: &str,
-    semantics: &[super::authority::Obligation],
-) -> Result<Vec<u8>, DomainResult> {
-    let name =
-        requirement_name(module, &requirement.id).ok_or_else(|| invalid("requirement-name"))?;
-    let function = camel(name);
-    let types = pascal(name);
-    let (input_types, output_types) = model_field_types(semantics, requirement)?;
-    let mut input_fields = String::new();
-    let mut output_fields = String::new();
-    let returns: Vec<String> = requirement
-        .projection
-        .iter()
-        .map(|projection| {
-            format!(
-                "{to}: input.{from}",
-                to = projection.to,
-                from = projection.from
-            )
-        })
-        .collect();
-    for projection in &requirement.projection {
-        let input_kind = input_types
-            .get(&projection.from)
-            .ok_or_else(|| invalid("projection-type"))?;
-        let output_kind = output_types
-            .get(&projection.to)
-            .ok_or_else(|| invalid("projection-type"))?;
-        input_fields.push_str(&format!(
-            "  {field}: {kind};\n",
-            field = projection.from,
-            kind = input_kind
-        ));
-        output_fields.push_str(&format!(
-            "  {field}: {kind};\n",
-            field = projection.to,
-            kind = output_kind
-        ));
-    }
-    // The declared invocation of every resolved custom/foreign binding
-    // renders inside the generated implementation (finding 6): the
-    // maintained hook is a live part of the generated handler, not a
-    // test-only decoration.
-    let mut hooks = String::new();
-    let mut imports = String::new();
-    for extension in extensions {
-        if !extension.validated {
-            continue;
-        }
-        let Some((binding_file, binding_symbol)) =
-            super::bindings::binding_parts(&extension.binding, &extension.symbol)
-        else {
-            return Err(invalid("binding"));
-        };
-        let Some(relative) = relative_binding_path(generated_root, &binding_file) else {
-            return Err(invalid("binding"));
-        };
-        imports.push_str(&format!(
-            "import {{ {binding_symbol} }} from \"{relative}\";\n",
-        ));
-        hooks.push_str(&format!("  {binding_symbol}(structuredClone(input));\n",));
-    }
-    let document = format!(
-        "{header}\n{imports}\
-         export interface {types}Input {{\n{input_fields}}}\n\
-         \n\
-         export interface {types}Output {{\n{output_fields}}}\n\
-         \n\
-         export function {function}(input: {types}Input): {types}Output {{\n{hooks}  return {{\n    {returns},\n  }};\n}}\n",
-        header = header_comment(recipe, module, target, requirement),
-        imports = imports,
-        types = types,
-        input_fields = input_fields,
-        output_fields = output_fields,
-        function = function,
-        hooks = hooks,
-        returns = returns.join(",\n    "),
-    );
-    Ok(document.into_bytes())
-}
-
-fn render_test(
-    recipe: &Reference,
-    module: &str,
-    target: &str,
-    requirement: &Requirement,
-    extensions: &[ExtensionCheck],
-    generated_root: &str,
-) -> Result<Vec<u8>, DomainResult> {
-    let name =
-        requirement_name(module, &requirement.id).ok_or_else(|| invalid("requirement-name"))?;
-    let function = camel(name);
-    let sample = requirement
-        .sample
-        .value()
-        .ok_or_else(|| diagnostic::failure(super::CAPABILITY_GAP, &detail("sample")))?;
-    let mut document = header_comment(recipe, module, target, requirement);
-    document.push_str(&format!(
-        "// Behavioral evidence: the generated handler is invoked directly.\n\
-         // Expected values are the pinned scenario sample of this recipe.\n\
-         \n\
-         import assert from \"node:assert/strict\";\n\
-         import {{ {function} }} from \"../src/{file}.ts\";\n",
-        function = function,
-        file = file_stem(name),
-    ));
-    // Every resolved custom/foreign binding is invoked explicitly: the
-    // generated evidence proves the pinned implementation is live for
-    // this generation (finding K).
-    for extension in extensions {
-        if !extension.validated {
-            continue;
-        }
-        let Some((binding_file, binding_symbol)) =
-            binding_parts(&extension.binding, &extension.symbol)
-        else {
-            return Err(invalid("binding"));
-        };
-        let Some(relative) = relative_binding_path(generated_root, &binding_file) else {
-            return Err(invalid("binding"));
-        };
-        document.push_str(&format!(
-            "import {{ {binding_symbol} }} from \"{relative}\";\n",
-        ));
-    }
-    document.push_str(&format!(
-        "\nassert.deepStrictEqual(\n  {function}({input}),\n  {output},\n);\n",
-        function = function,
-        input = record_literal(&sample.input),
-        output = record_literal(&sample.output),
-    ));
-    for extension in extensions {
-        if !extension.validated {
-            continue;
-        }
-        let symbol = extension
-            .binding
-            .split('#')
-            .nth(1)
-            .unwrap_or(&extension.symbol);
-        let invoked = camel(symbol);
-        document.push_str(&format!(
-            "assert.strictEqual(typeof {invoked}, \"function\");\n\
-             assert.ok({invoked}({{}}) !== undefined);\n",
-        ));
-    }
-    Ok(document.into_bytes())
-}
-
-/// The file and exported symbol of one binding spelling. The symbol is
-/// the explicit `#symbol` suffix, or the camelCase spelling of the
-/// extension's own symbol.
-fn binding_parts(binding: &str, fallback_symbol: &str) -> Option<(String, String)> {
-    let (file, symbol) = match binding.split_once('#') {
-        Some((file, symbol)) => (file, symbol.to_owned()),
-        None => (binding, camel(fallback_symbol)),
-    };
-    if file.is_empty() || symbol.is_empty() {
-        return None;
-    }
-    Some((file.to_owned(), symbol.to_owned()))
-}
-
-/// The import specifier of one project-relative binding file as seen from
-/// the generated test directory `<generated_root>/test/`.
-fn relative_binding_path(generated_root: &str, binding_file: &str) -> Option<String> {
-    let from_dir = format!("{generated_root}/test");
-    let from: Vec<&str> = from_dir.split('/').collect();
-    let to: Vec<&str> = binding_file.split('/').collect();
-    let mut common = 0usize;
-    while common < from.len() && common < to.len() && from[common] == to[common] {
-        common += 1;
-    }
-    let mut parts: Vec<String> = from[common..].iter().map(|_| "..".to_owned()).collect();
-    parts.extend(to[common..].iter().map(|segment| segment.to_string()));
-    if parts.is_empty() {
-        return None;
-    }
-    Some(parts.join("/"))
-}
-
-/// Render the complete deterministic output inventory of one admitted
-/// coverage document under one generated root. Output order is the fixed
-/// path byte order; every rendered artifact is bounded. The interface
-/// types are Model-derived (r6, codex F9): `semantics` is the authority's
-/// obligation semantics for this module, and a requirement the Model does
-/// not type never renders.
+/// Keep the current-directory entry point for callers that already selected a project.
 pub fn render_inventory(
     coverage: &Coverage,
-    generated_root: &str,
+    root: &str,
     semantics: &[super::authority::Obligation],
 ) -> Result<Vec<Rendered>, DomainResult> {
-    if !super::rel_path(generated_root) {
+    render_for(Path::new("."), coverage, root, semantics)
+}
+
+pub fn render_for(
+    project: &Path,
+    coverage: &Coverage,
+    root: &str,
+    semantics: &[super::authority::Obligation],
+) -> Result<Vec<Rendered>, DomainResult> {
+    if !super::rel_path(root) {
         return Err(invalid("generated-root"));
     }
-    let mut rendered = Vec::new();
-    for requirement in &coverage.requirements {
-        if requirement.support != Support::Full || !requirement.kind.renders() {
-            continue;
+    let selected: Vec<_> = coverage
+        .requirements
+        .iter()
+        .filter(|r| r.support == Support::Full && r.kind.renders())
+        .collect();
+    if selected.is_empty() {
+        return Ok(Vec::new());
+    }
+    let requirements = selected
+        .iter()
+        .map(|r| render_input(&coverage.module, r, semantics))
+        .collect::<Result<Vec<_>, _>>()?;
+    let service = select(project, &coverage.target)?;
+    let layout = layout_of(&service)?;
+    let input = json!({"module":coverage.module,"target":coverage.target,"recipe":coverage.recipe,"generatedRoot":root,"extensions":coverage.extensions,"requirements":requirements});
+    let value = service
+        .invoke("managed.render", input)
+        .map_err(|_| diagnostic::failure(CAPABILITY_GAP, &detail("renderer-refused")))?;
+    let reply: Reply = serde_json::from_value(value).map_err(|_| invalid("renderer-response"))?;
+    if reply.artifacts.len() != selected.len() {
+        return Err(invalid("renderer-inventory"));
+    }
+    let mut outputs = Vec::new();
+    let mut paths = BTreeSet::new();
+    for (r, pair) in selected.into_iter().zip(reply.artifacts) {
+        if r.id != pair.id {
+            return Err(invalid("renderer-inventory"));
         }
-        let (implementation, test) = output_paths(generated_root, &coverage.module, requirement)
-            .ok_or_else(|| invalid("requirement-name"))?;
-        let mut push = |path: String, role: ArtifactRole, bytes: Vec<u8>| {
-            if bytes.len() > RENDER_LIMIT {
+        let name =
+            requirement_name(&coverage.module, &r.id).ok_or_else(|| invalid("requirement-name"))?;
+        for (role, pattern, content) in [
+            (
+                ArtifactRole::Implementation,
+                &layout.implementation,
+                pair.implementation,
+            ),
+            (ArtifactRole::Test, &layout.test, pair.test),
+        ] {
+            let path = pattern.path(root, name);
+            if !super::rel_path(&path) || !paths.insert(path.to_ascii_lowercase()) {
+                return Err(invalid("renderer-path"));
+            }
+            if content.is_empty() || content.len() > RENDER_LIMIT {
                 return Err(invalid("render-bound"));
             }
-            rendered.push(Rendered { path, role, bytes });
-            Ok(())
-        };
-        push(
-            implementation,
-            ArtifactRole::Implementation,
-            render_implementation(
-                &coverage.recipe,
-                &coverage.module,
-                &coverage.target,
-                requirement,
-                &coverage.extensions,
-                generated_root,
-                semantics,
-            )?,
-        )?;
-        push(
-            test,
-            ArtifactRole::Test,
-            render_test(
-                &coverage.recipe,
-                &coverage.module,
-                &coverage.target,
-                requirement,
-                &coverage.extensions,
-                generated_root,
-            )?,
-        )?;
+            outputs.push(Rendered {
+                path,
+                requirement: r.id.clone(),
+                role,
+                bytes: content.into_bytes(),
+            });
+        }
     }
-    Ok(rendered)
+    Ok(outputs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn package_layout_resolves_relative_and_retained_coordinates() {
+        let test = ArtifactPattern {
+            directory: "checks/unit".into(),
+            suffix: "_spec.src".into(),
+        };
+        assert!(test.valid());
+        let path = test.path("gen/module", "complete_task");
+        assert_eq!(path, "gen/module/checks/unit/complete-task_spec.src");
+        assert_eq!(
+            test.coordinate(&path),
+            Some(("gen/module", "complete-task"))
+        );
+        assert!(test
+            .coordinate("gen/module/other/unit/complete-task_spec.src")
+            .is_none());
+        assert!(!ArtifactPattern {
+            directory: "../outside".into(),
+            suffix: ".src".into()
+        }
+        .valid());
+    }
 }

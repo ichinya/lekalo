@@ -564,6 +564,7 @@ fn record_closure_matches(
 /// rendered inventory is returned for the bound-evidence check.
 #[allow(clippy::too_many_arguments)]
 fn plan_rederives(
+    root: &std::path::Path,
     plan: &super::wire::GenerationPlan,
     base: Option<&super::wire::GenerationRecord>,
     coverage: &super::wire::Coverage,
@@ -580,7 +581,8 @@ fn plan_rederives(
     if plan.extensions != admission.extensions {
         return Err(unanchored());
     }
-    let inventory = super::canonical::render_inventory(
+    let inventory = super::canonical::render_for(
+        root,
         coverage,
         &assignment.generated_root,
         &authority.semantics,
@@ -757,8 +759,14 @@ fn anchor_journal(
             record_closure_matches(&record, &plan, base.as_ref(), &authority)?;
             let coverage =
                 history::coverage(root, &plan.coverage_digest).map_err(|_| unanchored())?;
-            let inventory =
-                plan_rederives(&plan, base.as_ref(), &coverage, &assignment, &authority)?;
+            let inventory = plan_rederives(
+                root,
+                &plan,
+                base.as_ref(),
+                &coverage,
+                &assignment,
+                &authority,
+            )?;
             // A bound generation's publication carried execution evidence
             // (r6 codex F4): the interrupted apply retained it inside the
             // transaction, so recovery requires exactly that retained
@@ -778,7 +786,8 @@ fn anchor_journal(
                     let Ok(evidence) = super::parse_equivalence(&bytes) else {
                         continue;
                     };
-                    if super::equivalence::verify_execution_evidence(
+                    if super::equivalence::verify_execution_for(
+                        root,
                         &plan,
                         &coverage,
                         &assignment.generated_root,

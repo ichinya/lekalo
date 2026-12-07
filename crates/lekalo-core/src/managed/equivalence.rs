@@ -30,7 +30,7 @@
 //! incomplete gate, and only a fully supported matching corpus passes.
 //! Timing metrics and raw sources are never part of it.
 
-use super::canonical::output_paths;
+use super::canonical::{layout, Layout};
 use super::diagnostic;
 use super::wire::{ArtifactRole, Equivalence, EquivalenceVerdict, ScenarioOutcome};
 use super::{detail, DomainResult, EQUIVALENCE_FAILED, EQUIVALENCE_INCOMPLETE, INPUT_INVALID};
@@ -73,6 +73,43 @@ pub fn verify_execution_evidence(
     resolve_test_digest: &dyn Fn(&str) -> Option<String>,
     evidence: &Equivalence,
 ) -> Result<(), DomainResult> {
+    verify_execution_for(
+        std::path::Path::new("."),
+        plan,
+        coverage,
+        generated_root,
+        resolve_test_digest,
+        evidence,
+    )
+}
+
+pub(crate) fn verify_execution_for(
+    project: &std::path::Path,
+    plan: &super::wire::GenerationPlan,
+    coverage: &super::wire::Coverage,
+    generated_root: &str,
+    resolve_test_digest: &dyn Fn(&str) -> Option<String>,
+    evidence: &Equivalence,
+) -> Result<(), DomainResult> {
+    let layout = layout(project, &coverage.target)?;
+    verify_execution_with_layout(
+        &layout,
+        plan,
+        coverage,
+        generated_root,
+        resolve_test_digest,
+        evidence,
+    )
+}
+
+fn verify_execution_with_layout(
+    layout: &Layout,
+    plan: &super::wire::GenerationPlan,
+    coverage: &super::wire::Coverage,
+    generated_root: &str,
+    resolve_test_digest: &dyn Fn(&str) -> Option<String>,
+    evidence: &Equivalence,
+) -> Result<(), DomainResult> {
     if evidence.module != plan.modules[0] || evidence.target != plan.targets[0] {
         return Err(invalid("execution-subject"));
     }
@@ -88,7 +125,8 @@ pub fn verify_execution_evidence(
             .sample
             .value()
             .ok_or_else(|| invalid("execution-corpus"))?;
-        let Some((_, test_path)) = output_paths(generated_root, &coverage.module, requirement)
+        let Some((_, test_path)) =
+            layout.output_paths(generated_root, &coverage.module, requirement)
         else {
             return Err(invalid("execution-corpus"));
         };
@@ -136,6 +174,7 @@ pub fn verify_execution_evidence(
 /// generated tests, not to an independently observed execution. The offline
 /// gate consumes it with the explicit `caller-attested` evidence basis.
 fn retained_execution_evidence(
+    layout: &Layout,
     root: &std::path::Path,
     record: &super::wire::GenerationRecord,
     plan: &super::wire::GenerationPlan,
@@ -156,7 +195,9 @@ fn retained_execution_evidence(
         let Ok(evidence) = super::parse_equivalence(&bytes) else {
             continue;
         };
-        if verify_execution_evidence(plan, coverage, generated_root, &resolve, &evidence).is_ok() {
+        if verify_execution_with_layout(layout, plan, coverage, generated_root, &resolve, &evidence)
+            .is_ok()
+        {
             return Some(evidence);
         }
     }
@@ -272,30 +313,24 @@ pub fn adjudicate_for(root: &std::path::Path, bytes: &[u8]) -> DomainResult {
     // test that invokes the pinned handler on the pinned sample. Any other
     // retained object — a source file, a foreign snapshot, a zero hash —
     // is not scenario evidence.
-    let mut required: Vec<(String, String)> = record
-        .outputs
-        .iter()
-        .filter(|output| {
-            output.owner_module == evidence.module
-                && output.owner_target == evidence.target
-                && output.role == ArtifactRole::Test
-        })
-        .filter_map(|output| {
-            let name = output
-                .path
-                .rsplit('/')
-                .next()
-                .and_then(|file| file.strip_suffix(".test.ts"))?
-                .to_owned();
-            if name.is_empty() {
-                return None;
-            }
-            Some((
-                format!("{}.{}", evidence.module, name.replace('-', "_")),
-                output.digest.clone(),
-            ))
-        })
-        .collect();
+    let layout = match layout(root, &evidence.target) {
+        Ok(layout) => layout,
+        Err(error) => return error,
+    };
+    let mut required = Vec::new();
+    for output in record.outputs.iter().filter(|output| {
+        output.owner_module == evidence.module
+            && output.owner_target == evidence.target
+            && output.role == ArtifactRole::Test
+    }) {
+        let Some((_, name)) = layout.test.coordinate(&output.path) else {
+            return invalid("custody");
+        };
+        required.push((
+            format!("{}.{}", evidence.module, name.replace('-', "_")),
+            output.digest.clone(),
+        ));
+    }
     required.sort();
     if required.is_empty() {
         return invalid("custody");
@@ -345,7 +380,7 @@ pub fn adjudicate_for(root: &std::path::Path, bytes: &[u8]) -> DomainResult {
     // deterministic generated handler is exactly the pinned projection
     // applied to the pinned sample input — so a lying verdict over a
     // natively-failing artifact can never certify `match`.
-    let evidence_basis = match verify_executed_outcomes(root, &record, &evidence) {
+    let evidence_basis = match verify_executed_outcomes(&layout, root, &record, &evidence) {
         Ok(basis) => basis,
         Err(error) => return error,
     };
@@ -353,9 +388,10 @@ pub fn adjudicate_for(root: &std::path::Path, bytes: &[u8]) -> DomainResult {
 }
 
 /// The generated root the committed record rendered under, derived from
-/// its own test outputs (`<root>/test/<stem>.test.ts`): the coordinate
+/// its own test outputs and the selected renderer's layout: the coordinate
 /// [`verify_execution_evidence`] resolves test digests for.
 fn generated_root_of(
+    layout: &Layout,
     record: &super::wire::GenerationRecord,
     module: &str,
     target: &str,
@@ -369,9 +405,9 @@ fn generated_root_of(
                 && output.role == ArtifactRole::Test
         })
         .find_map(|output| {
-            output
-                .path
-                .rsplit_once("/test/")
+            layout
+                .test
+                .coordinate(&output.path)
                 .map(|(root, _)| root.to_owned())
         })
 }
@@ -383,6 +419,7 @@ fn generated_root_of(
 /// authenticated plan pin, whose coverage pin resolves the retained
 /// coverage object by its own canonical digest.
 fn verify_executed_outcomes(
+    layout: &Layout,
     root: &std::path::Path,
     record: &super::wire::GenerationRecord,
     evidence: &Equivalence,
@@ -411,7 +448,8 @@ fn verify_executed_outcomes(
         // the retained ones — a caller cannot upgrade a bound verdict with
         // receipts no committed transaction vouched for. Without retained
         // evidence the verdict stays incomplete.
-        let Some(generated_root) = generated_root_of(record, &evidence.module, &evidence.target)
+        let Some(generated_root) =
+            generated_root_of(layout, record, &evidence.module, &evidence.target)
         else {
             return Err(diagnostic::failure(
                 EQUIVALENCE_INCOMPLETE,
@@ -419,7 +457,7 @@ fn verify_executed_outcomes(
             ));
         };
         let Some(retained) =
-            retained_execution_evidence(root, record, &plan, &coverage, &generated_root)
+            retained_execution_evidence(layout, root, record, &plan, &coverage, &generated_root)
         else {
             return Err(diagnostic::failure(
                 EQUIVALENCE_INCOMPLETE,
