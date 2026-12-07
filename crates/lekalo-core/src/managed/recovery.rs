@@ -735,13 +735,29 @@ fn anchor_journal(
         TransactionAction::Apply => {
             let record = anchored_record(root, transaction, committed)?;
             let plan_digest = transaction.plan_digest.value().ok_or_else(unanchored)?;
-            if *plan_digest != record.plan_digest {
-                return Err(unanchored());
-            }
-            let plan = history::plan(root, &record.plan_digest).map_err(|_| unanchored())?;
-            // The custody the apply ran from, and the exact relationship
-            // the minted record bears to it (r6-r7, codex F1).
-            let base = base_custody(root, &record, committed)?;
+            let plan = history::plan(root, plan_digest).map_err(|_| unanchored())?;
+            // A no-op keeps its stable generation and the original record.
+            // Its confirmed subject proof names the later plan. Requalify that
+            // plan against the committed generation it actually ran from.
+            let repeated = committed
+                .is_some_and(|current| current.generation_digest == record.generation_digest)
+                && plan
+                    .before_manifest
+                    .value()
+                    .is_some_and(|base| base.generation_digest == record.generation_digest)
+                && plan
+                    .outputs
+                    .iter()
+                    .all(|output| output.action == super::wire::OutputAction::Unchanged)
+                && super::equivalence::proof_names_plan(root, &record.generation_digest, &plan);
+            let base = if repeated {
+                Some(record.clone())
+            } else {
+                if *plan_digest != record.plan_digest {
+                    return Err(unanchored());
+                }
+                base_custody(root, &record, committed)?
+            };
             plan_matches_record(&plan, &record, base.as_ref())?;
             // The retained plan must re-derive from live, caller-owned,
             // digest-pinned evidence (r6-r7, devin F2 / codex F1+F2):
@@ -771,14 +787,10 @@ fn anchor_journal(
             // (r6 codex F4): the interrupted apply retained it inside the
             // transaction, so recovery requires exactly that retained
             // document before its journal may anchor.
-            if coverage.extensions.iter().any(|check| check.validated) {
-                let retained = super::equivalence::retained_execution(
-                    root,
-                    &record.generation_digest,
-                    &coverage.module,
-                    &coverage.target,
-                )
-                .ok_or_else(unanchored)?;
+            if let Some(retained) =
+                super::equivalence::recovery_execution(root, &record.generation_digest, &plan)
+                    .map_err(|_| unanchored())?
+            {
                 let resolve = |id: &str| {
                     inventory
                         .iter()
@@ -790,6 +802,8 @@ fn anchor_journal(
                 };
                 super::equivalence::verify_execution(&plan, &coverage, &resolve, &retained)
                     .map_err(|_| unanchored())?;
+            } else if coverage.extensions.iter().any(|check| check.validated) {
+                return Err(unanchored());
             }
             let planned: std::collections::BTreeSet<&str> = plan
                 .outputs

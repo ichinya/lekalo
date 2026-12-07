@@ -131,39 +131,132 @@ pub(crate) fn verify_execution(
     Ok(())
 }
 
-fn execution_coordinate(generation: &str, module: &str, target: &str) -> String {
-    let key = super::hash(&(generation, module, target));
-    super::history::custody_logical(&format!("executions/{}", &key[7..]))
+#[derive(Clone, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SubjectProof {
+    plan_digest: String,
+    execution_digest: Option<String>,
 }
 
-/// The confirmed apply associates one execution object with its exact
-/// generation and subject. A no-op apply may attach a later native test run.
-pub(crate) fn retain_execution(
+type ProofIndex =
+    std::collections::BTreeMap<String, std::collections::BTreeMap<String, SubjectProof>>;
+
+fn proof_path(generation: &str) -> Result<String, DomainResult> {
+    if !super::pin(generation) {
+        return Err(invalid("execution-generation"));
+    }
+    Ok(super::history::custody_logical(&format!(
+        "executions/{}",
+        &generation[7..]
+    )))
+}
+
+fn read_proofs(root: &Path, generation: &str) -> Result<ProofIndex, DomainResult> {
+    match super::fs::read_file(root, &proof_path(generation)?)
+        .map_err(|_| invalid("execution-index"))?
+    {
+        Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| invalid("execution-index")),
+        None => Ok(ProofIndex::default()),
+    }
+}
+
+impl SubjectProof {
+    fn evidence(&self, root: &Path) -> Option<Equivalence> {
+        let bytes = super::history::object(root, self.execution_digest.as_deref()?).ok()?;
+        super::parse_equivalence(&bytes).ok()
+    }
+}
+
+/// Keep each scope's reviewed plan with its execution evidence. A scoped
+/// apply preserves all other modules' outputs and their originating proofs.
+/// A no-op can attach evidence without changing the generation identity.
+pub(crate) fn retain_proofs(
     root: &Path,
     generation: &str,
-    module: &str,
-    target: &str,
-    bytes: &[u8],
+    previous: Option<&super::wire::GenerationRecord>,
+    plan: &super::wire::GenerationPlan,
+    bytes: Option<&[u8]>,
 ) -> Result<(), DomainResult> {
-    let pin = super::history::write_object(root, bytes)?;
+    let mut proofs = match previous {
+        Some(record) => read_proofs(root, &record.generation_digest)?,
+        None => ProofIndex::default(),
+    };
+    let module = &plan.modules[0];
+    let target = &plan.targets[0];
+    let targets = proofs.entry(module.clone()).or_default();
+    let execution_digest = match bytes {
+        Some(bytes) => Some(super::history::write_object(root, bytes)?),
+        None => targets.get(target).and_then(|prior| {
+            let prior_plan = super::history::plan(root, &prior.plan_digest).ok()?;
+            let prior_run = prior.evidence(root)?;
+            (prior_plan.coverage_digest == plan.coverage_digest
+                && prior_run.module == *module
+                && prior_run.target == *target
+                && prior_run.implementation_digest == implementation_digest(plan))
+            .then(|| prior.execution_digest.clone())
+            .flatten()
+        }),
+    };
+    targets.insert(
+        target.clone(),
+        SubjectProof {
+            plan_digest: plan.plan_digest.clone(),
+            execution_digest,
+        },
+    );
     super::fs::write_staged(
         root,
-        &execution_coordinate(generation, module, target),
+        &proof_path(generation)?,
         &super::history::custody_logical("executions/pending"),
-        pin.as_bytes(),
+        &serde_json::to_vec(&proofs).expect("typed execution index"),
     )
 }
 
-pub(crate) fn retained_execution(
+fn subject_proof(
     root: &Path,
     generation: &str,
     module: &str,
     target: &str,
-) -> Option<Equivalence> {
-    let pin =
-        super::fs::read_file(root, &execution_coordinate(generation, module, target)).ok()??;
-    let bytes = super::history::object(root, std::str::from_utf8(&pin).ok()?).ok()?;
-    super::parse_equivalence(&bytes).ok()
+) -> Option<SubjectProof> {
+    read_proofs(root, generation)
+        .ok()?
+        .get_mut(module)?
+        .remove(target)
+}
+
+pub(crate) fn proof_names_plan(
+    root: &Path,
+    generation: &str,
+    plan: &super::wire::GenerationPlan,
+) -> bool {
+    subject_proof(root, generation, &plan.modules[0], &plan.targets[0])
+        .is_some_and(|proof| proof.plan_digest == plan.plan_digest)
+}
+
+/// Older unbound generations may have no index. A present execution pin
+/// must resolve before recovery can publish an attested generation.
+pub(crate) fn recovery_execution(
+    root: &Path,
+    generation: &str,
+    plan: &super::wire::GenerationPlan,
+) -> Result<Option<Equivalence>, DomainResult> {
+    let proofs = read_proofs(root, generation)?;
+    let Some(proof) = proofs
+        .get(&plan.modules[0])
+        .and_then(|targets| targets.get(&plan.targets[0]))
+    else {
+        return Ok(None);
+    };
+    if proof.plan_digest != plan.plan_digest {
+        return Err(invalid("execution-plan"));
+    }
+    if proof.execution_digest.is_none() {
+        return Ok(None);
+    }
+    proof
+        .evidence(root)
+        .map(Some)
+        .ok_or_else(|| invalid("execution-object"))
 }
 
 /// The digest over the **live** implementation inventory of one module:
@@ -212,13 +305,15 @@ pub(crate) fn live_implementation_digest_for_test(
 }
 
 /// Adjudicate one equivalence evidence document against the exact
-/// committed generation (read-only; `None` custody keeps the pure bytes
-/// behavior for detached callers).
+/// committed generation and its retained execution evidence.
 pub fn adjudicate_for(root: &std::path::Path, bytes: &[u8]) -> DomainResult {
     let evidence: Equivalence = match super::parse_equivalence(bytes) {
         Ok(evidence) => evidence,
         Err(error) => return error,
     };
+    if let Err(error) = super::history::assert_reconciled(root) {
+        return error;
+    }
     let Some(current) = (match super::history::current(root) {
         Ok(Some(current)) => Some(current),
         Ok(None) => None,
@@ -339,7 +434,15 @@ pub fn adjudicate_for(root: &std::path::Path, bytes: &[u8]) -> DomainResult {
         return verdict;
     }
     let missing = || diagnostic::failure(EQUIVALENCE_INCOMPLETE, &detail("execution"));
-    let Ok(plan) = super::history::plan(root, &record.plan_digest) else {
+    let Some(proof) = subject_proof(
+        root,
+        &record.generation_digest,
+        &evidence.module,
+        &evidence.target,
+    ) else {
+        return missing();
+    };
+    let Ok(plan) = super::history::plan(root, &proof.plan_digest) else {
         return missing();
     };
     let Ok(coverage) = super::history::coverage(root, &plan.coverage_digest) else {
@@ -365,13 +468,7 @@ pub fn adjudicate_for(root: &std::path::Path, bytes: &[u8]) -> DomainResult {
     {
         return diagnostic::failure(EQUIVALENCE_FAILED, &detail("execution"));
     }
-    let retained = retained_execution(
-        root,
-        &record.generation_digest,
-        &evidence.module,
-        &evidence.target,
-    );
-    let Some(retained) = retained else {
+    let Some(retained) = proof.evidence(root) else {
         return missing();
     };
     if retained.implementation_digest != live_digest
