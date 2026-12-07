@@ -84,7 +84,7 @@ assert.deepEqual(plan.outputs.map((output) => output.action), ['create', 'create
 writeFileSync(join(project, 'plan.json'), JSON.stringify(plan, null, 2) + '\n');
 const applied = invoke([
   'apply', '--plan', 'plan.json', '--coverage', 'coverage.json',
-  '--ownership', 'ownership.json', '--confirm', plan.planDigest,
+  '--ownership', 'ownership.json', '--confirm', plan.planDigest, '--execution', 'equivalence.json',
 ], 'valid');
 
 // The complete deterministic inventory matches the committed oracle.

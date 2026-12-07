@@ -1,7 +1,7 @@
 //! Managed unit tests: closed parsing, deterministic rendering, plan
 //! identity, preflight refusals, staged apply, and exact restoration.
 
-use super::canonical::{camel, render_inventory, requirement_name};
+use super::canonical::{render_for, requirement_name};
 use super::coverage;
 use super::history;
 use super::plan::{self, BeforeState, Recorded};
@@ -279,11 +279,22 @@ fn managed_authority_refuses_a_compilable_but_semantically_invalid_model() {
 
 #[test]
 fn canonical_renderer_is_byte_stable_and_ordered() {
+    let project = tempfile::tempdir().expect("renderer project");
     let coverage = coverage_doc();
-    let first =
-        render_inventory(&coverage, "apps/planner/gen", &test_semantics()).expect("inventory");
-    let second =
-        render_inventory(&coverage, "apps/planner/gen", &test_semantics()).expect("inventory");
+    let first = render_for(
+        project.path(),
+        &coverage,
+        "apps/planner/gen",
+        &test_semantics(),
+    )
+    .expect("inventory");
+    let second = render_for(
+        project.path(),
+        &coverage,
+        "apps/planner/gen",
+        &test_semantics(),
+    )
+    .expect("inventory");
     assert_eq!(first, second);
     assert_eq!(
         first.len(),
@@ -315,7 +326,6 @@ fn name_helpers_follow_the_ledger_spelling() {
         Some("focus_task")
     );
     assert_eq!(requirement_name("planner", "other.focus_task"), None);
-    assert_eq!(camel("focus_task"), "focusTask");
 }
 
 #[test]
@@ -414,6 +424,7 @@ fn empty_before() -> BeforeState {
 
 #[test]
 fn plan_identity_is_deterministic_and_order_insensitive() {
+    let project = tempfile::tempdir().expect("renderer project");
     let ownership = ownership_doc();
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
@@ -430,7 +441,8 @@ fn plan_identity_is_deterministic_and_order_insensitive() {
     ];
     let mut closure_b = closure_a.clone();
     closure_b.reverse();
-    let plan_a = plan::build(
+    let plan_a = plan::build_for(
+        project.path(),
         PlanAction::Promotion,
         &admitted,
         &coverage_doc(),
@@ -442,7 +454,8 @@ fn plan_identity_is_deterministic_and_order_insensitive() {
         &test_semantics(),
     )
     .expect("plan");
-    let plan_b = plan::build(
+    let plan_b = plan::build_for(
+        project.path(),
         PlanAction::Promotion,
         &admitted,
         &coverage_doc(),
@@ -464,7 +477,8 @@ fn plan_identity_is_deterministic_and_order_insensitive() {
         .iter()
         .all(|output| output.action == OutputAction::Create));
     // A changed coverage pin changes the reviewed identity.
-    let plan_c = plan::build(
+    let plan_c = plan::build_for(
+        project.path(),
         PlanAction::Promotion,
         &admitted,
         &coverage_doc(),
@@ -481,6 +495,7 @@ fn plan_identity_is_deterministic_and_order_insensitive() {
 
 #[test]
 fn preflight_names_the_moved_pin() {
+    let project = tempfile::tempdir().expect("renderer project");
     let ownership = ownership_doc();
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
@@ -504,7 +519,8 @@ fn preflight_names_the_moved_pin() {
         "apps/planner/gen/src/focus-task.ts".to_owned(),
         "sha256:3333333333333333333333333333333333333333333333333333333333333333".to_owned(),
     );
-    let error = plan::build(
+    let error = plan::build_for(
+        project.path(),
         PlanAction::Regeneration,
         &admitted,
         &coverage_doc(),
@@ -521,7 +537,8 @@ fn preflight_names_the_moved_pin() {
         Some("managed.generated-drift")
     );
     // With a clean before-state the plan builds; a moved input pin is stale.
-    let built = plan::build(
+    let built = plan::build_for(
+        project.path(),
         PlanAction::Regeneration,
         &admitted,
         &coverage_doc(),
@@ -561,7 +578,8 @@ fn apply_transaction_is_recoverable_and_exact() {
         path: "model/planner.model.json".to_owned(),
         digest: digest(model),
     }];
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -668,7 +686,8 @@ fn apply_transaction_is_recoverable_and_exact() {
         );
         before.actual.insert(output.path.clone(), digest(&bytes));
     }
-    let rebuilt = plan::build(
+    let rebuilt = plan::build_for(
+        &root,
         PlanAction::Regeneration,
         &admitted,
         &coverage,
@@ -826,7 +845,8 @@ fn rollback_restores_the_exact_previous_generation() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let first = plan::build(
+    let first = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -858,7 +878,8 @@ fn rollback_restores_the_exact_previous_generation() {
     // A second generation over changed inputs replaces the inventory.
     let model_v2 = b"{ \"planner\": true, \"v\": 2 }\n";
     write_input(&root, "model/planner.model.json", model_v2);
-    let second = plan::build(
+    let second = plan::build_for(
+        &root,
         PlanAction::Regeneration,
         &admitted,
         &coverage,
@@ -1092,7 +1113,8 @@ fn tampered_records_are_refused_without_touching_files() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -1176,7 +1198,8 @@ fn interrupted_publication_recovers_to_a_defined_state() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -1263,7 +1286,8 @@ fn resolve_confirmation_binds_the_drifted_before_state() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -1351,7 +1375,8 @@ fn forged_recovery_journal_never_deletes_maintained_files() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -1429,7 +1454,8 @@ fn forged_plan_edits_never_overwrite_unclaimed_files() {
         "apps/planner/gen/src/focus-task.ts".to_owned(),
         digest(b"// maintained handler\n"),
     );
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -1469,7 +1495,8 @@ fn rehashed_records_never_authorize_restore_outside_ownership() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -1550,7 +1577,8 @@ fn zero_hash_equivalence_scenarios_are_missing_evidence_never_match() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -1652,6 +1680,7 @@ fn hash_correct_binding_without_the_export_is_unresolved() {
 
 #[test]
 fn rendered_implementations_invoke_resolved_bindings() {
+    let project = tempfile::tempdir().expect("renderer project");
     // The generated implementation imports and calls the resolved binding
     // (finding 6): the hook is live in the handler, not test-only.
     let mut coverage = coverage_doc();
@@ -1662,8 +1691,13 @@ fn rendered_implementations_invoke_resolved_bindings() {
         contract_digest: digest(&bytes),
         validated: true,
     });
-    let inventory =
-        render_inventory(&coverage, "apps/planner/gen", &test_semantics()).expect("inventory");
+    let inventory = render_for(
+        project.path(),
+        &coverage,
+        "apps/planner/gen",
+        &test_semantics(),
+    )
+    .expect("inventory");
     let handler = inventory
         .iter()
         .find(|artifact| artifact.path == "apps/planner/gen/src/focus-task.ts")
@@ -1695,7 +1729,8 @@ fn broken_or_missing_live_authority_refuses_rollback() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -1725,7 +1760,8 @@ fn broken_or_missing_live_authority_refuses_rollback() {
     // A second generation so the destination differs from the current one.
     let model_v2 = b"{ \"planner\": true, \"v\": 2 }\n";
     write_input(&root, "model/planner.model.json", model_v2);
-    let second = plan::build(
+    let second = plan::build_for(
+        &root,
         PlanAction::Regeneration,
         &admitted,
         &coverage,
@@ -1860,7 +1896,8 @@ fn recovery_keeps_the_committed_public_manifest() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -1929,7 +1966,8 @@ fn stale_recovery_lock_clear_never_escapes_the_project() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -1992,7 +2030,8 @@ fn apply_first_generation(root: &std::path::Path) -> super::wire::GenerationPlan
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let built = plan::build(
+    let built = plan::build_for(
+        root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -2273,7 +2312,8 @@ fn rollback_recreates_outputs_deleted_by_a_later_generation() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let second = plan::build(
+    let second = plan::build_for(
+        &root,
         PlanAction::Regeneration,
         &admitted,
         &coverage,
@@ -2421,8 +2461,8 @@ fn equivalence_fails_on_live_drift_even_with_correct_evidence() {
         verdict: EquivalenceVerdict::Match,
     };
     let bytes = serde_json::to_vec(&evidence).expect("wire");
-    let matched = super::equivalence::adjudicate_for(&root, &bytes);
-    assert_eq!(matched.status(), Status::Valid, "{matched:?}");
+    let unattested = super::equivalence::adjudicate_for(&root, &bytes);
+    assert_eq!(unattested.status(), Status::Unsupported, "{unattested:?}");
     // Manual drift of one handler fails the gate.
     write_input(&root, "apps/planner/gen/src/focus-task.ts", b"// drifted\n");
     let drifted = super::equivalence::adjudicate_for(&root, &bytes);
@@ -2640,7 +2680,8 @@ fn minted_rollback_plan_never_bounds_recovery() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let second = plan::build(
+    let second = plan::build_for(
+        &root,
         PlanAction::Regeneration,
         &admitted,
         &coverage,
@@ -2944,6 +2985,7 @@ fn export_clauses_and_paren_initializers_require_callables() {
 /// Model-derived, so `to` must equal the Model-side `from` name.
 #[test]
 fn projection_to_renames_are_model_refused() {
+    let project = tempfile::tempdir().expect("renderer project");
     let authority = super::authority::Authority {
         model_digest: PIN_A.to_owned(),
         ir_digest: PIN_B.to_owned(),
@@ -3002,8 +3044,13 @@ fn projection_to_renames_are_model_refused() {
     );
     // The emitted bytes really are projection-named: a rename would move
     // them under identical authority pins.
-    let inventory =
-        render_inventory(&renamed, "apps/planner/gen", &test_semantics()).expect("inventory");
+    let inventory = render_for(
+        project.path(),
+        &renamed,
+        "apps/planner/gen",
+        &test_semantics(),
+    )
+    .expect("inventory");
     let handler = String::from_utf8(
         inventory
             .iter()
@@ -3031,7 +3078,8 @@ fn forged_provenance_pins_never_commit() {
     let target = &assignment.targets[0];
     let build_plan = |coverage: &Coverage| {
         let admitted = coverage::admit(assignment, target, coverage).expect("admission");
-        plan::build(
+        plan::build_for(
+            &root,
             PlanAction::Promotion,
             &admitted,
             coverage,
@@ -3144,7 +3192,8 @@ fn equivalence_lying_verdicts_over_failing_samples_refuse() {
         ledger_requirements: coverage.requirements.len(),
         extensions: Vec::new(),
     };
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admission,
         &coverage,
@@ -3299,7 +3348,8 @@ fn under_lock_model_source_drift_refuses_the_apply() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let built = plan::build(
+    let built = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -3379,7 +3429,8 @@ fn apply_changed_generation(root: &std::path::Path, title: &str) -> String {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let built = plan::build(
+    let built = plan::build_for(
+        root,
         PlanAction::Regeneration,
         &admitted,
         &coverage,
@@ -4150,7 +4201,8 @@ fn equivalence_refuses_repinned_drift_phantom_rows_and_bound_coverage() {
         "model/planner.model.json",
         b"{ \"planner\": true }\n",
     );
-    let built = plan::build(
+    let built = plan::build_for(
+        &bound_root,
         PlanAction::Promotion,
         &admitted,
         &coverage,
@@ -4259,7 +4311,7 @@ fn equivalence_refuses_repinned_drift_phantom_rows_and_bound_coverage() {
     }
     let execution_bytes = serde_json::to_vec(&bound_evidence_of(
         &plan_test_digest,
-        PIN_A.to_owned(),
+        super::equivalence::implementation_digest(&built),
         PIN_A.to_owned(),
     ))
     .expect("wire");
@@ -4419,6 +4471,7 @@ fn adapter_string_tokens_never_prove_capability() {
 /// interface.
 #[test]
 fn model_types_pin_the_rendered_interface() {
+    let project = tempfile::tempdir().expect("renderer project");
     let mut authority = test_authority();
     // The Model declares focus_task's returned title as a string.
     let string_semantics = test_semantics();
@@ -4453,8 +4506,13 @@ fn model_types_pin_the_rendered_interface() {
         }
     }
     assert!(super::authority::semantics_match(&flipped, &authority).is_ok());
-    let inventory =
-        render_inventory(&flipped, "apps/planner/gen", &authority.semantics).expect("inventory");
+    let inventory = render_for(
+        project.path(),
+        &flipped,
+        "apps/planner/gen",
+        &authority.semantics,
+    )
+    .expect("inventory");
     let handler = String::from_utf8(
         inventory
             .iter()
@@ -4485,7 +4543,13 @@ fn model_types_pin_the_rendered_interface() {
         Status::Unsupported
     );
     assert!(
-        render_inventory(&flipped, "apps/planner/gen", &untypeable.semantics).is_err(),
+        render_for(
+            project.path(),
+            &flipped,
+            "apps/planner/gen",
+            &untypeable.semantics
+        )
+        .is_err(),
         "the renderer refuses a field the Model cannot type"
     );
     let _ = string_semantics;
@@ -4497,6 +4561,7 @@ fn model_types_pin_the_rendered_interface() {
 /// own minted bytes are the only new custody a mutation may create.
 #[test]
 fn planted_custody_records_and_manifests_are_conflicts() {
+    let project = tempfile::tempdir().expect("renderer project");
     // Derive the exact first-generation custody in a sibling root, then
     // replant altered versions under the same names before the apply.
     let source = project_root("r6-plant-source");
@@ -4538,7 +4603,8 @@ fn planted_custody_records_and_manifests_are_conflicts() {
     // CLI plan — see `apply_first_generation`).
     let ownership_bytes = serde_json::to_vec(&ownership).expect("wire");
     write_input(&target, "ownership.json", &ownership_bytes);
-    let built = plan::build(
+    let built = plan::build_for(
+        project.path(),
         PlanAction::Promotion,
         &admitted,
         &coverage_doc(),
@@ -4907,7 +4973,8 @@ fn forged_first_publication_never_deletes_outside_declared_roots() {
     let assignment = &ownership.modules[0];
     let target = &assignment.targets[0];
     let admitted = coverage::admit(assignment, target, &coverage).expect("admission");
-    let mut minted = plan::build(
+    let mut minted = plan::build_for(
+        &root,
         PlanAction::Promotion,
         &admitted,
         &coverage,

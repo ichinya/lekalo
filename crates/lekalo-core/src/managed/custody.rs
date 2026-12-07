@@ -85,6 +85,40 @@ pub fn retained_manifest(root: &Path, generation: &str) -> Result<Vec<u8>, Domai
     }
 }
 
+/// Resolve a generation's recorded paths to their semantic requirements using
+/// its verified manifest, independent of the currently configured renderer.
+pub(crate) fn recorded_owners(
+    root: &Path,
+    record: &super::wire::GenerationRecord,
+) -> Result<std::collections::BTreeMap<String, String>, DomainResult> {
+    let bytes = retained_manifest(root, &record.generation_digest)?;
+    let manifest =
+        ArtifactManifest::parse_canonical(&bytes).map_err(|_| invalid("manifest-read"))?;
+    let entries: std::collections::BTreeMap<_, _> = manifest
+        .artifacts()
+        .iter()
+        .map(|entry| (entry.key().path().as_str(), entry))
+        .collect();
+    record
+        .outputs
+        .iter()
+        .map(|output| {
+            let entry = entries
+                .get(output.path.as_str())
+                .ok_or_else(|| invalid("manifest-bijection"))?;
+            if entry.content().as_str() != output.digest
+                || entry.key().kind() != artifact_kind(output.role, &output.path)
+            {
+                return Err(invalid("manifest-bijection"));
+            }
+            Ok((
+                output.path.clone(),
+                entry.key().semantic_owner().as_str().to_owned(),
+            ))
+        })
+        .collect()
+}
+
 /// The closed artifact kind of one managed output role.
 fn artifact_kind(role: ArtifactRole, path: &str) -> ArtifactKind {
     match role {

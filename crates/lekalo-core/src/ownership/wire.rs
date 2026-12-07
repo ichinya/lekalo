@@ -45,6 +45,10 @@ pub struct Request {
     pub inputs: Vec<String>,
     pub coverage: Option<String>,
     pub declaration: Option<String>,
+    /// Maintained entry points keyed by semantic ID. When omitted the local
+    /// semantic name is passed verbatim to the project runner.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub native_symbols: std::collections::BTreeMap<String, String>,
     pub unknown_behavior: Vec<String>,
     pub runner: Runner,
 }

@@ -16,6 +16,7 @@ pub struct Rendered {
     pub path: String,
     pub role: ArtifactRole,
     pub requirement: String,
+    pub native_symbol: Option<String>,
     pub bytes: Vec<u8>,
 }
 
@@ -60,6 +61,7 @@ pub struct ArtifactPattern {
 impl ArtifactPattern {
     fn valid(&self) -> bool {
         super::rel_path(&self.directory)
+            && crate::artifacts::types::ArtifactPath::parse(&self.path("gen", "item")).is_some()
             && !self.suffix.is_empty()
             && self.suffix.len() <= 32
             && self.suffix.starts_with(['.', '_', '-'])
@@ -98,11 +100,19 @@ pub struct Layout {
 }
 
 fn select(project: &Path, target: &str) -> Result<Service, DomainResult> {
-    if !crate::target_protocol::scopes::is_token(target) {
+    if !super::token(target) {
         return Err(invalid("renderer-target"));
     }
-    services::one(project, &format!("managed/{target}"))
-        .map_err(|error| diagnostic::failure(CAPABILITY_GAP, &detail(&error.detail)))
+    let role = format!("managed/{target}");
+    let renderer = services::one(project, &role)
+        .map_err(|error| diagnostic::failure(CAPABILITY_GAP, &detail(&error.detail)))?;
+    if renderer.id != role {
+        return Err(diagnostic::failure(
+            CAPABILITY_GAP,
+            &detail("renderer-target"),
+        ));
+    }
+    Ok(renderer)
 }
 
 impl Layout {
@@ -200,6 +210,8 @@ struct Reply {
 #[serde(deny_unknown_fields)]
 struct ArtifactPair {
     id: String,
+    #[serde(rename = "nativeSymbol")]
+    native_symbol: Option<String>,
     implementation: String,
     test: String,
 }
@@ -222,6 +234,7 @@ pub fn render_for(
     if !super::rel_path(root) {
         return Err(invalid("generated-root"));
     }
+    super::fs::check_output_directory(project, root)?;
     let selected: Vec<_> = coverage
         .requirements
         .iter()
@@ -247,7 +260,12 @@ pub fn render_for(
     let mut outputs = Vec::new();
     let mut paths = BTreeSet::new();
     for (r, pair) in selected.into_iter().zip(reply.artifacts) {
-        if r.id != pair.id {
+        if r.id != pair.id
+            || pair
+                .native_symbol
+                .as_deref()
+                .is_some_and(|symbol| !super::token(symbol))
+        {
             return Err(invalid("renderer-inventory"));
         }
         let name =
@@ -261,7 +279,10 @@ pub fn render_for(
             (ArtifactRole::Test, &layout.test, pair.test),
         ] {
             let path = pattern.path(root, name);
-            if !super::rel_path(&path) || !paths.insert(path.to_ascii_lowercase()) {
+            if !super::rel_path(&path)
+                || crate::artifacts::types::ArtifactPath::parse(&path).is_none()
+                || !paths.insert(path.clone())
+            {
                 return Err(invalid("renderer-path"));
             }
             if content.is_empty() || content.len() > RENDER_LIMIT {
@@ -270,6 +291,7 @@ pub fn render_for(
             outputs.push(Rendered {
                 path,
                 requirement: r.id.clone(),
+                native_symbol: pair.native_symbol.clone(),
                 role,
                 bytes: content.into_bytes(),
             });
@@ -289,6 +311,16 @@ mod tests {
             suffix: "_spec.src".into(),
         };
         assert!(test.valid());
+        assert!(!ArtifactPattern {
+            directory: "Tests".into(),
+            suffix: ".src".into()
+        }
+        .valid());
+        assert!(!ArtifactPattern {
+            directory: "checks".into(),
+            suffix: ".SRC".into()
+        }
+        .valid());
         let path = test.path("gen/module", "complete_task");
         assert_eq!(path, "gen/module/checks/unit/complete-task_spec.src");
         assert_eq!(

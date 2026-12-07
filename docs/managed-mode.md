@@ -79,18 +79,18 @@ behavior of their bodies.
 
 The project selects one `managed/<target>` service in `lekalo.yaml`, then pins it with `lekalo runtime lock --project .`. The target name must match the ownership assignment. For example, an installed renderer for a target named `zen` can be selected as follows.
 
-```yaml
-schema: lekalo/runtime-config/v1
-components: {}
-services:
-  managed/zen:
-    command: [zen-managed-renderer]
+```json
+{
+  "schema": "lekalo/runtime-config/v1",
+  "components": {},
+  "services": {"managed/zen": {"command": ["zen-managed-renderer"]}}
+}
 ```
 
 The service uses the [runtime process protocol](external-services.md). It advertises `managed.layout` and `managed.render` in its description. A missing renderer produces a capability gap before the host writes generated files.
 
 - `managed.layout` returns the relative directory and filename suffix for each of the two roles, `implementation` and `test`. The host joins these to the reviewed generated root and the requirement's portable stem.
-- `managed.render` receives the module, target, recipe, generated root, extensions and ordered requirements. Each requirement carries its semantic id, local name, projected fields with Model types, and input/output samples as ordered field names and canonical JSON scalar spellings.
+- `managed.render` receives the module, target, recipe, generated root, extensions and ordered requirements. For ownership transitions each returned artifact pair supplies a portable `nativeSymbol` naming its exported entry point. Each requirement carries its semantic id, local name, projected fields with Model types, and input/output samples as ordered field names and canonical JSON scalar spellings.
 - The response contains an `artifacts` array with one row per requested id in order. Each row supplies the implementation and test as UTF-8 strings. The host checks the inventory and bounds, hashes the bytes, and owns writes and rollback.
 
 The [TypeScript runtime package](https://github.com/ichinya/lekalo-typescript) ships the planner renderer. Projects with existing managed output must select its matching renderer before replanning or applying changes.
@@ -123,10 +123,10 @@ execute, so its commit additionally requires `--execution <file>`: an
 equivalence-shaped document pinning every rendered scenario's exact
 generated-test digest with its observed outcome (the reviewed sample
 expectation, which is what the generated test itself asserts). The
-evidence is verified against the staged inventory and retained as a
-custody object inside the transaction; previews stay free, and the
-equivalence gate consumes the retained evidence for bound coverages
-instead of refusing `bound-execution` forever.
+`implementationDigest` covers the ordered path and after-digest of every
+staged implementation and test. Confirmed apply retains the attestation
+under the generation and subject. Unbound projects may build and run their
+tests first, then supply `--execution` on a confirmed no-op plan.
 Publication is one recoverable transaction: the journal under
 `.lekalo/generated/manifests/managed/transactions/` moves through
 `prepared`, `publishing`, and `committed`; content-addressed snapshots under
@@ -173,16 +173,14 @@ Timing metrics and raw sources are never part of the evidence.
 
 ### Native-run attestation boundary
 
-For an **unbound** generation the offline core recomputes the deterministic
-projection from pinned coverage; a `match` receipt reports
-`evidenceBasis: "projection-recomputed"`. This is not a native runtime run.
-For a **bound** generation, `--execution` is a **caller-supplied native-run
-attestation**: the core verifies exact generated-test pins, complete scenario
-coverage, and outcome digests against the reviewed expectations. It does
-**not** launch the tests, authenticate their producer, or observe hook
-execution. Retaining the document in custody does not strengthen that trust
-boundary: the bound `match` receipt reports `evidenceBasis: "caller-attested"`.
-Detached evidence adjudication is likewise caller-attested.
+`--execution` supplies a **caller-supplied native-run attestation**.
+The host checks implementation bytes, each retained test's semantic owner and
+digest, complete scenario coverage and observed outcomes against the reviewed
+expectations. It does **not** launch the tests or authenticate their producer.
+A successful receipt reports `evidenceBasis: "caller-attested"`. Missing
+execution evidence yields `managed.equivalence-incomplete` for every renderer.
+The generation's retained manifest supplies the original layout during
+adjudication, including after a renderer is replaced or removed.
 
 A fabricated but internally consistent document can claim `match` even for
 a throwing hook. The operator must independently execute and review every

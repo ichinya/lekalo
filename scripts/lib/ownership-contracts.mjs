@@ -16,6 +16,7 @@ const claim = object({binding,digest,lifecycle:{enum:['generated','scaffolded']}
 const pin = object({path,digest:nullable(digest)});
 const request = object({schemaVersion:header('ownership-transition-request'),module:token,symbol:nullable(token),to:mode,
   inputs:list(path),coverage:nullable(path),declaration:nullable(path),unknownBehavior:list(token),runner});
+request.properties.nativeSymbols = {type:'object',maxProperties:512,propertyNames:token,additionalProperties:token};
 const edit = object({path,before:nullable(digest),after:nullable(digest),beforeContent:nullable({type:'string',maxLength:8388608}),content:nullable({type:'string',maxLength:8388608})});
 const semanticChange = object({kind:literal('ownership.mode-changed'),subject:token,from:mode,to:mode});
 const plan = object({schemaVersion:header('ownership-transition-plan'),planDigest:digest,project:token,request,from:mode,

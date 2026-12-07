@@ -57,6 +57,7 @@ console.log(JSON.stringify(observed));\n`);
   const expected = corpus.map(row => ({scenario: row.id, output: row.expected, error: null, state: null, effects: [], authorization: null, transaction: null}));
   return { stage, request: {
     schemaVersion: 'lekalo/ownership-transition-request/v1.0.0', module: 'planner', symbol: null, to: 'contracted',
+    nativeSymbols: Object.fromEntries(functions.map(([id, name]) => [`planner.${id}`, name])),
     inputs: ['runner.mjs', 'scenarios.json'], coverage: null, declaration: 'declaration.json', unknownBehavior: [],
     runner: { program: 'node', digest: sha(readFileSync(process.execPath)), args: ['runner.mjs'], expected },
   } };

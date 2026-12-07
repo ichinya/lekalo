@@ -10,6 +10,7 @@ use std::path::Path;
 pub(crate) fn prepare(
     root: &Path,
     claims: &[Claim],
+    generated_roles: &std::collections::BTreeMap<String, mg::ArtifactRole>,
     coverage: Option<&mg::Coverage>,
     authority: &mg::authority::Authority,
 ) -> Outcome<Vec<u8>> {
@@ -57,10 +58,15 @@ pub(crate) fn prepare(
             owner.clone(),
             ArtifactPath::parse(&claim.binding.path)
                 .ok_or_else(|| fail("ownership-artifact-path"))?,
-            if claim.binding.path.contains("/test/") {
-                ArtifactKind::Test
-            } else {
-                ArtifactKind::Source
+            match generated_roles.get(&claim.binding.path) {
+                Some(mg::ArtifactRole::Implementation) => ArtifactKind::Source,
+                Some(mg::ArtifactRole::Test) => ArtifactKind::Test,
+                Some(_) => return Err(fail("ownership-artifact-role")),
+                None => old
+                    .as_ref()
+                    .ok_or_else(|| fail("ownership-artifact-unclaimed"))?
+                    .key()
+                    .kind(),
             },
         );
         let (adapter, generator) = if let Some(coverage) = coverage {

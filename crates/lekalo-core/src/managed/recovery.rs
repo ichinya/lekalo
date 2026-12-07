@@ -772,37 +772,24 @@ fn anchor_journal(
             // transaction, so recovery requires exactly that retained
             // document before its journal may anchor.
             if coverage.extensions.iter().any(|check| check.validated) {
-                let resolve = |test_path: &str| {
+                let retained = super::equivalence::retained_execution(
+                    root,
+                    &record.generation_digest,
+                    &coverage.module,
+                    &coverage.target,
+                )
+                .ok_or_else(unanchored)?;
+                let resolve = |id: &str| {
                     inventory
                         .iter()
-                        .find(|artifact| artifact.path == test_path)
+                        .find(|artifact| {
+                            artifact.role == super::wire::ArtifactRole::Test
+                                && artifact.requirement == id
+                        })
                         .map(|artifact| super::digest(&artifact.bytes))
                 };
-                let mut retained = false;
-                for candidate in history::objects_for_probe(root) {
-                    let Ok(bytes) = history::object(root, &candidate) else {
-                        continue;
-                    };
-                    let Ok(evidence) = super::parse_equivalence(&bytes) else {
-                        continue;
-                    };
-                    if super::equivalence::verify_execution_for(
-                        root,
-                        &plan,
-                        &coverage,
-                        &assignment.generated_root,
-                        &resolve,
-                        &evidence,
-                    )
-                    .is_ok()
-                    {
-                        retained = true;
-                        break;
-                    }
-                }
-                if !retained {
-                    return Err(unanchored());
-                }
+                super::equivalence::verify_execution(&plan, &coverage, &resolve, &retained)
+                    .map_err(|_| unanchored())?;
             }
             let planned: std::collections::BTreeSet<&str> = plan
                 .outputs

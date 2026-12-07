@@ -58,12 +58,13 @@ function sandbox(name) {
 }
 
 let exits = 0;
-function invoke(project, args, status) {
+function invoke(project, args, status, env = process.env) {
   exits += 1;
   const argv = ['--json', 'managed', ...args];
   if (args[0] !== 'equivalence') argv.push('--project', project);
   const child = spawnSync(bin, argv, {
     cwd: project,
+    env,
     encoding: 'utf8',
     timeout: 120000,
     maxBuffer: 32 * 1024 * 1024,
@@ -110,6 +111,12 @@ function plan(project, coverage, input, name = 'plan.json') {
   const plan = planReceipt(project, coverage, input);
   writeFileSync(join(project, name), JSON.stringify(plan, null, 2) + '\n');
   return plan;
+}
+
+function plannedImplementationDigest(plan) {
+  return `sha256:${createHash('sha256').update(plan.outputs.filter(row =>
+    ['test', 'implementation'].includes(row.role) && row.afterDigest.state === 'known'
+  ).flatMap(row => [row.path, row.afterDigest.value]).join('\n')).digest('hex')}`;
 }
 
 function apply(project, status, planFile = 'plan.json', coverage = 'coverage.json', execution) {
@@ -491,9 +498,17 @@ function rewriteModelCommands(project, keepIds) {
 
 // ---- 11. Equivalence verdicts never lower the denominator. ----------------
 {
-  const pass = invoke(primary.project, ['equivalence', '--evidence', 'equivalence.json'], 'valid');
+  const noRun = invoke(primary.project, ['equivalence', '--evidence', 'equivalence.json'], 'unsupported');
+  assert.equal(noRun.reasonCodes[0], 'managed.equivalence-incomplete');
+  for (const test of ['complete-task', 'focus-task']) {
+    execFileSync(process.execPath, [join(primary.project, `apps/planner/gen/test/${test}.test.ts`)], { cwd: primary.project });
+  }
+  plan(primary.project, undefined, undefined, 'attest-plan.json');
+  apply(primary.project, 'valid', 'attest-plan.json', 'coverage.json', 'equivalence.json');
+  const pass = invoke(primary.project, ['equivalence', '--evidence', 'equivalence.json'], 'valid',
+    { ...process.env, LEKALO_SERVICES: '{}' });
   assert.equal(pass.managed.verdict, 'match');
-  assert.equal(pass.managed.evidenceBasis, 'projection-recomputed');
+  assert.equal(pass.managed.evidenceBasis, 'caller-attested');
   const evidence = JSON.parse(read(`${wire}/planner/equivalence.json`));
   const mismatch = { ...evidence, scenarios: [{ ...evidence.scenarios[0], verdict: 'mismatch' }, ...evidence.scenarios.slice(1)] };
   writeFileSync(join(primary.project, 'equivalence-mismatch.json'), JSON.stringify(mismatch, null, 2) + '\n');
@@ -877,7 +892,7 @@ for (const editPlan of [false, true]) {
     identity: 'dev.lekalo.managed-equivalence@0.8.0',
     module: 'planner',
     target: 'node-typescript',
-    implementationDigest: sha256('bound staging attestation'),
+    implementationDigest: plannedImplementationDigest(built),
     referenceDigest: { state: 'absent' },
     scenarios: coverageBound.requirements
       .filter(() => true)
@@ -962,7 +977,7 @@ for (const editPlan of [false, true]) {
   const evidence = {
     schemaVersion: `lekalo/managed-equivalence/v${version}`,
     identity: `dev.lekalo.managed-equivalence@${version}`,
-    module: 'planner', target: 'node-typescript', implementationDigest: sha256('caller attestation'),
+    module: 'planner', target: 'node-typescript', implementationDigest: plannedImplementationDigest(built),
     referenceDigest: { state: 'absent' }, verdict: 'match', gaps: [],
     scenarios: coverage.requirements.map((requirement) => ({
       scenario: requirement.id, verdict: 'match',

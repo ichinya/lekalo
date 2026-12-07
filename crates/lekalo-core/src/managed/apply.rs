@@ -256,7 +256,7 @@ pub fn apply(
     // expectations here, then retained in custody inside the transaction.
     // Previews stay free; only the commit is gated.
     let mut execution_retained: Option<Vec<u8>> = None;
-    if !dry_run && !admission.extensions.is_empty() {
+    if !dry_run && (execution.is_some() || !admission.extensions.is_empty()) {
         let bytes = match execution {
             Some(bytes) => bytes,
             None => return invalid("execution-evidence-missing"),
@@ -265,20 +265,17 @@ pub fn apply(
             Ok(evidence) => evidence,
             Err(error) => return error,
         };
-        let resolve = |test_path: &str| {
+        let resolve = |id: &str| {
             inventory
                 .iter()
-                .find(|artifact| artifact.path == test_path)
+                .find(|artifact| {
+                    artifact.role == super::wire::ArtifactRole::Test && artifact.requirement == id
+                })
                 .map(|artifact| super::digest(&artifact.bytes))
         };
-        if let Err(error) = super::equivalence::verify_execution_for(
-            root,
-            &plan,
-            &coverage,
-            &admission.generated_root,
-            &resolve,
-            &evidence,
-        ) {
+        if let Err(error) =
+            super::equivalence::verify_execution(&plan, &coverage, &resolve, &evidence)
+        {
             return error;
         }
         execution_retained = Some(bytes.to_vec());
@@ -613,12 +610,6 @@ fn staged_apply(
     // never to caller-supplied bytes.
     history::write_object(root, &serde_json::to_vec_pretty(plan).expect("typed plan"))?;
     history::write_object(root, coverage_bytes)?;
-    // The execution evidence of a bound generation rides the transaction
-    // (r6 codex F4): retained before any byte moves, so recovery can
-    // require it and the equivalence gate can consume it.
-    if let Some(evidence) = execution_evidence {
-        history::write_object(root, evidence)?;
-    };
     // Content-addressed snapshots: exact before bytes of every replaced or
     // deleted file, exact after bytes of every published file.
     let bytes_of: BTreeMap<&str, &[u8]> = inventory
@@ -708,6 +699,15 @@ fn staged_apply(
         record_digest: String::new(),
     };
     let generation = super::generation_digest(&record);
+    if let Some(bytes) = execution_evidence {
+        super::equivalence::retain_execution(
+            root,
+            &generation,
+            &plan.modules[0],
+            &plan.targets[0],
+            bytes,
+        )?;
+    }
     let mut record = record;
     record.generation_digest = generation.clone();
     if super::generation_digest(&record) != generation {
