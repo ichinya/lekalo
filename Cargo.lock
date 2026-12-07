@@ -573,7 +573,7 @@ dependencies = [
 
 [[package]]
 name = "lekalo-cli"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "clap",
  "lekalo-core",
@@ -589,7 +589,7 @@ dependencies = [
 
 [[package]]
 name = "lekalo-core"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "ignore",
  "jsonschema",
