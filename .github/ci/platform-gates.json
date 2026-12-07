@@ -961,7 +961,7 @@
     "contracts-rust": "feb748f1aeb0ea2a77ba2e81e6449eeab88c9dcdd0888a9e6350fd86e9fc69be",
     "fmt": "bdea42bfdddd0923ec2ca3c4f08f8f5c9abf9af275213a6be0c1e3ac18a6bb98",
     "msrv": "66390ea4d1b940d486c516e2a1fcd2b2cbdaf062ee87ee8418c43244c9a3efd8",
-    "runtime-packages": "c25997b143fb3cbccbdc59b7ee1ad87ccd3aa0a087293b829e402e2ed300b261",
+    "runtime-packages": "f4f75500674adc21e6530648747a61fffa81a83953a9acda18017c1911832682",
     "release-version": "56ce43851182720fb25c45d3f90b1dac2691d0abf1367411b7d74ef1918d30c9"
   },
   "callerPreambleSha256": "528b38b92e26539fbd21da259165029b4e9e85d3b343f9f4276f025a12a0d7e2",
