@@ -135,7 +135,9 @@ pub fn parse_index(bytes: &[u8]) -> Result<ObservedIndex, DiagnosticSet> {
     let generic_inventory = index.schema_version == version::EVIDENCE_INDEX_SCHEMA_VERSION
         && index.identity == version::EVIDENCE_INDEX_IDENTITY;
     let http_inventory = legacy_http || (generic_inventory && index.http_projection.is_some());
-    let native_inventory = http_inventory
+    let native_inventory = (index.schema_version == version::SOURCE_INDEX_SCHEMA_VERSION
+        && index.identity == version::SOURCE_INDEX_IDENTITY)
+        || http_inventory
         || generic_inventory
         || (index.schema_version == version::NATIVE_INDEX_SCHEMA_VERSION
             && index.identity == version::NATIVE_INDEX_IDENTITY);
@@ -373,12 +375,16 @@ fn merge_index(
     if scan.native_inventory {
         index.schema_version = if scan.http_inventory {
             version::HTTP_INDEX_SCHEMA_VERSION
+        } else if scan.case_preserving_paths {
+            version::SOURCE_INDEX_SCHEMA_VERSION
         } else {
             version::NATIVE_INDEX_SCHEMA_VERSION
         }
         .to_owned();
         index.identity = if scan.http_inventory {
             version::HTTP_INDEX_IDENTITY
+        } else if scan.case_preserving_paths {
+            version::SOURCE_INDEX_IDENTITY
         } else {
             version::NATIVE_INDEX_IDENTITY
         }
@@ -711,7 +717,12 @@ pub fn bind_explicit(
             return Err(diagnostic::scan_invalid_set("stable-key", Some(symbol_id)));
         }
     }
-    if crate::project_fs::path_violation(path).is_some() {
+    let check_path = if index.schema_version == version::SOURCE_INDEX_SCHEMA_VERSION {
+        crate::project_fs::source_path_violation
+    } else {
+        crate::project_fs::path_violation
+    };
+    if check_path(path).is_some() {
         return Err(diagnostic::scan_invalid_set(
             "location-path",
             Some(symbol_id),

@@ -458,7 +458,7 @@ pub(super) fn run(
                 if response
                     .get("protocol_version")
                     .and_then(serde_json::Value::as_str)
-                    == Some("1.3.0")
+                    .is_some_and(super::version::supports_compiler_runtime)
                     && response
                         .get("evidence")
                         .and_then(|e| e.get("compiler_runtime"))

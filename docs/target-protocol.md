@@ -6,7 +6,17 @@ The exact [current schema](../contracts/target-protocol.schema.v0.3.2.json) and 
 
 ## Version negotiation and capability discovery
 
-This checkout probes at **exactly `0.3.2`** (`BASE_VERSION`/`VERSION`) and upgrades only to a supported version the adapter explicitly declares and proves through a second describe at that exact version. The ascending `SUPPORTED_VERSIONS` set in `crates/lekalo-core/src/target_protocol/version.rs` admits 0.3.2, 0.6.4, 0.8.0, 0.9.0, 0.9.1, 1.1.0, 1.2.0, 1.3.0 and 1.4.0. The frozen predecessor schemas retain their exact members and bytes; arbitrary newer/older strings are refused.
+This checkout probes at **exactly `0.3.2`** (`BASE_VERSION`/`VERSION`) and upgrades only to a supported version the adapter explicitly declares and proves through a second describe at that exact version. The ascending `SUPPORTED_VERSIONS` set in `crates/lekalo-core/src/target_protocol/version.rs` admits 0.3.2, 0.6.4, 0.8.0, 0.9.0, 0.9.1, 1.1.0, 1.2.0, 1.3.0, 1.3.1 and 1.4.0. The frozen predecessor schemas retain their exact members and bytes; arbitrary newer/older strings are refused.
+
+Protocol 1.3.1 extends the compiler-bound scan with case-preserving ASCII
+source paths. An adapter manifest can set
+`capabilities.constraints.scanProfileReadRoots` to `true` for observed scans.
+The host reads the caller's `--lekalo-project-profile-json` argument, validates
+its explicit file and tree roots and uses them as the session's read ceiling.
+The empty describe view and the manifest's write ceiling continue to apply.
+The resulting [observed scan](../contracts/observed-scan.schema.v1.3.1.json)
+and [index](../contracts/observed-index.schema.v1.3.1.json) preserve source
+spelling through later binding and inspection commands.
 
 Protocol `0.9.0` retains the `0.8.0` wire surface and adds exact
 source/profile custody for successful scans, with scan detail capacity of

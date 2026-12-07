@@ -72,6 +72,7 @@ pub fn validate_request(request: &RequestEnvelope) -> Result<(), super::TargetFa
                 | super::version::SCAN_VERSION
                 | super::version::EXEC_VERSION
                 | super::version::NATIVE_SCAN_VERSION
+                | super::version::SOURCE_PATH_VERSION
                 | super::version::COMPILER_RUNTIME_VERSION
                 | super::version::EVIDENCE_SCAN_VERSION
                 | super::version::HTTP_SCAN_VERSION
@@ -507,6 +508,7 @@ fn validate_bounds(response: &ResponseEnvelope) -> Result<(), ResponseInvalidity
                 | super::version::SCAN_VERSION
                 | super::version::EXEC_VERSION
                 | super::version::NATIVE_SCAN_VERSION
+                | super::version::SOURCE_PATH_VERSION
                 | super::version::COMPILER_RUNTIME_VERSION
                 | super::version::EVIDENCE_SCAN_VERSION
                 | super::version::HTTP_SCAN_VERSION
@@ -558,6 +560,7 @@ fn validate_bounds(response: &ResponseEnvelope) -> Result<(), ResponseInvalidity
                         | super::version::SCAN_VERSION
                         | super::version::EXEC_VERSION
                         | super::version::NATIVE_SCAN_VERSION
+                        | super::version::SOURCE_PATH_VERSION
                         | super::version::COMPILER_RUNTIME_VERSION
                         | super::version::EVIDENCE_SCAN_VERSION
                         | super::version::HTTP_SCAN_VERSION
@@ -574,6 +577,7 @@ fn validate_bounds(response: &ResponseEnvelope) -> Result<(), ResponseInvalidity
                     | super::version::SCAN_VERSION
                     | super::version::EXEC_VERSION
                     | super::version::NATIVE_SCAN_VERSION
+                    | super::version::SOURCE_PATH_VERSION
                     | super::version::COMPILER_RUNTIME_VERSION
                     | super::version::EVIDENCE_SCAN_VERSION
                     | super::version::HTTP_SCAN_VERSION
@@ -632,7 +636,7 @@ fn validate_bounds(response: &ResponseEnvelope) -> Result<(), ResponseInvalidity
         if result.entries.as_ref().is_some_and(|entries| {
             entries.len() > 10000
                 || entries.iter().any(|e| {
-                    !scopes::is_logical_path(&e.path)
+                    !(if response.protocol_version == super::version::SOURCE_PATH_VERSION && response.operation == Operation::Scan { scopes::is_read_path(&e.path) } else { scopes::is_logical_path(&e.path) })
                         || (public_scan && e.evidence.as_ref().and_then(|v| v.source_digest.as_deref()).is_none_or(|v| !is_sha256_digest(v)))
                         || (!public_scan && e.evidence.as_ref().is_some_and(|v| v.source_digest.is_some()))
                         || !bounded(&e.kind, 128)

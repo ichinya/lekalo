@@ -640,6 +640,7 @@ impl Sandbox {
                     class: wire::ErrorClass::Infrastructure,
                     code: "core-publication".into(),
                     partial,
+                    context: Vec::new(),
                 });
             }
             applied.push(index);
@@ -696,7 +697,7 @@ impl Sandbox {
             .and_then(|()| std::fs::create_dir(&runtime))
             .map_err(|_| refusal("sandbox-create"))?;
         let fs = Fs::open(&root).map_err(|_| refusal("sandbox-input"))?;
-        let mut snapshot = plan::snapshot_scopes(&fs, reads).map_err(super::snapshot_rejection)?;
+        let mut snapshot = plan::snapshot_reads(&fs, reads).map_err(super::snapshot_rejection)?;
         for (path, digest) in
             plan::snapshot_scopes(&fs, writes).map_err(super::snapshot_rejection)?
         {
@@ -704,7 +705,7 @@ impl Sandbox {
         }
         let mut total = 0usize;
         for (path, digest) in snapshot {
-            if !scopes::is_logical_path(&path) {
+            if !scopes::is_read_path(&path) {
                 return Err(refusal("sandbox-path"));
             }
             let dest = project.join(&path);
@@ -723,7 +724,10 @@ impl Sandbox {
                 // Write authority reveals only the existing output's shape,
                 // never its source bytes. Reading content requires an explicit
                 // read scope even for a path that can be replaced or deleted.
-                let bytes = if plan::covered_by(&path, reads) {
+                let bytes = if reads
+                    .iter()
+                    .any(|scope| scopes::read_scope_covers(scope, &path))
+                {
                     bytes
                 } else {
                     Vec::new()

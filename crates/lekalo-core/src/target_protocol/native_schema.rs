@@ -30,6 +30,7 @@ pub(super) fn valid(bytes: &[u8]) -> bool {
     static NATIVE: OnceLock<Result<Validator, ()>> = OnceLock::new();
     static HTTP: OnceLock<Result<Validator, ()>> = OnceLock::new();
     static GENERIC: OnceLock<Result<Validator, ()>> = OnceLock::new();
+    static SOURCE_PATH: OnceLock<Result<Validator, ()>> = OnceLock::new();
     static COMPILER: OnceLock<Result<Validator, ()>> = OnceLock::new();
     let native = value
         .as_ref()
@@ -55,6 +56,16 @@ pub(super) fn valid(bytes: &[u8]) -> bool {
         GENERIC.get_or_init(|| {
             let schema = serde_json::from_slice(include_bytes!(
                 "../../../../contracts/target-protocol.schema.v1.4.0.json"
+            ))
+            .map_err(|_| ())?;
+            compile(&schema)
+        })
+    } else if value.as_ref().and_then(|v| v["protocol_version"].as_str())
+        == Some(super::version::SOURCE_PATH_VERSION)
+    {
+        SOURCE_PATH.get_or_init(|| {
+            let schema = serde_json::from_slice(include_bytes!(
+                "../../../../contracts/target-protocol.schema.v1.3.1.json"
             ))
             .map_err(|_| ())?;
             compile(&schema)

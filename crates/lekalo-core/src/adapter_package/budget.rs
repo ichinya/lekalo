@@ -98,6 +98,8 @@ pub enum ScopeCaps {
     /// The manifest ceiling: every described scope must fit inside
     /// these caps.
     Declared(Vec<String>),
+    /// User-declared read roots for a profile-bound observed scan.
+    ScanProfile(Vec<String>),
     /// The implicit adapter has no independent claim; whatever it
     /// describes is the bound (describe itself runs with empty scopes,
     /// so this bounds nothing beyond the adapter's own claim).
@@ -110,7 +112,7 @@ impl ScopeCaps {
     /// independent cap — the budget claims nothing).
     pub fn caps(&self) -> Vec<String> {
         match self {
-            Self::Declared(scopes) => scopes.clone(),
+            Self::Declared(scopes) | Self::ScanProfile(scopes) => scopes.clone(),
             Self::Described => Vec::new(),
         }
     }
@@ -119,7 +121,7 @@ impl ScopeCaps {
     fn covers(&self, described: &[String]) -> bool {
         match self {
             Self::Described => true,
-            Self::Declared(caps) => described
+            Self::Declared(caps) | Self::ScanProfile(caps) => described
                 .iter()
                 .all(|scope| caps.iter().any(|cap| scope_within(scope, cap))),
         }
@@ -216,6 +218,11 @@ impl SessionBudget {
         }
     }
 
+    /// For an opted-in observed scan, the operator's read roots are the ceiling.
+    pub(crate) fn bind_scan_reads(&mut self, roots: &[String]) {
+        self.read_scope_caps = ScopeCaps::ScanProfile(roots.to_vec());
+    }
+
     /// Build the budget from one declared-permission projection.
     /// Network `allowlist` keeps its destinations for the evidence; the
     /// sandbox still enforces denial (honest degradation, never a
@@ -292,6 +299,7 @@ impl SessionBudget {
     pub fn scope_ceiling(&self) -> &'static str {
         match self.read_scope_caps {
             ScopeCaps::Declared(_) => "manifest",
+            ScopeCaps::ScanProfile(_) => "scan-profile",
             ScopeCaps::Described => "described",
         }
     }

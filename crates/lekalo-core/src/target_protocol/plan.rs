@@ -31,7 +31,7 @@ pub type Snapshot = BTreeMap<String, String>;
 pub(super) fn snapshot_all(fs: &crate::project_fs::Fs) -> Result<Snapshot, SnapshotRejection> {
     let mut out = Snapshot::new();
     let entries = bounded_entries(fs, "")?;
-    walk_entries(fs, "", &entries, &mut out, &mut 0)?;
+    walk_entries(fs, "", &entries, &mut out, &mut 0, true)?;
     Ok(out)
 }
 
@@ -50,7 +50,7 @@ pub fn snapshot_scope(
     scope: &str,
     out: &mut Snapshot,
 ) -> Result<(), SnapshotRejection> {
-    snapshot_scope_bounded(fs, scope, out, &mut 0)
+    snapshot_scope_bounded(fs, scope, out, &mut 0, false)
 }
 
 fn snapshot_scope_bounded(
@@ -58,8 +58,14 @@ fn snapshot_scope_bounded(
     scope: &str,
     out: &mut Snapshot,
     bytes: &mut usize,
+    read: bool,
 ) -> Result<(), SnapshotRejection> {
-    if !scopes::is_scope(scope) {
+    let valid = if read {
+        scopes::is_read_scope(scope)
+    } else {
+        scopes::is_scope(scope)
+    };
+    if !valid {
         return Err(SnapshotRejection::Scope);
     }
     let parts: Vec<&str> = scope.split('/').collect();
@@ -78,7 +84,7 @@ fn snapshot_scope_bounded(
         match bounded_entries(fs, &dir) {
             Ok(entries) => {
                 out.insert(dir.clone(), DIRECTORY.to_owned());
-                walk_entries(fs, &dir, &entries, out, bytes)?;
+                walk_entries(fs, &dir, &entries, out, bytes, read)?;
             }
             Err(SnapshotRejection::Missing) => {}
             Err(error) => return Err(error),
@@ -109,14 +115,24 @@ fn walk_entries(
     entries: &[(String, crate::project_fs::EntryType)],
     out: &mut Snapshot,
     bytes: &mut usize,
+    read: bool,
 ) -> Result<(), SnapshotRejection> {
+    let mut spellings = std::collections::BTreeSet::new();
     for (child, kind) in entries {
+        if read && !spellings.insert(child.to_ascii_lowercase()) {
+            return Err(SnapshotRejection::Scope);
+        }
         let logical = if dir.is_empty() {
             child.clone()
         } else {
             format!("{dir}/{child}")
         };
-        if !scopes::is_logical_path(&logical) {
+        let valid = if read {
+            scopes::is_read_path(&logical)
+        } else {
+            scopes::is_logical_path(&logical)
+        };
+        if !valid {
             return Err(SnapshotRejection::Scope);
         }
         if out.len() >= super::version::MAX_SCOPED_FILES {
@@ -129,7 +145,7 @@ fn walk_entries(
             crate::project_fs::EntryType::Directory => {
                 out.insert(logical.clone(), DIRECTORY.to_owned());
                 let nested = bounded_entries(fs, &logical)?;
-                walk_entries(fs, &logical, &nested, out, bytes)?;
+                walk_entries(fs, &logical, &nested, out, bytes, read)?;
             }
             // Symlinks and special entries are hostile inside a declared
             // write scope: refuse rather than verify around them.
@@ -220,10 +236,25 @@ pub fn snapshot_scopes(
     fs: &crate::project_fs::Fs,
     write_scopes: &[String],
 ) -> Result<Snapshot, SnapshotRejection> {
+    snapshot_with_mode(fs, write_scopes, false)
+}
+
+pub(super) fn snapshot_reads(
+    fs: &crate::project_fs::Fs,
+    scopes: &[String],
+) -> Result<Snapshot, SnapshotRejection> {
+    snapshot_with_mode(fs, scopes, true)
+}
+
+fn snapshot_with_mode(
+    fs: &crate::project_fs::Fs,
+    scopes: &[String],
+    read: bool,
+) -> Result<Snapshot, SnapshotRejection> {
     let mut out = Snapshot::new();
     let mut bytes = 0;
-    for scope in write_scopes {
-        snapshot_scope_bounded(fs, scope, &mut out, &mut bytes)?;
+    for scope in scopes {
+        snapshot_scope_bounded(fs, scope, &mut out, &mut bytes, read)?;
     }
     Ok(out)
 }

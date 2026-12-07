@@ -67,6 +67,14 @@ impl Mismatch {
 /// Cross-check the verified manifest against the describe outcome.
 /// Returns the first disagreement in canonical member order.
 pub fn check(manifest: &ManifestDocument, discovered: &DiscoveredAdapter) -> Result<(), Mismatch> {
+    check_with_read_scopes(manifest, discovered, &manifest.read_scopes())
+}
+
+pub(crate) fn check_with_read_scopes(
+    manifest: &ManifestDocument,
+    discovered: &DiscoveredAdapter,
+    read_scopes: &[String],
+) -> Result<(), Mismatch> {
     if discovered.adapter.id != manifest.adapter_id() {
         return Err(Mismatch::Id);
     }
@@ -110,7 +118,7 @@ pub fn check(manifest: &ManifestDocument, discovered: &DiscoveredAdapter) -> Res
     // Scopes: the described scopes must never exceed the manifest's
     // declaration (a manifest is least-privilege; describing more is an
     // escalation attempt).
-    if !subset(&discovered.read_scopes, &manifest.read_scopes()) {
+    if !subset(&discovered.read_scopes, read_scopes) {
         return Err(Mismatch::ReadScopes);
     }
     if !subset(&discovered.write_scopes, &manifest.write_scopes()) {

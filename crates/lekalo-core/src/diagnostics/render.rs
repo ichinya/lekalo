@@ -21,6 +21,15 @@ pub fn diagnostic_lines(status: &str, diagnostic: &Diagnostic) -> Vec<String> {
     }
     line.push_str(": ");
     line.push_str(diagnostic.message());
+    if diagnostic.id() == "target.operation-failed" {
+        if let Some(super::types::DataValue::Token(code)) = diagnostic.data.get("code") {
+            if code.starts_with("scan-") {
+                line.push_str(&format!(" ({code})"));
+            } else if code == "profile-provenance-disposition" {
+                line.push_str(" (provenance.disposition accepts public-fixture, user-confirmed or unconfirmed)");
+            }
+        }
+    }
     lines.push(line);
     for related in &diagnostic.related_locations {
         let location = &related.location;
@@ -39,12 +48,35 @@ pub fn diagnostic_lines(status: &str, diagnostic: &Diagnostic) -> Vec<String> {
         lines.push(line);
     }
     for cause in &diagnostic.causes {
-        lines.push(format!(
+        let mut line = format!(
             "  cause [{}] {}: {}",
             cause.code.as_str(),
             cause.id.as_str(),
             cause.message
-        ));
+        );
+        if diagnostic.id() == "target.operation-failed"
+            && cause.id.as_str() == "observed.scan-invalid"
+        {
+            if let Some(super::types::DataValue::Token(reason)) = cause.data.get("detail") {
+                line.push_str(&format!(" ({reason}"));
+                if let Some(super::types::DataValue::Token(target)) = cause.data.get("target") {
+                    line.push_str(&format!(", {target}"));
+                }
+                line.push(')');
+            }
+        }
+        if diagnostic.id() == "target.operation-failed"
+            && cause.id.as_str() == "observed.scan-limit"
+        {
+            if let (
+                Some(super::types::DataValue::Count(found)),
+                Some(super::types::DataValue::Count(limit)),
+            ) = (cause.data.get("found"), cause.data.get("limit"))
+            {
+                line.push_str(&format!(" ({found} bytes, limit {limit})"));
+            }
+        }
+        lines.push(line);
     }
     for fix in &diagnostic.fixes {
         lines.push(format!(

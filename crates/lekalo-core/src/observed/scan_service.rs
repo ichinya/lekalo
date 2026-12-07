@@ -31,6 +31,58 @@ use crate::target_protocol::{
 /// The capability every scanner must declare `full` (issue #28).
 const REQUIRED_CAPABILITY: &str = "scan.symbols";
 
+/// The manifest may opt into roots supplied by the caller on the launch argv.
+/// A describe response cannot add a root or confer write authority.
+fn scan_profile_read_roots(args: &[String]) -> Result<Option<Vec<String>>, DomainResult> {
+    #[derive(serde::Deserialize)]
+    struct Profile {
+        #[serde(rename = "readRoots")]
+        read_roots: Vec<Root>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Root {
+        kind: String,
+        path: String,
+    }
+    let mut markers = args
+        .iter()
+        .enumerate()
+        .filter(|(_, arg)| *arg == "--lekalo-project-profile-json");
+    let Some((index, _)) = markers.next() else {
+        return Ok(None);
+    };
+    let invalid = || invalid_set("scan-profile-read-roots");
+    let value = args
+        .get(index + 1)
+        .filter(|text| text.len() <= 64 * 1024)
+        .ok_or_else(invalid)?;
+    if markers.next().is_some() {
+        return Err(invalid());
+    }
+    let document = crate::classification::parse_checked(value).map_err(|_| invalid())?;
+    let profile: Profile = serde_json::from_value(document).map_err(|_| invalid())?;
+    if profile.read_roots.is_empty()
+        || profile.read_roots.len() > crate::target_protocol::version::MAX_SCOPES
+    {
+        return Err(invalid());
+    }
+    let mut scopes = Vec::new();
+    for root in profile.read_roots {
+        if !crate::target_protocol::scopes::is_read_path(&root.path) {
+            return Err(invalid());
+        }
+        let scope = match root.kind.as_str() {
+            "tree" => format!("{}/**", root.path),
+            "file" => root.path,
+            _ => return Err(invalid()),
+        };
+        scopes.push(scope);
+    }
+    scopes.sort();
+    scopes.dedup();
+    Ok(Some(scopes))
+}
+
 /// One scan request: the target token (validated against the adapter's
 /// declared targets), the optional profile, the adapter command, and the
 /// transport limits.
@@ -242,14 +294,17 @@ pub fn run(
     if let Some(policy) = &policy {
         client.set_launch_pin(policy.launcher.clone());
     }
-    client.set_budget(
-        SessionBudget::budget_for(if synthesized {
-            None
-        } else {
-            Some(&gate_manifest)
-        })
-        .map_err(|failure| crate::adapter_package::diagnostic::domain_result(&failure))?,
-    );
+    let mut budget = SessionBudget::budget_for((!synthesized).then_some(&gate_manifest))
+        .map_err(|failure| crate::adapter_package::diagnostic::domain_result(&failure))?;
+    let profile_roots = if !synthesized && gate_manifest.accepts_scan_profile_roots() {
+        scan_profile_read_roots(&request.command.args)?
+    } else {
+        None
+    };
+    if let Some(roots) = &profile_roots {
+        budget.bind_scan_reads(roots);
+    }
+    client.set_budget(budget);
     let discovered = Discovery::run(&mut client, &request.command, &ctx.root)?;
     if let Some(policy) = &policy {
         policy
@@ -257,15 +312,18 @@ pub fn run(
             .map_err(invalid_set)?;
     }
     if !synthesized {
-        crate::adapter_package::consistency::check(&gate_manifest, &discovered).map_err(
-            |mismatch| {
-                crate::adapter_package::diagnostic::domain_result(
-                    &crate::adapter_package::PackageFailure::ManifestMismatch {
-                        field: mismatch.as_str().to_owned(),
-                    },
-                )
-            },
-        )?;
+        crate::adapter_package::consistency::check_with_read_scopes(
+            &gate_manifest,
+            &discovered,
+            &profile_roots.unwrap_or_else(|| gate_manifest.read_scopes()),
+        )
+        .map_err(|mismatch| {
+            crate::adapter_package::diagnostic::domain_result(
+                &crate::adapter_package::PackageFailure::ManifestMismatch {
+                    field: mismatch.as_str().to_owned(),
+                },
+            )
+        })?;
     }
 
     // 2. Deterministic selection under the strict default policy: the
@@ -651,7 +709,7 @@ fn build_document(
     let mut parsed = Vec::with_capacity(entries.len());
     let mut native_symbols = Vec::new();
     for entry in entries {
-        if crate::project_fs::path_violation(&entry.path).is_some() {
+        if crate::project_fs::source_path_violation(&entry.path).is_some() {
             return Err(invalid_set("entry-path"));
         }
         if let Some(expected) = entry
@@ -900,7 +958,7 @@ fn build_document(
             Some((path, name)) => (path.to_owned(), format!("{path}#{name}")),
             None => (binding.clone(), binding.clone()),
         };
-        if crate::project_fs::path_violation(&path).is_some() {
+        if crate::project_fs::source_path_violation(&path).is_some() {
             return Err(invalid_set("test-binding-path"));
         }
         test_bindings.push(serde_json::json!({
@@ -950,6 +1008,10 @@ fn build_document(
         Json::String(
             if http_inventory {
                 super::version::HTTP_SCAN_SCHEMA_VERSION
+            } else if response.protocol_version
+                == crate::target_protocol::version::SOURCE_PATH_VERSION
+            {
+                super::version::SOURCE_SCAN_SCHEMA_VERSION
             } else if native_inventory {
                 super::version::NATIVE_SCAN_SCHEMA_VERSION
             } else {

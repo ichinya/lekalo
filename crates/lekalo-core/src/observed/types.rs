@@ -686,6 +686,7 @@ pub struct ScanDocument {
     pub profile: Option<String>,
     pub test_bindings: Vec<ScanTestBinding>,
     pub native_inventory: bool,
+    pub case_preserving_paths: bool,
     pub http_inventory: bool,
     pub native_symbols: Vec<crate::native_symbols::NativeSymbol>,
     pub binding_evidence: Vec<BindingEvidence>,

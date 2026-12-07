@@ -34,7 +34,7 @@ pub fn valid_uncertainty_for(rows: &[NativeUncertainty], framework: bool) -> boo
     rows.len() <= 4096
         && rows.windows(2).all(|p| p[0] < p[1])
         && rows.iter().all(|r| {
-            crate::project_fs::path_violation(&r.path).is_none()
+            crate::project_fs::source_path_violation(&r.path).is_none()
                 && (r.kind == "any-surface" || (framework && r.kind == "framework-route"))
                 && text(&r.detail, 64)
                 && r.line.is_none_or(|l| l > 0 && l <= 1_000_000)
@@ -123,7 +123,7 @@ pub fn valid(symbols: &[NativeSymbol]) -> bool {
         if !text(&symbol.native, 256)
             || !text(&symbol.qualified_name, 256)
             || !family(&symbol.family)
-            || crate::project_fs::path_violation(&symbol.path).is_some()
+            || crate::project_fs::source_path_violation(&symbol.path).is_some()
             || symbol.line == 0
             || symbol.end_line < symbol.line
             || symbol.end_line > 1_000_000

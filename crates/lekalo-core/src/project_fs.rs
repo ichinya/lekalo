@@ -995,17 +995,9 @@ fn runtime_placement_failure(entry_type: EntryType, logical: &str) -> Option<Sca
     None
 }
 
-/// The runtime-artifact name policy of the cache owner's subtree
-/// (`.lekalo/cache/**`): the full closed source grammar minus the
-/// source-document case rule. SQLite WAL teardown can leave transient
-/// platform-spelled sidecars beside the governed database (e.g.
-/// `CACHE.SQLITE-SHM.tmp` on Windows case-insensitive filesystems);
-/// those names are runtime artifacts, never source documents, so the
-/// case rule must not brick every project-loading command while they
-/// exist. Every other hostile spelling — traversal, escapes, devices,
-/// short names, nonportable characters — still refuses on sight
-/// (issue #93 r5).
-fn runtime_cache_violation(path: &str) -> Option<&'static str> {
+/// Validate case-preserving native source paths and runtime cache filenames.
+/// Model documents continue to use the lowercase grammar in `path_violation`.
+pub(crate) fn source_path_violation(path: &str) -> Option<&'static str> {
     // Normalize ASCII case only for validation, not filesystem access.
     // Merely swallowing path-case would skip later portability checks
     // on an uppercase name that also contains hostile characters.
@@ -1046,7 +1038,7 @@ fn scan_governed_tree(
         let in_runtime_cache =
             dir_logical == ".lekalo/cache" || dir_logical.starts_with(".lekalo/cache/");
         let violation = if in_runtime_cache {
-            runtime_cache_violation(&name)
+            source_path_violation(&name)
         } else {
             path_violation(&name)
         };
@@ -1684,33 +1676,33 @@ mod grammar_tests {
         // The Windows WAL-teardown transient spelling (uppercase sidecar
         // with a `.tmp` tail) is a runtime artifact, never a source
         // document: the cache owner's subtree admits it.
-        assert_eq!(runtime_cache_violation("CACHE.SQLITE-SHM.tmp"), None);
-        assert_eq!(runtime_cache_violation("cache.sqlite-wal"), None);
-        assert_eq!(runtime_cache_violation("current.json"), None);
+        assert_eq!(source_path_violation("CACHE.SQLITE-SHM.tmp"), None);
+        assert_eq!(source_path_violation("cache.sqlite-wal"), None);
+        assert_eq!(source_path_violation("current.json"), None);
         assert_eq!(
-            runtime_cache_violation("CACHE*.tmp"),
+            source_path_violation("CACHE*.tmp"),
             Some("structure.path-segment")
         );
         assert_eq!(
-            runtime_cache_violation("Cache/../secret"),
+            source_path_violation("Cache/../secret"),
             Some("structure.path-traversal")
         );
         // The case exemption is the ONLY relaxation: every hostile
         // spelling still refuses under the cache subtree.
         assert_eq!(
-            runtime_cache_violation("cache-sqlite/../../secrets"),
+            source_path_violation("cache-sqlite/../../secrets"),
             Some("structure.path-traversal")
         );
         assert_eq!(
-            runtime_cache_violation("con.sqlite"),
+            source_path_violation("con.sqlite"),
             Some("structure.path-device")
         );
         assert_eq!(
-            runtime_cache_violation("cache%2fsqlite"),
+            source_path_violation("cache%2fsqlite"),
             Some("structure.path-escape")
         );
         assert_eq!(
-            runtime_cache_violation("cache~1.wal"),
+            source_path_violation("cache~1.wal"),
             Some("structure.path-short-name")
         );
         // The source grammar itself never relaxed: uppercase still

@@ -789,6 +789,7 @@ fn execute_partition<'a>(
                 class: crate::target_protocol::wire::ErrorClass::Invalid,
                 code: "adapter-check-failed".to_owned(),
                 partial: false,
+                context: Vec::new(),
             },
         )));
     }

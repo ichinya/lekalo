@@ -106,10 +106,27 @@ pub fn is_scope(value: &str) -> bool {
     }
 }
 
+/// Case is significant in source paths. Fold only for the portability check.
+pub fn is_read_path(path: &str) -> bool {
+    is_logical_path(&path.to_ascii_lowercase())
+}
+
+pub fn is_read_scope(scope: &str) -> bool {
+    is_scope(&scope.to_ascii_lowercase())
+}
+
+pub fn read_scope_covers(scope: &str, path: &str) -> bool {
+    is_read_scope(scope) && is_read_path(path) && covers_segments(scope, path)
+}
+
 pub fn scope_covers(scope: &str, path: &str) -> bool {
     if !is_scope(scope) || !is_logical_path(path) {
         return false;
     }
+    covers_segments(scope, path)
+}
+
+fn covers_segments(scope: &str, path: &str) -> bool {
     let (Some(scope_parts), Some(path_parts)) = (segments(scope), segments(path)) else {
         return false;
     };
@@ -200,6 +217,17 @@ mod tests {
         assert!(is_logical_path("pkg/__pycache__/cache.pyc"));
         assert!(is_scope("src/_internal/**"));
         assert!(!is_logical_path("a/_bad seg/x"));
+    }
+
+    #[test]
+    fn read_paths_keep_case_and_write_paths_keep_their_grammar() {
+        for path in ["src/localItem.src", "src/UI/Item.src"] {
+            assert!(read_scope_covers("src/**", path));
+            assert!(!scope_covers("src/**", path));
+        }
+        assert!(!read_scope_covers("src/UI/**", "src/ui/Item.src"));
+        assert!(!is_read_path("src/CON.ts"));
+        assert!(!is_read_path("src/../Item.src"));
     }
 
     #[test]

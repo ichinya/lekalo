@@ -65,6 +65,8 @@ impl Default for TransportLimits {
 pub enum TransportFailure {
     /// The executable could not be spawned.
     Spawn,
+    /// The supervised compiler exited during an active exchange.
+    CompilerExited,
     /// The request could not be delivered (broken pipe, oversize).
     RequestWrite,
     /// The deadline elapsed; the child was killed.
@@ -84,6 +86,7 @@ impl TransportFailure {
     pub fn detail(self) -> &'static str {
         match self {
             Self::Spawn => "spawn",
+            Self::CompilerExited => "compiler-exited",
             Self::RequestWrite => "request-write",
             Self::Timeout => "deadline",
             Self::Cancelled => "caller",
