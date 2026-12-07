@@ -345,31 +345,32 @@ pub fn adjudicate_for(root: &std::path::Path, bytes: &[u8]) -> DomainResult {
     let Ok(coverage) = super::history::coverage(root, &plan.coverage_digest) else {
         return missing();
     };
+    // A producer claiming a successful scenario with a contradictory outcome
+    // has reported a failure, even if an earlier run of the same bytes passed.
+    if coverage
+        .requirements
+        .iter()
+        .filter(|row| row.kind.renders())
+        .any(|row| {
+            let expected = row
+                .sample
+                .value()
+                .map(|sample| super::digest(super::canonical_bytes(&sample.output).as_bytes()));
+            evidence
+                .execution
+                .iter()
+                .find(|receipt| receipt.scenario == row.id)
+                .is_some_and(|receipt| Some(&receipt.observed) != expected.as_ref())
+        })
+    {
+        return diagnostic::failure(EQUIVALENCE_FAILED, &detail("execution"));
+    }
     let retained = retained_execution(
         root,
         &record.generation_digest,
         &evidence.module,
         &evidence.target,
     );
-    if retained.is_none()
-        && coverage
-            .requirements
-            .iter()
-            .filter(|row| row.kind.renders())
-            .any(|row| {
-                let expected = row
-                    .sample
-                    .value()
-                    .map(|sample| super::digest(super::canonical_bytes(&sample.output).as_bytes()));
-                evidence
-                    .execution
-                    .iter()
-                    .find(|receipt| receipt.scenario == row.id)
-                    .is_some_and(|receipt| Some(&receipt.observed) != expected.as_ref())
-            })
-    {
-        return diagnostic::failure(EQUIVALENCE_FAILED, &detail("execution"));
-    }
     let Some(retained) = retained else {
         return missing();
     };
