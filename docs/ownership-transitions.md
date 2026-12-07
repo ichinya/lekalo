@@ -103,6 +103,13 @@ not deleted before a verified replacement exists. Managed to contracted keeps
 the exact implementation bytes as maintained scaffold and removes generated
 cleanup authority by publishing the scaffolded lifecycle.
 
+When a managed renderer changes its layout, the transition first checks the
+previous generated files against their recorded owners and content digests.
+It transfers superseded paths to the project as scaffolded files in the same
+transaction. Later renders preserve these files and generic cleanup skips
+them. Restoring generation authority through rollback requires the original
+bytes to match.
+
 ## Rollback and recovery
 
 Before publication, the transaction retains exact preimages, including typed

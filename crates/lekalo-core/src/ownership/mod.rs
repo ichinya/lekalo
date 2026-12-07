@@ -183,12 +183,8 @@ pub(crate) fn state(root: &Path) -> Outcome<OwnershipState> {
                     .symbol
                     .as_ref()
                     .is_some_and(|symbol| symbol != &claim.binding.symbol)
-                || claim.lifecycle
-                    != if row.mode == mg::Mode::Managed {
-                        "generated"
-                    } else {
-                        "scaffolded"
-                    }
+                || !(claim.lifecycle == "scaffolded"
+                    || (row.mode == mg::Mode::Managed && claim.lifecycle == "generated"))
             {
                 return Err(fail("ownership-state-artifact"));
             }
@@ -220,16 +216,7 @@ pub(crate) fn overlay_manifest(
         }
     }
     for claim in effective.values() {
-        let entry = published
-            .iter()
-            .find(|entry| entry.key().path().as_str() == claim.binding.path)
-            .ok_or_else(|| fail("ownership-manifest-claim-missing"))?;
-        if entry.content().as_str() != claim.digest
-            || entry.lifecycle().as_str() != claim.lifecycle
-            || entry.key().semantic_owner().as_str() != claim.binding.symbol
-        {
-            return Err(fail("ownership-manifest-claim-stale"));
-        }
+        manifest::check_claim(claim, published)?;
         recorded.insert(claim.binding.path.clone(), claim.digest.clone());
     }
     Ok(())

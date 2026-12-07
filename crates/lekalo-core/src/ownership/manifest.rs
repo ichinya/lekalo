@@ -7,8 +7,23 @@ use crate::artifacts::types::{
 use crate::lockfile::{ComponentId, ComponentRef, ContractPin, SemVer, Sha256Digest};
 use std::path::Path;
 
+pub(super) fn check_claim(claim: &Claim, entries: &[ArtifactEntry]) -> Outcome<()> {
+    let entry = entries
+        .iter()
+        .find(|entry| entry.key().path().as_str() == claim.binding.path)
+        .ok_or_else(|| fail("ownership-manifest-claim-missing"))?;
+    if entry.content().as_str() != claim.digest
+        || entry.lifecycle().as_str() != claim.lifecycle
+        || entry.key().semantic_owner().as_str() != claim.binding.symbol
+    {
+        return Err(fail("ownership-manifest-claim-stale"));
+    }
+    Ok(())
+}
+
 pub(crate) fn prepare(
     root: &Path,
+    previous_claims: &std::collections::BTreeMap<&str, &Claim>,
     claims: &[Claim],
     generated_roles: &std::collections::BTreeMap<String, mg::ArtifactRole>,
     coverage: Option<&mg::Coverage>,
@@ -47,11 +62,20 @@ pub(crate) fn prepare(
         .as_ref()
         .map(|old| old.artifacts().to_vec())
         .unwrap_or_default();
+    for prior in previous_claims.values() {
+        check_claim(prior, &entries)?;
+    }
     for claim in claims {
         let old = entries
             .iter()
             .find(|entry| entry.key().path().as_str() == claim.binding.path)
             .cloned();
+        if old.as_ref().is_some_and(|entry| {
+            entry.key().semantic_owner().as_str() != claim.binding.symbol
+                || !previous_claims.contains_key(claim.binding.path.as_str())
+        }) {
+            return Err(fail("ownership-unclaimed-output"));
+        }
         let owner = SemanticOwnerId::parse(&claim.binding.symbol, model_version)
             .ok_or_else(|| fail("ownership-artifact-symbol"))?;
         let key = ArtifactKey::new(
@@ -69,7 +93,9 @@ pub(crate) fn prepare(
                     .kind(),
             },
         );
-        let (adapter, generator) = if let Some(coverage) = coverage {
+        let (adapter, generator) = if let Some(coverage) =
+            coverage.filter(|_| claim.lifecycle == "generated")
+        {
             let recipe_version = match coverage.recipe.version.split('.').count() {
                 1 => format!("{}.0.0", coverage.recipe.version),
                 2 => format!("{}.0", coverage.recipe.version),

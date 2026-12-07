@@ -396,6 +396,23 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
             artifacts: claims,
         });
     }
+    let previous_claims: BTreeMap<_, _> = previous
+        .iter()
+        .flat_map(|assignment| &assignment.artifacts)
+        .filter(|claim| selected(&request, &claim.binding.symbol))
+        .map(|claim| (claim.binding.path.as_str(), claim))
+        .collect();
+    for (&path, claim) in &previous_claims {
+        if !ids.contains(&claim.binding.symbol) {
+            return Err(fail("ownership-claim-scope"));
+        }
+        if claim.lifecycle == "generated" {
+            add(root, &mut paths, path)?;
+            if paths[path].as_deref().map(mg::digest).as_ref() != Some(&claim.digest) {
+                return Err(fail("ownership-generated-drift"));
+            }
+        }
+    }
     let mut artifacts = Vec::new();
     let mut generated_coverage = None;
     let mut generated_roles = BTreeMap::new();
@@ -460,13 +477,25 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
                     .ok_or_else(|| fail("ownership-renderer-native-symbol"))?,
             };
             let before = read(root, &output.path)?;
-            let claimed = previous.as_ref().is_some_and(|row| {
-                row.artifacts.iter().any(|claim| {
-                    claim.binding.path == output.path
-                        && before.as_deref().map(mg::digest).as_ref() == Some(&claim.digest)
-                })
+            let prior = previous_claims.get(output.path.as_str());
+            if prior.is_some_and(|claim| {
+                claim.binding.symbol != id
+                    || (from == mg::Mode::Managed && claim.lifecycle == "scaffolded")
+            }) {
+                return Err(fail("ownership-unclaimed-output"));
+            }
+            let claimed = prior.is_some_and(|claim| {
+                before.as_deref().map(mg::digest).as_ref() == Some(&claim.digest)
             });
-            if before.is_some() && !claimed && !baseline.iter().any(|row| row.path == output.path) {
+            if all_sources
+                .get(&output.path)
+                .is_some_and(|owners| owners.iter().any(|owner| owner != &id))
+                || (before.is_some()
+                    && !claimed
+                    && !baseline
+                        .iter()
+                        .any(|row| row.path == output.path && row.symbol == id))
+            {
                 return Err(fail("ownership-unclaimed-output"));
             }
             if output.role == mg::ArtifactRole::Implementation {
@@ -486,27 +515,18 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
         {
             return Err(fail("ownership-generator-scope-incomplete"));
         }
-    } else if from == mg::Mode::Managed {
-        let previous = previous
-            .as_ref()
-            .ok_or_else(|| fail("ownership-legacy-managed-import-required"))?;
-        for claim in previous
-            .artifacts
-            .iter()
-            .filter(|claim| ids.contains(&claim.binding.symbol))
-        {
-            if required(root, &claim.binding.path).map(|bytes| mg::digest(&bytes))? != claim.digest
-            {
-                return Err(fail("ownership-generated-drift"));
-            }
-            add(root, &mut paths, &claim.binding.path)?;
-            let mut maintained = claim.clone();
+    }
+    // A renderer can move or stop emitting an artifact. Relinquish cleanup
+    // authority on its existing bytes and keep the handoff in the same journal.
+    for (&path, claim) in &previous_claims {
+        if !generated_roles.contains_key(path) {
+            let mut maintained = (*claim).clone();
             maintained.lifecycle = "scaffolded".to_owned();
             artifacts.push(maintained);
         }
-        if artifacts.is_empty() {
-            return Err(fail("ownership-downgrade-empty"));
-        }
+    }
+    if from == mg::Mode::Managed && request.to == mg::Mode::Contracted && artifacts.is_empty() {
+        return Err(fail("ownership-downgrade-empty"));
     }
     for binding in &candidate {
         let row = registry
@@ -530,6 +550,7 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
             mg::custody::MANIFEST_LOGICAL.to_owned(),
             Some(super::manifest::prepare(
                 root,
+                &previous_claims,
                 &artifacts,
                 &generated_roles,
                 generated_coverage.as_ref(),
