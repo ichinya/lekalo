@@ -67,6 +67,10 @@ pub fn retain_manifest(root: &Path, generation: &str, bytes: &[u8]) -> Result<()
 /// Read one generation's retained manifest snapshot, fully verified as a
 /// closed manifest document.
 pub fn retained_manifest(root: &Path, generation: &str) -> Result<Vec<u8>, DomainResult> {
+    read_retained_manifest(root, generation)?.ok_or_else(|| invalid("manifest-retained"))
+}
+
+fn read_retained_manifest(root: &Path, generation: &str) -> Result<Option<Vec<u8>>, DomainResult> {
     let hex = generation.strip_prefix("sha256:").unwrap_or(generation);
     if hex.len() != 64
         || !hex
@@ -78,9 +82,9 @@ pub fn retained_manifest(root: &Path, generation: &str) -> Result<Vec<u8>, Domai
     let logical = super::history::custody_logical(&format!("manifests/{hex}"));
     match super::fs::read_file(root, &logical) {
         Ok(Some(bytes)) => ArtifactManifest::parse_canonical(&bytes)
-            .map(|_| bytes)
+            .map(|_| Some(bytes))
             .map_err(|_| invalid("manifest-read")),
-        Ok(None) => Err(invalid("manifest-retained")),
+        Ok(None) => Ok(None),
         Err(_) => Err(invalid("manifest-read")),
     }
 }
@@ -91,7 +95,21 @@ pub(crate) fn recorded_owners(
     root: &Path,
     record: &super::wire::GenerationRecord,
 ) -> Result<std::collections::BTreeMap<String, String>, DomainResult> {
-    let bytes = retained_manifest(root, &record.generation_digest)?;
+    let bytes = match read_retained_manifest(root, &record.generation_digest)? {
+        Some(snapshot) => snapshot,
+        None => {
+            // Imported v0.8 custody may carry only the public manifest.
+            // It describes the current generation after the normal bijection
+            // check. A missing historical snapshot cannot use this fallback.
+            let current = super::history::current_record(root)?;
+            if current.record_digest != record.record_digest {
+                return Err(invalid("manifest-retained"));
+            }
+            super::fs::read_file(root, MANIFEST_LOGICAL)
+                .map_err(|_| invalid("manifest-read"))?
+                .ok_or_else(|| invalid("manifest-retained"))?
+        }
+    };
     let manifest =
         ArtifactManifest::parse_canonical(&bytes).map_err(|_| invalid("manifest-read"))?;
     let entries: std::collections::BTreeMap<_, _> = manifest
