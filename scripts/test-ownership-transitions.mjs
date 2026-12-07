@@ -248,7 +248,26 @@ try {
   }
   json(imported.stage,'declaration.json',importedDeclaration);
   const legacyBefore=readFileSync(join(imported.stage,'.lekalo/generated/manifests/ownership.json'));
-  const importedPlan=prepare(imported.stage,{...imported.request,to:'contracted',coverage:'coverage.json'});
+  const importRequest = { ...imported.request, to: 'contracted', coverage: 'coverage.json' };
+  json(imported.stage, 'transition-request.json', importRequest);
+  const legacyHome = join(imported.stage, '.lekalo/generated/manifests/managed');
+  const current = readFileSync(join(legacyHome, 'current'), 'utf8').trim();
+  const archive = join(legacyHome, 'manifests', current.slice(7));
+  writeFileSync(archive, '{}');
+  invoke(imported.stage, ['ownership','plan','--request','transition-request.json'], false, 'managed.input-invalid');
+
+  // A v0.8 import can have only the public snapshot. A well-formed
+  // manifest that disagrees with a retained output still refuses.
+  rmSync(archive);
+  const wrongDigest = JSON.parse(legacyBefore);
+  wrongDigest.artifacts[0].content.digest = sha('different generated output');
+  delete wrongDigest.manifest_digest;
+  wrongDigest.manifest_digest = sha(JSON.stringify(canonical(wrongDigest)));
+  const publicManifest = join(imported.stage, '.lekalo/generated/manifests/ownership.json');
+  writeFileSync(publicManifest, JSON.stringify(canonical(wrongDigest)) + '\n');
+  invoke(imported.stage, ['ownership','plan','--request','transition-request.json'], false, 'managed.rollback-refused');
+  writeFileSync(publicManifest, legacyBefore);
+  const importedPlan = prepare(imported.stage, importRequest);
   commit(imported.stage,importedPlan);
   assert.equal(invoke(imported.stage,['generate','--clean','--dry-run']).count,0);
   invoke(imported.stage,['ownership','rollback','--receipt',importedPlan.planDigest,'--confirm',importedPlan.planDigest]);
