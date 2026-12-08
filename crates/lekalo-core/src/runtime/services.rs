@@ -3,20 +3,21 @@ use super::{config, error, Result, Session};
 use serde_json::Value;
 use std::{collections::BTreeMap, path::Path};
 
-pub(super) fn check_role(id: &str, operations: &[String]) -> Result<()> {
+pub(super) fn check_role(id: &str, description: &super::Description) -> Result<()> {
     let required: &[&str] = match id.split('/').next() {
         Some("attachments") => &["attachments.check"],
         Some("managed") => &["managed.layout", "managed.render"],
         Some("expressions") => &["expressions.render"],
         Some("discovery") => &["discovery.describe", "discovery.inspect"],
         Some("requirements") => &["requirements.snapshot"],
+        Some("sql") => return super::sql::check_description(id, description),
         Some("storage-catalog") => &["storage.compare-types"],
         Some("trace") => &["trace.mappings"],
         _ => &[],
     };
     if required
         .iter()
-        .all(|required| operations.iter().any(|op| op == required))
+        .all(|required| description.operations.iter().any(|op| op == required))
     {
         Ok(())
     } else {
@@ -27,10 +28,14 @@ pub(super) fn check_role(id: &str, operations: &[String]) -> Result<()> {
 pub struct Service {
     pub id: String,
     session: Session,
-    operations: Vec<String>,
+    description: super::Description,
     pin: Option<super::RuntimePin>,
 }
 impl Service {
+    pub(super) fn capabilities(&self) -> &[String] {
+        &self.description.capabilities
+    }
+
     pub fn invoke(&self, operation: &str, input: Value) -> Result<Value> {
         self.invoke_with_source(operation, input, None)
     }
@@ -54,7 +59,7 @@ impl Service {
         input: Value,
         source: Option<&[u8]>,
     ) -> Result<Value> {
-        if !self.operations.iter().any(|op| op == operation) {
+        if !self.description.operations.iter().any(|op| op == operation) {
             return Err(error("service-operation-unsupported"));
         }
         if let Some(pin) = &self.pin {
@@ -73,30 +78,43 @@ impl Service {
 pub fn selected(root: &Path, role: &str) -> Result<Vec<Service>> {
     let matches =
         |id: &str| id == role || id.strip_prefix(role).is_some_and(|s| s.starts_with('/'));
-    if let Ok(raw) = std::env::var("LEKALO_SERVICES") {
-        let sources: BTreeMap<String, config::Source> =
-            serde_json::from_value(config::value(raw.as_bytes())?)
-                .map_err(|_| error("services-invalid"))?;
-        if sources.len() > 32 || sources.keys().any(|id| !config::token(id)) {
-            return Err(error("services-invalid"));
-        }
+    if let Some(sources) = overrides()? {
         return sources
             .into_iter()
             .filter(|(id, _)| matches(id))
-            .map(|(id, source)| {
-                let session = Session::new(root, &source)?;
-                let description =
-                    super::describe_service(root, &session.command, session.package.as_ref())?;
-                check_role(&id, &description.operations)?;
-                Ok(Service {
-                    id,
-                    session,
-                    operations: description.operations,
-                    pin: None,
-                })
-            })
+            .map(|(id, source)| from_override(root, id, &source))
             .collect();
     }
+    selected_project(root, matches)
+}
+
+pub(super) fn overrides() -> Result<Option<BTreeMap<String, config::Source>>> {
+    let Some(raw) = std::env::var_os("LEKALO_SERVICES") else {
+        return Ok(None);
+    };
+    let raw = raw.to_str().ok_or_else(|| error("services-invalid"))?;
+    let sources: BTreeMap<String, config::Source> =
+        serde_json::from_value(config::value(raw.as_bytes())?)
+            .map_err(|_| error("services-invalid"))?;
+    if sources.len() > 32 || sources.keys().any(|id| !config::service_id(id)) {
+        return Err(error("services-invalid"));
+    }
+    Ok(Some(sources))
+}
+
+pub(super) fn from_override(root: &Path, id: String, source: &config::Source) -> Result<Service> {
+    let session = Session::new(root, source)?;
+    let description = super::describe_service(root, &session.command, session.package.as_ref())?;
+    check_role(&id, &description)?;
+    Ok(Service {
+        id,
+        session,
+        description,
+        pin: None,
+    })
+}
+
+fn selected_project(root: &Path, matches: impl Fn(&str) -> bool) -> Result<Vec<Service>> {
     let Some(declaration) = optional_config(root)? else {
         return Ok(Vec::new());
     };
@@ -107,26 +125,42 @@ pub fn selected(root: &Path, role: &str) -> Result<Vec<Service>> {
     lock.services
         .into_iter()
         .filter(|(id, _)| matches(id))
-        .map(|(id, pin)| {
-            let current = super::describe_service(root, &pin.command, pin.package.as_ref())?;
-            if serde_json::to_value(&current).unwrap()
-                != serde_json::to_value(&pin.description).unwrap()
-            {
-                return Err(error("runtime-description-changed"));
-            }
-            Ok(Service {
-                id,
-                operations: pin.description.operations.clone(),
-                pin: Some(pin.clone()),
-                session: Session {
-                    root: root.to_path_buf(),
-                    command: pin.command,
-                    files: pin.files,
-                    package: pin.package,
-                },
-            })
-        })
+        .map(|(id, pin)| from_pin(root, id, pin))
         .collect()
+}
+
+pub(super) fn from_project_config(
+    root: &Path,
+    config: &config::Config,
+    id: &str,
+) -> Result<Service> {
+    let mut lock = super::check_lock(root)?;
+    if lock.config_digest != super::config_digest(config) {
+        return Err(error("lock-stale"));
+    }
+    let pin = lock
+        .services
+        .remove(id)
+        .ok_or_else(|| error("lock-stale"))?;
+    from_pin(root, id.to_owned(), pin)
+}
+
+fn from_pin(root: &Path, id: String, pin: super::RuntimePin) -> Result<Service> {
+    let current = super::describe_service(root, &pin.command, pin.package.as_ref())?;
+    if serde_json::to_value(&current).unwrap() != serde_json::to_value(&pin.description).unwrap() {
+        return Err(error("runtime-description-changed"));
+    }
+    Ok(Service {
+        id,
+        description: pin.description.clone(),
+        pin: Some(pin.clone()),
+        session: Session {
+            root: root.to_path_buf(),
+            command: pin.command,
+            files: pin.files,
+            package: pin.package,
+        },
+    })
 }
 
 fn optional_config(root: &Path) -> Result<Option<config::Config>> {

@@ -31,7 +31,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128,
-            "pattern": "^[A-Za-z0-9._/@-]+$"
+            "pattern": "^[A-Za-z0-9._/@-]+$",
+            "if": {"pattern": "^sql/"},
+            "then": {"pattern": "^sql/[A-Za-z0-9._@-]+$"}
           },
           "additionalProperties": {
             "oneOf": [
@@ -119,6 +121,27 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[A-Za-z0-9._/@-]+$"
+        },
+        "sql": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "service": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^sql(/[A-Za-z0-9._@-]+)?$"
+            },
+            "dialect": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63,
+              "pattern": "^[a-z][a-z0-9._-]{0,62}$"
+            }
+          },
+          "required": [
+            "service",
+            "dialect"
+          ]
         }
       },
       "required": [
