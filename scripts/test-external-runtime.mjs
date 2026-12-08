@@ -7,6 +7,7 @@ import {join,resolve} from 'node:path';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
+import {externalRoot} from './external-tool.mjs';
 
 const cli = process.env.LEKALO_BIN ?? resolve('target/debug/lekalo');
 const emit = (p,v) => writeFileSync(p,JSON.stringify(v,null,2));
@@ -370,7 +371,7 @@ test('one SQL package compares the same types under each component dialect', (t)
   const application = {command: [process.execPath, reader]};
   const config = {
     schema: 'lekalo/runtime-config/v1',
-    services: {sql: 'path:' + resolve('tests/external/lekalo-sql')},
+    services: {sql: 'path:' + externalRoot('lekalo-sql')},
     components: {
       api: {path: 'api', runtime: application, sql: {service: 'sql', dialect: 'postgres'}},
       app: {path: 'app', runtime: application, sql: {service: 'sql', dialect: 'sqlite'}},
