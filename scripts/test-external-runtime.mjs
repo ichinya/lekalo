@@ -415,5 +415,8 @@ test('one SQL package compares the same types under each component dialect', (t)
   config.components.app.sql.dialect = 'future-db';
   emit(manifest, config);
   refused(command(project, ['runtime', 'lock']), 'sql-dialect-unsupported');
+  config.components.app.sql = null;
+  emit(manifest, config);
+  refused(command(project, ['runtime', 'lock']), 'config-invalid');
   assert.deepEqual(readFileSync(lockPath), before);
 });

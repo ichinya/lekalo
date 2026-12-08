@@ -26,7 +26,11 @@ pub struct Component {
     pub runtime: Source,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_version: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "present_sql_binding",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub sql: Option<SqlBinding>,
     #[serde(default)]
     pub rules: Vec<String>,
@@ -37,6 +41,14 @@ pub struct Component {
 pub struct SqlBinding {
     pub service: String,
     pub dialect: String,
+}
+
+// An explicitly declared binding must be a complete object.
+fn present_sql_binding<'de, D>(deserializer: D) -> std::result::Result<Option<SqlBinding>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    SqlBinding::deserialize(deserializer).map(Some)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
