@@ -7,6 +7,7 @@ import {join,resolve} from 'node:path';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
+import {externalRoot} from './external-tool.mjs';
 
 const cli = process.env.LEKALO_BIN ?? resolve('target/debug/lekalo');
 const emit = (p,v) => writeFileSync(p,JSON.stringify(v,null,2));
@@ -356,4 +357,66 @@ test('published schema owns the open configuration and wire shapes',async()=>{
   assert(valid('result',{state:'complete',facts:{}}));
   assert(!valid('result',{state:'partial',facts:{}}));
   assert(!valid('response',{protocol:'lekalo/runtime/v99',request_id:`sha256:${'a'.repeat(64)}`,result:{}}));
+});
+
+test('one SQL package compares the same types under each component dialect', (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), 'lekalo-component-sql-'));
+  t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  const project = join(scratch, 'project');
+  const app = join(project, 'app');
+  const api = join(project, 'api');
+  for (const dir of [app, api]) mkdirSync(dir, {recursive: true});
+  const reader = join(scratch, 'reader.mjs');
+  writeFileSync(reader, runtime('application-reader', '[]'));
+  const application = {command: [process.execPath, reader]};
+  const config = {
+    schema: 'lekalo/runtime-config/v1',
+    services: {sql: 'path:' + externalRoot('lekalo-sql')},
+    components: {
+      api: {path: 'api', runtime: application, sql: {service: 'sql', dialect: 'postgres'}},
+      app: {path: 'app', runtime: application, sql: {service: 'sql', dialect: 'sqlite'}},
+    },
+  };
+  const manifest = join(project, 'lekalo.yaml');
+  emit(manifest, config);
+  const env = {...process.env, LEKALO_PACKAGE_HOME: join(scratch, 'cache')};
+  delete env.LEKALO_SERVICES;
+  delete env.LEKALO_STORAGE_PROVIDER;
+  const command = (cwd, args, extraEnv = {}) => spawnSync(cli, ['--json', ...args], {
+    cwd, encoding: 'utf8', env: {...env, ...extraEnv}, timeout: 120_000,
+  });
+  const lock = ok(command(project, ['runtime', 'lock'])).lock;
+  assert.equal(lock.services.sql.description.id, 'lekalo-sql');
+  assert.equal(lock.components.app.runtime.description.id, 'application-reader');
+  const lockPath = join(project, 'lekalo.runtime.lock');
+  const before = readFileSync(lockPath);
+  const snapshot = (dialect, type) => ({
+    schemaVersion: 'lekalo/storage-catalog/v1.0.0', dialect,
+    tables: [{name: 'notes', columns: [{name: 'body', type, nullable: true}]}],
+  });
+  const declared = join(scratch, 'declared.json');
+  const observed = join(scratch, 'observed.json');
+  const compare = (dir, dialect, args = [], overrides) => {
+    emit(declared, snapshot(dialect, 'varchar(64)'));
+    emit(observed, snapshot(dialect, 'varchar(128)'));
+    return command(dir, ['storage', 'catalog-check', '--declared', declared, '--observed', observed, ...args], overrides);
+  };
+  assert.deepEqual(ok(compare(app, 'sqlite')).catalogCheck, {equal: true, drifts: []});
+  const pg = ok(compare(api, 'postgres')).catalogCheck;
+  assert.equal(pg.equal, false);
+  assert.deepEqual(pg.drifts.map(drift => [drift.table.name, drift.column, drift.kind]),
+    [['notes', 'body', 'type-mismatch']]);
+  assert.deepEqual(ok(compare(project, 'postgres', ['--component', 'api'])).catalogCheck, pg);
+  refused(compare(app, 'postgres'), 'sql-dialect-mismatch');
+  refused(compare(project, 'sqlite', ['--component', 'unknown']), 'sql-component-unknown');
+  assert.equal(ok(compare(project, 'mariadb')).catalogCheck.equal, false);
+  assert.equal(ok(compare(project, 'mysql')).catalogCheck.equal, false);
+  refused(compare(project, 'mysql', [], {LEKALO_SERVICES: JSON.stringify({'sql/a/b': application})}), 'services-invalid');
+  config.components.app.sql.dialect = 'future-db';
+  emit(manifest, config);
+  refused(command(project, ['runtime', 'lock']), 'sql-dialect-unsupported');
+  config.components.app.sql = null;
+  emit(manifest, config);
+  refused(command(project, ['runtime', 'lock']), 'config-invalid');
+  assert.deepEqual(readFileSync(lockPath), before);
 });

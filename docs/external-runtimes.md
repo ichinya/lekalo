@@ -98,7 +98,7 @@ module-API and CI-report flags currently refuse this combined mode. Other legacy
 commands retain their existing target protocol. `runtime check --component ID`
 selects one component, after checking integrity of the whole composition.
 
-Named [external services](external-services.md) use the same resolver and lock for discovery, requirements and trace mapping, independently of component runtimes and rules.
+Named [external services](external-services.md) use the same resolver and lock for discovery, requirements, trace mapping and SQL operations. Each component may bind its own SQL dialect and provider alongside its application runtime and rules. See [SQL configuration](external-services.md#sql-providers-and-component-selection).
 
 ## Diagnose runtime startup
 

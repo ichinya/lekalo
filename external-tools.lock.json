@@ -41,9 +41,9 @@
       "repository": "https://github.com/ichinya/lekalo-typescript-zod.git",
       "commit": "fb201c24cb124679593fe52897542c902cc8be04"
     },
-    "lekalo-postgres": {
-      "repository": "https://github.com/ichinya/lekalo-postgres.git",
-      "commit": "184030a47d4741ddd7868908d5bab8559ba4890c"
+    "lekalo-sql": {
+      "repository": "https://github.com/ichinya/lekalo-sql.git",
+      "commit": "e911810c4f1b3accfe5e148556c4d7f93ba5dbef"
     },
     "lekalo-go": {
       "repository": "https://github.com/ichinya/lekalo-go.git",

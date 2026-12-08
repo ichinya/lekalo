@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "lekalo/storage-catalog/v1.0.0",
+  "dialect": "sqlite",
+  "tables": [
+    {
+      "namespace": "main",
+      "name": "Task.Items",
+      "columns": [
+        {"name": "id", "type": "INTEGER", "nullable": false},
+        {"name": "body/raw", "type": "", "nullable": true},
+        {"name": "score", "type": "REAL", "nullable": false}
+      ]
+    }
+  ]
+}

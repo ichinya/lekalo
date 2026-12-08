@@ -145,6 +145,26 @@ for (const name of readdirSync(resolve(root, invalidDir)).sort()) {
 }
 if (invalidCount === 0) failEarly("no-invalid-vectors", "the invalid fixture directory is empty");
 
+const catalogSchema = ajv.compile(JSON.parse(read("contracts/storage-catalog.schema.v1.0.0.json")));
+const catalogDir = "tests/fixtures/storage-introspection/catalog";
+const catalogs = ["sqlite-declared.json", "sqlite-observed.json"];
+for (const name of catalogs) {
+  if (!catalogSchema(JSON.parse(read(`${catalogDir}/${name}`)))) {
+    fail(`catalog:${name}`, catalogSchema.errors);
+  }
+}
+const empty = {schemaVersion: "lekalo/storage-catalog/v1.0.0", dialect: "vendor-x.3", tables: []};
+if (!catalogSchema(empty)) fail("catalog:open-dialect", catalogSchema.errors);
+for (const value of [
+  {...empty, dialect: "bad\n"},
+  {...empty, dialect: "x".repeat(64)},
+  {...empty, databaseUrl: "local"},
+  {...empty, tables: [{name:"t", namespace:null, columns:[]}]},
+  {...empty, tables: [{name:"t", columns:[{name:"x", type:"x".repeat(257), nullable:true}]}]},
+]) {
+  if (catalogSchema(value)) fail("catalog:invalid-accepted", value);
+}
+
 if (failures.length > 0) {
   process.stderr.write(`${JSON.stringify({ ok: false, failures }, null, 2)}\n`);
   process.exit(1);
@@ -153,6 +173,7 @@ process.stdout.write(
   `${JSON.stringify({
     ajv: ajvVersion,
     driftPairs: driftCount,
+    normalizedCatalogs: catalogs.length,
     invalidVectors: invalidCount,
     ok: true,
     validGoldens: goldenCount,

@@ -2021,6 +2021,21 @@ enum StorageCommands {
         /// Path to the candidate attachment JSON document.
         candidate: String,
     },
+    /// Compare two normalized SQL catalog snapshots with the selected dialect runtime.
+    CatalogCheck {
+        /// Declared catalog snapshot.
+        #[arg(long, value_name = "PATH")]
+        declared: std::path::PathBuf,
+        /// Observed catalog snapshot.
+        #[arg(long, value_name = "PATH")]
+        observed: std::path::PathBuf,
+        /// Project or component directory used for runtime selection.
+        #[arg(long, value_name = "DIR", default_value = ".")]
+        project: std::path::PathBuf,
+        /// Select the SQL binding of this project component.
+        #[arg(long, value_name = "ID")]
+        component: Option<String>,
+    },
     /// Compare one declared projection against one adapter-produced
     /// introspection evidence document; drift is data, never a
     /// guessed repair. No database connection exists anywhere.
@@ -2780,7 +2795,9 @@ fn runtime() -> u8 {
             } => run_diff(first, second, base, profiles),
             Commands::QueryModel { command } => run_query_model(command),
             Commands::Transport { command } => run_transport(command),
-            Commands::Storage { command } => run_storage(command),
+            Commands::Storage { command } => {
+                lekalo_core::storage_engine::with_provider_session(|| run_storage(command))
+            }
             Commands::StorageProfile { command } => run_storage_profile(command),
             Commands::Openapi { command } => run_openapi(command),
             Commands::Expressions { command } => run_expressions(command),
@@ -9653,6 +9670,12 @@ fn run_storage(command: StorageCommands) -> DomainResult {
             candidate,
             confirm,
         } => storage_plan(&base, &candidate, confirm.as_deref()),
+        StorageCommands::CatalogCheck {
+            declared,
+            observed,
+            project,
+            component,
+        } => storage_catalog_check(&declared, &observed, &project, component.as_deref()),
         StorageCommands::IntrospectCheck {
             projection,
             evidence,
@@ -10617,6 +10640,31 @@ fn storage_introspect_check(
         report.drifts.len(),
     );
     DomainResult::graph(json, human, Vec::new())
+}
+
+fn storage_catalog_check(
+    declared: &std::path::Path,
+    observed: &std::path::Path,
+    project: &std::path::Path,
+    component: Option<&str>,
+) -> DomainResult {
+    use lekalo_core::storage_introspection::catalog;
+    let report = catalog::read(declared).and_then(|declared| {
+        let observed = catalog::read(observed)?;
+        catalog::compare(project, component, &declared, &observed)
+    });
+    match report {
+        Ok(report) => {
+            let human = format!(
+                "catalog check: equal {}; drifts {}",
+                report.equal,
+                report.drifts.len()
+            );
+            let json = serde_json::json!({"status": "valid", "catalogCheck": report});
+            DomainResult::graph(json.to_string(), human, Vec::new())
+        }
+        Err(diagnostics) => DomainResult::invalid(diagnostics),
+    }
 }
 
 /// The `lekalo storage-profile` subcommands: the thin handoff to the

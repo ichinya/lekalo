@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dev.lekalo/storage-catalog.schema.v1.0.0.json",
+  "title": "Normalized SQL catalog snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "dialect", "tables"],
+  "properties": {
+    "schemaVersion": { "const": "lekalo/storage-catalog/v1.0.0" },
+    "dialect": { "type": "string", "minLength": 1, "maxLength": 63, "pattern": "^[a-z][a-z0-9._-]*$", "not": { "pattern": "[^a-z0-9._-]" } },
+    "tables": { "type": "array", "maxItems": 512, "items": { "$ref": "#/$defs/table" } }
+  },
+  "$defs": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "columns"],
+      "properties": {
+        "namespace": { "$ref": "#/$defs/name" },
+        "name": { "$ref": "#/$defs/name" },
+        "columns": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/column" } }
+      }
+    },
+    "column": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "nullable"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "type": { "type": "string", "maxLength": 256 },
+        "nullable": { "type": "boolean" }
+      }
+    }
+  }
+}

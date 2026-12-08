@@ -117,7 +117,7 @@ pub fn introspect_check(
 ) -> Result<DriftReport, crate::diagnostics::DiagnosticSet> {
     let cwd =
         std::env::current_dir().map_err(|_| super::diagnostic::diff_invalid("provider-root"))?;
-    introspect_check_in(catalog_root(&cwd)?, attachment, namespace, evidence)
+    introspect_check_in(&cwd, attachment, namespace, evidence)
 }
 
 /// Compare in an explicitly selected project. The same root selects the
@@ -278,24 +278,19 @@ fn compare_columns(
     columns: &[ColumnComparison<'_>],
     drifts: &mut Vec<Drift>,
 ) -> Result<(), crate::diagnostics::DiagnosticSet> {
-    use super::diagnostic::diff_invalid;
     if columns.is_empty() {
         return Ok(());
     }
-    let service = crate::runtime::services::one(root, "storage-catalog")
-        .map_err(|failure| diff_invalid(&failure.detail))?;
-    let pairs: Vec<_> = columns.iter().map(|column| {
-        serde_json::json!({"declared":column.declared.storage_type(), "observed":column.observed.storage_type()})
-    }).collect();
-    let response = service
-        .invoke(
-            "storage.compare-types",
-            serde_json::json!({
-                "engine":engine.key(), "types":pairs
-            }),
-        )
-        .map_err(|failure| diff_invalid(&failure.detail))?;
-    let equal = type_results(response, columns.len())?;
+    let pairs: Vec<_> = columns
+        .iter()
+        .map(|column| {
+            (
+                column.declared.storage_type(),
+                column.observed.storage_type(),
+            )
+        })
+        .collect();
+    let equal = compare_type_pairs(root, None, engine.key(), &pairs, true)?;
     for (column, same_type) in columns.iter().zip(equal) {
         let path = &column.path;
         if !same_type {
@@ -325,6 +320,55 @@ fn compare_columns(
     Ok(())
 }
 
+/// v0.4.0 retains its original catalog protocol when no SQL service is selected.
+pub(super) fn compare_type_pairs(
+    root: &std::path::Path,
+    component: Option<&str>,
+    dialect: &str,
+    pairs: &[(&str, &str)],
+    allow_legacy: bool,
+) -> Result<Vec<bool>, crate::diagnostics::DiagnosticSet> {
+    use super::diagnostic::diff_invalid;
+    let fail = |error: crate::runtime::Error| diff_invalid(&error.detail);
+    let inputs: Vec<_> = pairs
+        .iter()
+        .map(|(declared, observed)| {
+            serde_json::json!({
+                "declared":declared, "observed":observed
+            })
+        })
+        .collect();
+    let value = match crate::runtime::sql::select(root, component, dialect).map_err(fail)? {
+        Some(service) => {
+            let mut response = service
+                .invoke("storage.compare-types", serde_json::json!({"types":inputs}))
+                .map_err(fail)?;
+            if let Some(value) = response.get_mut("value") {
+                value.take()
+            } else {
+                // The bridge admits bounded token-shaped refusal details only.
+                return Err(diff_invalid(
+                    response["error"]["detail"]
+                        .as_str()
+                        .unwrap_or("provider-response"),
+                ));
+            }
+        }
+        None if allow_legacy => {
+            crate::runtime::services::one(catalog_root(root)?, "storage-catalog")
+                .and_then(|service| {
+                    service.invoke(
+                        "storage.compare-types",
+                        serde_json::json!({"engine":dialect, "types":inputs}),
+                    )
+                })
+                .map_err(fail)?
+        }
+        None => return Err(diff_invalid("sql-service-required")),
+    };
+    type_results(value, pairs.len())
+}
+
 fn type_results(
     value: serde_json::Value,
     count: usize,
@@ -335,6 +379,9 @@ fn type_results(
         equal: Vec<bool>,
     }
     let invalid = || super::diagnostic::diff_invalid("provider-response");
+    if !value.is_object() {
+        return Err(invalid());
+    }
     let result: Compared = serde_json::from_value(value).map_err(|_| invalid())?;
     if result.equal.len() != count {
         return Err(invalid());
@@ -444,6 +491,7 @@ mod provider_response_tests {
             json!({"equal":[]}),
             json!({"equal":[true,false,false]}),
             json!({"equal":[true,null]}),
+            json!([[true, false]]),
             json!({"equal":[true,false], "other":1}),
         ] {
             assert!(type_results(invalid, 2).is_err());

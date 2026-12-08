@@ -3,6 +3,7 @@ pub mod config;
 pub(crate) mod package;
 mod platform_lock;
 pub mod services;
+pub mod sql;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -528,7 +529,7 @@ fn service_pin(root: &Path, id: &str, source: &config::Source) -> Result<Runtime
     let session = Session::new(root, source)?;
     let (command, files) = pin_command(root, &session.command, session.package.as_ref())?;
     let description = describe_service(root, &command, session.package.as_ref())?;
-    services::check_role(id, &description.operations)?;
+    services::check_role(id, &description)?;
     if session.package.as_ref().is_some_and(|p| {
         p.manifest.id != description.id || p.manifest.version != description.version
     }) {
@@ -646,6 +647,7 @@ pub fn lock(root: &Path, offline: bool, per_platform: bool) -> Result<LockDocume
         .iter()
         .map(|(id, source)| Ok((id.clone(), service_pin(root, id, source)?)))
         .collect::<Result<_>>()?;
+    sql::validate_bindings(&config, &services)?;
     let mut lock = Lock {
         schema: "lekalo/runtime-lock/v2".into(),
         config_digest: config_digest(&config),
@@ -780,9 +782,10 @@ fn verify_selections(root: &Path, restore: bool) -> Result<(Lock, LockDocument)>
                 package::restore(root, p)?;
             }
         }
-        services::check_role(id, &pin.description.operations)?;
+        services::check_role(id, &pin.description)?;
         locate_runtime(root, source, pin, portable)?;
     }
+    sql::validate_bindings(&config, &lock.services)?;
     for (id, pin) in &mut lock.components {
         let component = &config.components[id];
         declared_command(&pin.runtime, &component.runtime)?;
@@ -995,6 +998,7 @@ pub fn init(
         components.insert(
             "app".into(),
             config::Component {
+                sql: None,
                 target_version,
                 path,
                 runtime: source,

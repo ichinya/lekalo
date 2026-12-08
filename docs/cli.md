@@ -523,6 +523,7 @@ Status: **Implemented** command handlers for product 1.3.2. Handler existence do
 | `lekalo status` | `lekalo status [OPTIONS]` | [reference](doctor.md) |
 | `lekalo storage` | `lekalo storage [OPTIONS] <COMMAND>` | [reference](storage-engine.md) |
 | `lekalo storage capabilities` | `lekalo storage capabilities [OPTIONS] --projection <PATH> <PATH>` | [reference](storage-engine.md) |
+| `lekalo storage catalog-check` | `lekalo storage catalog-check [OPTIONS] --declared <PATH> --observed <PATH>` | [reference](storage-introspection.md) |
 | `lekalo storage conformance` | `lekalo storage conformance [OPTIONS] --profile <PATH> --projection <PATH>` | [reference](storage-engine.md) |
 | `lekalo storage ddl` | `lekalo storage ddl [OPTIONS] --projection <PATH> <PROFILE>` | [reference](storage-engine.md) |
 | `lekalo storage diff` | `lekalo storage diff [OPTIONS] <BASE> <CANDIDATE>` | [reference](storage-projection.md) |

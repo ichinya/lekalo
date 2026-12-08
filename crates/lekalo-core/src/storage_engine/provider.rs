@@ -9,37 +9,87 @@ use crate::storage_projection::entity::{DomainType, FieldDefault, Literal};
 use crate::storage_projection::projection::ColumnPredicate;
 use crate::storage_projection::{Index, StorageProjectionAttachment};
 use serde_json::{json, Value};
+use std::cell::{OnceCell, RefCell};
+
+enum Provider {
+    Sql(Box<crate::runtime::sql::SqlService>),
+    Legacy(Box<crate::runtime::Session>),
+}
+
+fn provider_error(detail: &str) -> DiagnosticSet {
+    diagnostic::rule_invalid(diagnostic::MAPPING_INVALID, detail, None)
+}
+
+impl Provider {
+    fn select() -> Result<Self, DiagnosticSet> {
+        let start = std::env::current_dir().map_err(|_| provider_error("provider-root"))?;
+        let map_error =
+            |error: crate::runtime::Error| provider_error(&format!("provider-{}", error.detail));
+        // The published v0.4.0 attachment family selects PostgreSQL.
+        if let Some(service) =
+            crate::runtime::sql::select(&start, None, "postgres").map_err(map_error)?
+        {
+            return Ok(Self::Sql(Box::new(service)));
+        }
+        let source = match std::env::var("LEKALO_STORAGE_PROVIDER") {
+            Ok(value) => {
+                serde_json::from_str(&value).map_err(|_| provider_error("provider-config"))?
+            }
+            Err(_) => {
+                crate::runtime::config::Source::Executable(crate::runtime::config::Executable {
+                    command: vec!["lekalo-postgres".to_owned()],
+                })
+            }
+        };
+        crate::runtime::Session::new(&start, &source)
+            .map(|session| Self::Legacy(Box::new(session)))
+            .map_err(map_error)
+    }
+
+    fn invoke(&self, operation: &str, input: Value) -> Result<Value, DiagnosticSet> {
+        match self {
+            Self::Sql(service) => service.invoke(operation, input),
+            Self::Legacy(session) => session.invoke(operation, input),
+        }
+        .map_err(|error| provider_error(&format!("provider-{}", error.detail)))
+    }
+}
+
+type Selection = OnceCell<Result<Provider, DiagnosticSet>>;
+
+// One command or library migration uses one admission for every fragment.
+// A subsequent operation on the same thread checks the current project lock.
+thread_local! {
+    static SELECTION: RefCell<Option<Selection>> = const { RefCell::new(None) };
+}
+
+/// Use one lazily selected, digest-verified provider for a storage operation.
+pub fn with_provider_session<T>(run: impl FnOnce() -> T) -> T {
+    if SELECTION.with(|slot| slot.borrow().is_some()) {
+        return run();
+    }
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            SELECTION.set(None);
+        }
+    }
+    SELECTION.set(Some(OnceCell::new()));
+    let _reset = Reset;
+    run()
+}
 
 pub(crate) fn call(operation: &str, input: Value) -> Result<Value, DiagnosticSet> {
-    let fail = |detail: &str| diagnostic::rule_invalid(diagnostic::MAPPING_INVALID, detail, None);
-    // Compatibility entry point for legacy storage commands. The value is a
-    // Source (package reference or {command:[...]}), never shell text.
-    let source = match std::env::var("LEKALO_STORAGE_PROVIDER") {
-        Ok(value) => serde_json::from_str(&value).map_err(|_| fail("provider-config"))?,
-        Err(_) => crate::runtime::config::Source::Executable(crate::runtime::config::Executable {
-            command: vec!["lekalo-postgres".to_owned()],
-        }),
-    };
-    let root = std::env::current_dir().map_err(|_| fail("provider-root"))?;
-    // One command retains one provider admission; each exchange verifies the
-    // original executable pins so concurrent upgrades cannot mix providers.
-    thread_local! { static SESSION: std::cell::RefCell<Option<(String,crate::runtime::Session)>> = const { std::cell::RefCell::new(None) }; }
-    let key = serde_json::to_string(&(root.to_string_lossy(), &source))
-        .map_err(|_| fail("provider-config"))?;
-    let response = SESSION.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        if slot.as_ref().is_none_or(|(current, _)| current != &key) {
-            *slot = Some((
-                key,
-                crate::runtime::Session::new(&root, &source)
-                    .map_err(|error| fail(&format!("provider-{}", error.detail)))?,
-            ));
-        }
-        slot.as_ref()
-            .unwrap()
-            .1
-            .invoke(operation, input)
-            .map_err(|error| fail(&format!("provider-{}", error.detail)))
+    let response = with_provider_session(|| {
+        SELECTION.with(|slot| {
+            let scope = slot.borrow();
+            let selection = scope.as_ref().expect("storage provider session is active");
+            let provider = selection
+                .get_or_init(Provider::select)
+                .as_ref()
+                .map_err(Clone::clone)?;
+            provider.invoke(operation, input)
+        })
     })?;
     if let Some(error) = response.get("error") {
         let rule = if error["kind"] == "render" {
@@ -56,7 +106,7 @@ pub(crate) fn call(operation: &str, input: Value) -> Result<Value, DiagnosticSet
     response
         .get("value")
         .cloned()
-        .ok_or_else(|| fail("provider-response"))
+        .ok_or_else(|| provider_error("provider-response"))
 }
 pub(crate) fn text(operation: &str, input: Value) -> Result<String, DiagnosticSet> {
     call(operation, input)?

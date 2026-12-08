@@ -134,7 +134,7 @@ export function provision() {
   }
   if (process.env.GITHUB_ENV) {
     appendFileSync(process.env.GITHUB_ENV,`LEKALO_SERVICES=${serviceEnvironment(join(hostRoot,'target'))}\n`);
-    const provider=JSON.stringify('path:'+externalRoot('lekalo-postgres'));
+    const provider=JSON.stringify('path:'+externalRoot('lekalo-sql'));
     appendFileSync(process.env.GITHUB_ENV,`LEKALO_STORAGE_PROVIDER=${provider}\nLEKALO_TYPESCRIPT_ROOT=${externalRoot('lekalo-typescript')}\n`);
   }
 

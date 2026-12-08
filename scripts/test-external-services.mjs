@@ -34,8 +34,8 @@ process.stdout.write(JSON.stringify({protocol:req.protocol,request_id:req.reques
  writeFileSync(entry,code);writeFileSync(join(project,'.private'),'unchanged');emit(join(project,'zen.project'),{name:'zen-example'});
  const config={schema:'lekalo/runtime-config/v1',components:{},services:{'discovery/unknown':{command:[process.execPath,entry]}}};
  emit(join(project,'lekalo.yaml'),config);
- const run=(args,cwd=project)=>{const env={...process.env,LEKALO_PACKAGE_HOME:join(dir,'cache')};delete env.LEKALO_SERVICES;delete env.LEKALO_PROJECT;return spawnSync(cli,['--json',...args],{cwd,env,encoding:'utf8',timeout:120000});};
- const ok=(args,cwd)=>{const r=run(args,cwd);assert.equal(r.status,0,r.stderr||r.stdout);return JSON.parse(r.stdout);};
+ const run=(args,cwd=project,overrides={})=>{const env={...process.env,LEKALO_PACKAGE_HOME:join(dir,'cache'),...overrides};delete env.LEKALO_SERVICES;delete env.LEKALO_PROJECT;return spawnSync(cli,['--json',...args],{cwd,env,encoding:'utf8',timeout:120000});};
+ const ok=(args,cwd,overrides)=>{const r=run(args,cwd,overrides);assert.equal(r.status,0,r.stderr||r.stdout);return JSON.parse(r.stdout);};
  return {dir,project,entry,code,config,run,ok,save:()=>emit(join(project,'lekalo.yaml'),config)};
 }
 test('unknown discovery service is selected and locked without registering its language',t=>{
@@ -182,4 +182,62 @@ test('a project-selected managed runtime qualifies opaque extension bytes', t =>
   const stale = check();
   assert.equal(stale.status, 1, stale.stdout);
   assert.equal(JSON.parse(stale.stderr).diagnostics[0].data.reason, 'stale');
+});
+
+test('legacy storage commands use the SQL runtime of the current component', t => {
+  const f = fixture(t);
+  const api = join(f.project, 'apps', 'api');
+  const reports = join(f.project, 'apps', 'reports');
+  const subdir = join(api, 'src');
+  mkdirSync(subdir, {recursive: true});
+  mkdirSync(reports);
+  const entry = join(f.dir, 'portable-sql.cjs');
+  writeFileSync(entry, `
+    const {readFileSync} = require('node:fs');
+    const req = JSON.parse(readFileSync(0, 'utf8'));
+    const major = Number(process.argv[2]);
+    let result;
+    if (req.operation === 'describe') {
+      result = {id: 'portable-sql', version: '1.0.0', rules_api: ['lekalo/contract-rules/v1'],
+        operations: ['check', 'sql.dispatch'],
+        capabilities: ['sql/v1/postgres/storage.matrix', 'sql/v1/other-db/storage.matrix']};
+    } else if (req.operation === 'sql.dispatch' && req.input.dialect === 'postgres' &&
+               req.input.operation === 'storage.matrix' && Object.keys(req.input.input).length === 0) {
+      result = {value: {rows: [{major, answers: []}]}};
+    } else if (req.operation === 'storage.matrix') {
+      result = {value: {rows: [{major: 99, answers: []}]}};
+    } else process.exit(3);
+    process.stdout.write(JSON.stringify({protocol: req.protocol, request_id: req.request_id, result}));
+  `);
+  const runtime = major => ({command: [process.execPath, entry, String(major)]});
+  f.config.services = {'sql/api': runtime(17), 'sql/reports': runtime(18)};
+  f.config.components = {
+    api: {path: 'apps/api', runtime: runtime(17), sql: {service: 'sql/api', dialect: 'postgres'}},
+    reports: {path: 'apps/reports', runtime: runtime(18), sql: {service: 'sql/reports', dialect: 'postgres'}},
+  };
+  f.save();
+  f.ok(['runtime', 'lock']);
+
+  const args = ['storage', 'profile', '--engine', 'postgres'];
+  const legacy = {LEKALO_STORAGE_PROVIDER: JSON.stringify(runtime(99))};
+  assert.deepEqual(f.ok(args, subdir, {LEKALO_STORAGE_PROVIDER: 'invalid'}).rows, [{major: 17, capabilities: []}]);
+  assert.deepEqual(f.ok(args, reports, legacy).rows, [{major: 18, capabilities: []}]);
+  assert.deepEqual(f.ok(args, f.dir, legacy).rows, [{major: 99, capabilities: []}]);
+  const nested = join(subdir, 'legacy-project');
+  mkdirSync(nested);
+  emit(join(nested, 'lekalo.yaml'), {schema: 'lekalo/runtime-config/v1', components: {}, services: {}});
+  assert.deepEqual(f.ok(args, nested, legacy).rows, [{major: 99, capabilities: []}]);
+
+  const refused = (cwd, reason) => {
+    const result = f.run(args, cwd, legacy);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr + result.stdout, reason);
+  };
+  refused(f.project, /sql-service-ambiguous/);
+  f.config.components.reports.sql.dialect = 'other-db';
+  f.save();
+  f.ok(['runtime', 'lock']);
+  refused(reports, /sql-dialect-mismatch/);
+  writeFileSync(entry, '// changed executable\n', {flag: 'a'});
+  refused(subdir, /runtime-changed/);
 });

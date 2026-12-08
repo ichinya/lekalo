@@ -154,3 +154,58 @@ interpreter, target, identity or artifact paths. An operator can pin an
 alternative profile with `LEKALO_WORKLOG_PROFILE_SHA256` or
 `LEKALO_TASK_LINKS_PROFILE_SHA256` (64 lowercase hex digits). The host still
 stages the verified worker bytes and observes the execution itself.
+
+## SQL providers and component selection
+
+A project can install one SQL provider for several application components. The
+service source may be a Git package, a local package directory or a command.
+For example, the following entries belong in a `lekalo/runtime-config/v1`
+configuration alongside the component runtimes.
+
+```yaml
+schema: lekalo/runtime-config/v1
+services:
+  sql: gh/ichinya/lekalo-sql
+components:
+  api:
+    path: api
+    runtime: gh/ichinya/lekalo-python
+    sql:
+      service: sql
+      dialect: postgres
+  app:
+    path: app
+    runtime: gh/ichinya/lekalo-typescript
+    sql:
+      service: sql
+      dialect: sqlite
+```
+
+Run `lekalo runtime lock` from the configuration directory. The lock binds
+both component selections to the provider description and the package or
+executable. A component can point at a different provider by its exact
+service ID, such as `sql/warehouse`. Catalog commands also support projects
+with just a SQL service and an empty components mapping.
+
+Selection uses the nearest `lekalo.yaml` and either the explicitly named
+component or the component containing the invocation directory. A component's
+declared dialect must match the request. With no component binding, the
+service named `sql` is the default. A single named SQL service is also
+unambiguous. Multiple named services require a binding or a default.
+
+A provider advertises `sql.dispatch` in its `describe.operations`. For each
+supported pair it publishes a capability of the form
+`sql/v1/<dialect>/<operation>`, for example
+`sql/v1/sqlite/storage.compare-types`. Each dialect is a lowercase ASCII
+identifier of at most 63 characters. The first character is a letter and
+subsequent characters may also be digits, dots, underscores or hyphens.
+Providers own the dialect vocabulary and SQL interpretation.
+
+The dispatch input contains `dialect`, `operation` and `input`. The result
+contains a single `value` or an `error` object with token fields `kind` and
+`detail`. The generic catalog comparison sends an ordered batch
+`{"types":[{"declared":"VARCHAR(64)","observed":"VARCHAR(128)"}]}` and
+expects `{"value":{"equal":[true]}}` for ordinary SQLite tables. Each
+operation is checked against the selected dialect's capabilities before the
+provider receives the request. See the [catalog contract](storage-introspection.md)
+and [dispatch schemas](../contracts/external-services.schema.v1.json).

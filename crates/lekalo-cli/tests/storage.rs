@@ -268,3 +268,117 @@ fn missing_documents_are_typed_invalid_never_panics() {
     let output = lekalo(&["storage-profile", "validate", "missing-file.json"]);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
 }
+
+#[test]
+fn catalog_check_uses_the_locked_dialect_and_preserves_opaque_coordinates() {
+    use serde_json::{json, Value};
+    use std::fs;
+
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().join("project");
+    let nested = root.join("component");
+    fs::create_dir_all(&nested).unwrap();
+    let script = fixture.path().join("provider.cjs");
+    fs::write(
+        &script,
+        r#"
+const req = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+let result;
+if (req.operation === "describe") {
+  result = {id:"independent-ledger", version:"1.0.0", rules_api:["lekalo/contract-rules/v1"],
+    capabilities:["sql/v1/ledger-v2/storage.compare-types", "sql/v1/mysql/storage.compare-types"],
+    operations:["check", "sql.dispatch"]};
+} else if (req.operation === "sql.dispatch" && req.input.operation === "storage.compare-types") {
+  const {dialect, input} = req.input;
+  if (dialect === "mysql") result = {error:{kind:"unsupported",detail:"legacy-catalog-received"}};
+  else if (dialect !== "ledger-v2") process.exit(1);
+  else if (input.types.length === 0) result = {value:{equal:[]}};
+  else if (input.types[0].declared === "malformed") result = {value:{equal:[]}};
+  else if (input.types.length === 2 && input.types[0].declared === "one" &&
+           input.types[0].observed === "other" && input.types[1].declared === "same" &&
+           input.types[1].observed === "same") result = {value:{equal:[true,false]}};
+  else process.exit(1);
+} else process.exit(1);
+process.stdout.write(JSON.stringify({protocol:req.protocol, request_id:req.request_id, result}));
+"#,
+    )
+    .unwrap();
+    let command = json!({"command":["node", script]});
+    let config = json!({
+        "schema":"lekalo/runtime-config/v1",
+        "services":{"sql/vendor":command},
+        "components":{"app":{"path":"component","runtime":command,"sql":{"service":"sql/vendor","dialect":"ledger-v2"}}}
+    });
+    fs::write(root.join("lekalo.yaml"), config.to_string()).unwrap();
+    let run = |cwd: &Path, args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_lekalo"))
+            .current_dir(cwd)
+            .env_remove("LEKALO_SERVICES")
+            .env_remove("LEKALO_PROJECT")
+            .arg("--json")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let lock = run(&root, &["runtime", "lock"]);
+    assert!(lock.status.success(), "{}", stderr(&lock));
+
+    let table = |first: &str| {
+        json!({"namespace":"a.b","name":"c","columns":[
+            {"name":"q/r","type":first,"nullable":false},
+            {"name":"z","type":"same","nullable":true}
+        ]})
+    };
+    let docs = |first: &str| {
+        json!({
+            "schemaVersion":"lekalo/storage-catalog/v1.0.0","dialect":"ledger-v2",
+            "tables":[table(first),{"namespace":"a","name":"b.c","columns":[]}]
+        })
+    };
+    fs::write(nested.join("declared.json"), docs("one").to_string()).unwrap();
+    fs::write(nested.join("observed.json"), docs("other").to_string()).unwrap();
+    let cmd = [
+        "storage",
+        "catalog-check",
+        "--declared",
+        "declared.json",
+        "--observed",
+        "observed.json",
+    ];
+    let success = |output: Output| {
+        assert!(output.status.success(), "{}", stderr(&output));
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let expected = json!({"equal":false,"drifts":[{"kind":"type-mismatch","table":{"namespace":"a.b","name":"c"},"column":"z"}]});
+    assert_eq!(success(run(&nested, &cmd))["catalogCheck"], expected);
+    let mut explicit = cmd.to_vec();
+    explicit.extend(["--project", root.to_str().unwrap(), "--component", "app"]);
+    assert_eq!(success(run(&nested, &explicit))["catalogCheck"], expected);
+
+    let refused = |output: Output, detail: &str| {
+        assert!(!output.status.success());
+        let reply: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(reply["diagnostics"][0]["data"]["detail"], detail);
+    };
+    fs::write(nested.join("declared.json"), docs("malformed").to_string()).unwrap();
+    refused(run(&nested, &cmd), "provider-response");
+    let mut other = docs("other");
+    other["dialect"] = json!("foreign");
+    fs::write(nested.join("observed.json"), other.to_string()).unwrap();
+    refused(run(&nested, &cmd), "catalog-dialect-mismatch");
+
+    let projection = workspace_path(PROJECTION);
+    let evidence = workspace_path(EVIDENCE);
+    let legacy = [
+        "storage",
+        "introspect-check",
+        "--projection",
+        projection.to_str().unwrap(),
+        "--evidence",
+        evidence.to_str().unwrap(),
+        "--namespace",
+        "mysql",
+    ];
+    refused(run(&nested, &legacy), "sql-dialect-mismatch");
+    refused(run(&root, &legacy), "legacy-catalog-received");
+}

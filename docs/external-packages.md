@@ -11,7 +11,7 @@ The following implementations are maintained outside this repository:
 | [lekalo-typescript-hono](https://github.com/ichinya/lekalo-typescript-hono) | Hono analysis, evidence, compatibility vocabulary and fixtures |
 | [lekalo-typescript-drizzle](https://github.com/ichinya/lekalo-typescript-drizzle) | Drizzle analysis and declaration-closure tooling |
 | [lekalo-typescript-zod](https://github.com/ichinya/lekalo-typescript-zod) | Zod mapping, generation, policy and fixtures |
-| [lekalo-postgres](https://github.com/ichinya/lekalo-postgres) | PostgreSQL type policy, capability matrix, DDL renderer and target extension |
+| [lekalo-sql](https://github.com/ichinya/lekalo-sql) | Catalog type comparison for PostgreSQL, MySQL, MariaDB and ordinary SQLite tables. PostgreSQL type policy, capability matrix, DDL renderer and target extension |
 
 No SDK or TypeScript runtime implementation is tracked under `sdk/` or `adapters/node-typescript` in the host. The TypeScript runtime builds its distribution from pinned external npm/Git packages. Hono receives runtime provenance explicitly; Drizzle receives the compiler API through the call context. Their modules do not import private runtime source files. These existing target integrations are not yet portable `lekalo/contract-rules/v1` rule packs; the runtime-v1 migration remains a separate acceptance gate.
 
@@ -31,7 +31,7 @@ For a development checkout, `LEKALO_EXTERNAL_TOOLS` may explicitly map package n
 
 The small SDK/framework scripts remaining in `scripts/` delegate to their owning repository. Host/schema fixtures remain in core where they test admission. Public schema snapshots in the SDK have an exact origin/digest receipt; they contain protocol data, not a copy of host implementation.
 
-Legacy storage commands use the external PostgreSQL provider through `LEKALO_STORAGE_PROVIDER`, encoded as a JSON Source, for example `"path:/absolute/path/lekalo-postgres"` or `{"command":["node","/absolute/path/lekalo-postgres/bin/lekalo-postgres.mjs"]}`. The default installed command is `lekalo-postgres`. Missing providers fail closed; there is no embedded DDL fallback. The provider runs in the same empty strict sandbox as an external runtime, with JSON inputs and no database authority.
+Storage commands use the [project-selected SQL provider](external-services.md#sql-providers-and-component-selection). For projects without a SQL selection, legacy PostgreSQL commands accept `LEKALO_STORAGE_PROVIDER`, encoded as a JSON Source, for example `"path:/absolute/path/lekalo-sql"` or `{"command":["node","/absolute/path/lekalo-postgres/bin/lekalo-postgres.mjs"]}`. The default installed command is `lekalo-postgres`. A missing provider stops the command before DDL generation. The provider runs in the same empty strict sandbox as an external runtime, with JSON inputs and no database authority.
 
 ## Remaining legacy boundaries
 

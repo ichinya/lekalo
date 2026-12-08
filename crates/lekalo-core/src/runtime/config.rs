@@ -26,8 +26,29 @@ pub struct Component {
     pub runtime: Source,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_version: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "present_sql_binding",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sql: Option<SqlBinding>,
     #[serde(default)]
     pub rules: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SqlBinding {
+    pub service: String,
+    pub dialect: String,
+}
+
+// An explicitly declared binding must be a complete object.
+fn present_sql_binding<'de, D>(deserializer: D) -> std::result::Result<Option<SqlBinding>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    SqlBinding::deserialize(deserializer).map(Some)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -49,6 +70,10 @@ pub fn token(s: &str) -> bool {
         && s.len() <= 128
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-._/@".contains(&b))
+}
+
+pub(super) fn service_id(id: &str) -> bool {
+    token(id) && (!id.starts_with("sql/") || super::sql::is_sql_service(id))
 }
 
 pub fn relative(s: &str) -> bool {
@@ -120,7 +145,7 @@ pub fn decode(bytes: &[u8]) -> Result<Config> {
     if config.components.len() > 64 {
         return Err(error("component-limit"));
     }
-    if config.services.len() > 32 || config.services.keys().any(|s| !token(s)) {
+    if config.services.len() > 32 || config.services.keys().any(|s| !service_id(s)) {
         return Err(error("services-invalid"));
     }
     for source in config.services.values() {
@@ -151,6 +176,14 @@ pub fn decode(bytes: &[u8]) -> Result<Config> {
         }
         paths.push(path);
         validate_source(&component.runtime)?;
+        if let Some(binding) = &component.sql {
+            if !super::sql::is_sql_service(&binding.service)
+                || !config.services.contains_key(&binding.service)
+                || !super::sql::valid_dialect(&binding.dialect)
+            {
+                return Err(error("sql-binding-invalid"));
+            }
+        }
     }
     Ok(config)
 }
