@@ -17,6 +17,7 @@
 //! never clean.
 
 pub mod canonical;
+pub mod catalog;
 pub mod check;
 pub mod diagnostic;
 pub mod id;

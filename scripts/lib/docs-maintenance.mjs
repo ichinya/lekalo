@@ -61,7 +61,7 @@ export function commandOwner(command) {
   const [top, sub] = command.split(" ");
   if (top === "adapter" && sub === "test") return "docs/adapter-conformance.md";
   if (top === "storage") {
-    const owner = sub === "laravel-plan" ? "laravel-migrations" : sub === "introspect-check" ? "storage-introspection" : ["validate","project","diff","plan"].includes(sub) ? "storage-projection" : "storage-engine";
+    const owner = sub === "laravel-plan" ? "laravel-migrations" : ["introspect-check","catalog-check"].includes(sub) ? "storage-introspection" : ["validate","project","diff","plan"].includes(sub) ? "storage-projection" : "storage-engine";
     return `docs/${owner}.md`;
   }
   assert.ok(commandOwners[top], `unowned command: ${command}`);
@@ -92,6 +92,7 @@ families["runtime-platform-lock"]="external-runtimes";
 families["external-services"]="external-services";
 families["discovery-scope"]="adopt";
 families["workspace"]="external-runtimes";
+families["storage-catalog"]="storage-introspection";
 families["workspace-doctor"]="doctor";
 families["compiler-runtime"]="target-protocol";
 families["discovery-scope-receipt"]="adopt";

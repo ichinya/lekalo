@@ -40,23 +40,78 @@ a database.
    Server variables must be normalized before emission: `@@version`
    reduces to the leading `major.minor.patch` triple.
 
-## Catalog type comparison
+## Catalog type comparison for v0.4.0
 
-Configure one `storage-catalog` service in `lekalo.yaml` and run
-`lekalo runtime lock` from the project directory. For example, add the
-following entry to the existing services mapping.
+A project with a locked SQL service uses that service to compare column types
+in `storage introspect-check`. This includes the SQL binding of the component
+that contains the invocation directory. The operation name is
+`storage.compare-types`. A project with only the legacy catalog service
+continues to use its original protocol. For example, an existing services
+mapping may select `storage-catalog/mysql: "gh/ichinya/lekalo-mysql"`.
+A selected SQL service that refuses the request or lacks the capability
+returns a comparison diagnostic. The v0.4.0 evidence format, projection and
+drift kinds remain the same.
 
-```yaml
-services:
-  storage-catalog/mysql: "gh/ichinya/lekalo-mysql"
+## Compare normalized SQL snapshots
+
+`lekalo storage catalog-check` compares a declared snapshot and an observed
+snapshot of the same dialect. Both documents follow the
+[storage catalog v1.0.0 schema](../contracts/storage-catalog.schema.v1.0.0.json).
+The producer supplies the table namespace and name, column names, type
+spellings and nullability. The CLI works offline with these saved documents.
+Live capture, indexes, keys, constraints and migration planning are outside
+the scope of this format.
+
+A minimal project can select the SQL service in `lekalo.yaml`:
+
+```json
+{
+  "schema": "lekalo/runtime-config/v1",
+  "components": {},
+  "services": {"sql": "gh/ichinya/lekalo-sql"}
+}
 ```
 
-The service may use any package repository, local package directory or
-executable supported by the runtime configuration. The host sends the
-observed engine and the declared/observed column type pairs in one
-`storage.compare-types` call. The service returns one boolean per pair
-in request order. The host assigns findings to column paths. A missing
-service or malformed result produces `storage.introspection-diff-invalid`.
+From the project directory, lock the package and compare the example
+[declared](../tests/fixtures/storage-introspection/catalog/sqlite-declared.json)
+and [observed](../tests/fixtures/storage-introspection/catalog/sqlite-observed.json)
+documents:
+
+```sh
+lekalo runtime lock
+lekalo --json storage catalog-check --declared sqlite-declared.json --observed sqlite-observed.json
+```
+
+The example reports a type mismatch and a nullability mismatch for
+`score` on table `Task.Items` in namespace `main`. The SQLite service
+also sees the empty declared spelling for `body/raw` and compares its
+affinity to the observed `BLOB`. The host preserves both original strings.
+
+Use `--project DIR` to select the project from another directory or
+`--component ID` to select a configured component explicitly. Input file
+paths are relative to the invocation directory. By default, the nearest
+ancestor `lekalo.yaml` supplies the services and the component containing the
+invocation directory supplies its SQL binding. A third-party runtime can use
+any valid dialect identifier and advertise
+`sql/v1/<dialect>/storage.compare-types`; the project selects its package,
+path or executable in the [external services configuration](external-services.md).
+
+The host compares opaque names exactly as supplied. A table coordinate has
+a `name` and an optional `namespace`; a column coordinate adds a separate
+`column` field. A literal dot or slash stays part of its identifier.
+Within a snapshot the table coordinates must be unique, as must column names
+within each table. Names contain 1–256 Unicode scalar values. Type spellings
+contain 0–256 Unicode scalar values. A snapshot holds at most 512 tables,
+256 columns per table and 1 MiB of UTF-8 JSON. Both snapshots must identify
+the same dialect.
+
+The external runtime receives one ordered batch of matched type pairs in
+`sql.dispatch` and returns one boolean per pair. Drift is reported as data
+in `catalogCheck.drifts`, in table and column order. Missing and extra tables
+produce one finding per table. Matched tables also report missing or extra
+columns, type mismatches and nullability mismatches. Refused inputs, missing
+capabilities or malformed provider replies produce diagnostics and a failing
+exit status, including when there are zero matching columns.
 
 ## Denials
 

@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "productVersion": "1.3.2",
-  "cliSourceDigest": "sha256:207caa69693be91426379f4a577b4d1a4ec28a502e873b47a0c4e05ebf2f8a4c",
+  "cliSourceDigest": "sha256:b35708bcf3175bf6598f92c731a3043c53f0c319f8ce33e1aee3575839dcead7",
   "p0Pages": [
     {
       "page": "README.md",
@@ -2471,7 +2471,7 @@
       "kind": "command",
       "command": "storage",
       "usage": "lekalo storage [OPTIONS] <COMMAND>",
-      "helpDigest": "sha256:ab8956236afd342a241b267b88eab0982e866a43365234d4c4673a703b2c137d",
+      "helpDigest": "sha256:f01c9eb2aa1f9d99d7ad6e94a4140609b1a28d2de447b81ef4bf08def1240d3f",
       "summary": "The storage family: the engine matrix, profile validation, the deterministic DDL rendering, migration planning, drift, and capability mapping (issue #69), plus the storage-projection validate/project/diff/introspect-check/plan handoff (issue #117). The core owns every decision; this binary only reads documents, selects, renders, and maps exits",
       "leaf": false,
       "owner": "docs/storage-engine.md",
@@ -2486,6 +2486,17 @@
       "summary": "Project the engine capability snapshot, optionally mapped against one transaction-concurrency attachment's requirements",
       "leaf": true,
       "owner": "docs/storage-engine.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:storage catalog-check",
+      "kind": "command",
+      "command": "storage catalog-check",
+      "usage": "lekalo storage catalog-check [OPTIONS] --declared <PATH> --observed <PATH>",
+      "helpDigest": "sha256:ae2f6214bd0d683d30508883fcd994139a4613b89184a863cbbb54a8d62e92fd",
+      "summary": "Compare two normalized SQL catalog snapshots with the selected dialect runtime",
+      "leaf": true,
+      "owner": "docs/storage-introspection.md",
       "status": "implemented"
     },
     {
@@ -3913,7 +3924,7 @@
       "id": "contract:contracts/external-runtime.schema.v1.json",
       "kind": "contract",
       "source": "contracts/external-runtime.schema.v1.json",
-      "sourceDigest": "sha256:f2151ae5e69d929dba73d7361e034f3e516f8e130011ce8c4fb8aaaf7d832613",
+      "sourceDigest": "sha256:c9285d89cb0721c32748c24e43447c963cfec2ce30a9f39638ad70944de81f44",
       "owner": "docs/external-runtimes.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
@@ -3922,7 +3933,7 @@
       "id": "contract:contracts/external-services.schema.v1.json",
       "kind": "contract",
       "source": "contracts/external-services.schema.v1.json",
-      "sourceDigest": "sha256:1a949188e18de318465dc07a47da28db1604a1173a25c3f008652587d5383ac7",
+      "sourceDigest": "sha256:1f089744fe8fd60e7d10f4ed202295d864635f5779e703b56a0b17c062081d60",
       "owner": "docs/external-services.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
@@ -5238,6 +5249,15 @@
       "source": "contracts/semantic-ids.v0.2.16.json",
       "sourceDigest": "sha256:ae399d9d1eeb755fe7db08cd84e539d6372ee7dbab02a4fe4a006bfcabc815bd",
       "owner": "docs/semantic-ids.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
+      "id": "contract:contracts/storage-catalog.schema.v1.0.0.json",
+      "kind": "contract",
+      "source": "contracts/storage-catalog.schema.v1.0.0.json",
+      "sourceDigest": "sha256:9ee4191459abf9165fd0462745353c6796ff37a00abb482cd07cc6c086b27db9",
+      "owner": "docs/storage-introspection.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },
