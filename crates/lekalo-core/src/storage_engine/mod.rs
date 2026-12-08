@@ -32,6 +32,7 @@ pub use input::engine_input as input_document;
 pub use introspection::IntrospectionEvidence;
 pub use laravel_input::{laravel_migration_input, LaravelMigrationInput};
 pub use migration::{plan as plan_migration, plan_with_history, PlanStatus};
+pub use provider::with_provider_session;
 pub use rollback::{build_reverse_plan, classify as classify_rollback, RollbackClass};
 pub use version::{FAMILY, IDENTITY, SCHEMA_VERSION, VERSION};
 

@@ -2780,7 +2780,9 @@ fn runtime() -> u8 {
             } => run_diff(first, second, base, profiles),
             Commands::QueryModel { command } => run_query_model(command),
             Commands::Transport { command } => run_transport(command),
-            Commands::Storage { command } => run_storage(command),
+            Commands::Storage { command } => {
+                lekalo_core::storage_engine::with_provider_session(|| run_storage(command))
+            }
             Commands::StorageProfile { command } => run_storage_profile(command),
             Commands::Openapi { command } => run_openapi(command),
             Commands::Expressions { command } => run_expressions(command),

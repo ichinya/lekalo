@@ -268,7 +268,7 @@ pub fn plan(
     candidate: &StorageProjectionAttachment,
     confirm: Option<&str>,
 ) -> Result<MigrationPlan, DiagnosticSet> {
-    plan_inner(profile, base, candidate, None, confirm)
+    super::with_provider_session(|| plan_inner(profile, base, candidate, None, confirm))
 }
 
 /// Derive the migration plan with one validated storage rename
@@ -286,7 +286,7 @@ pub fn plan_with_history(
     confirm: Option<&str>,
 ) -> Result<MigrationPlan, DiagnosticSet> {
     validate_rename_history(history, base, candidate)?;
-    plan_inner(profile, base, candidate, Some(history), confirm)
+    super::with_provider_session(|| plan_inner(profile, base, candidate, Some(history), confirm))
 }
 
 /// The shared planner body: `plan` and `plan_with_history` differ

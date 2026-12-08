@@ -35,6 +35,31 @@ boundaries.
   of guessing; a computed generated column refuses because the 0.4.0
   member carries no expression.
 
+## Selecting a SQL runtime
+
+Storage commands for the v0.4.0 PostgreSQL profile request the `postgres` dialect from the nearest project's `lekalo.yaml`. A component can bind its own service and dialect. For example, this project uses the package selected as `sql/backend` for commands run from `apps/backend` and its subdirectories.
+
+```yaml
+schema: lekalo/runtime-config/v1
+components:
+  backend:
+    path: apps/backend
+    runtime:
+      command:
+        - backend-runtime
+    sql:
+      service: sql/backend
+      dialect: postgres
+services:
+  sql/backend:
+    command:
+      - database-runtime
+```
+
+Run `lekalo runtime lock` from the directory containing the configuration, then run `lekalo storage profile --engine postgres` from `apps/backend`. Configure a service named `sql` for project-wide use when several services exist. A single SQL service can also serve the whole project. The host checks the locked runtime's advertised dialect and operation before sending `sql.dispatch`. A migration plan uses the same admitted provider for its matrix, type and rendering requests. A stale lock or incompatible component stops the operation.
+
+Projects without a SQL selection retain `LEKALO_STORAGE_PROVIDER`, a JSON package source or command object. Its default executable is `lekalo-postgres`. The v0.4.0 storage attachment continues to name PostgreSQL. Other dialects use the generic SQL service interface and declare their supported operations in the runtime handshake.
+
 ## The profile
 
 The attachment pins one exact engine version (`engineVersion` must
