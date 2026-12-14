@@ -3924,7 +3924,7 @@
       "id": "contract:contracts/external-runtime.schema.v1.json",
       "kind": "contract",
       "source": "contracts/external-runtime.schema.v1.json",
-      "sourceDigest": "sha256:c9285d89cb0721c32748c24e43447c963cfec2ce30a9f39638ad70944de81f44",
+      "sourceDigest": "sha256:9c9803aef56c2086e1de1d29f22c6fc166cd0a820d96c9bcc338b168774fec28",
       "owner": "docs/external-runtimes.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
