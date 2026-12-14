@@ -106,10 +106,6 @@
     "lekalo-java": {
       "repository": "https://github.com/ichinya/lekalo-java.git",
       "commit": "f97419e556f9a910674d6dc7405b429a0441893d"
-    },
-    "lekalo-mysql": {
-      "repository": "https://github.com/ichinya/lekalo-mysql.git",
-      "commit": "363e2737023a84a6aed4aa1b0fc3550bcef0adea"
     }
   },
   "services": {
@@ -186,7 +182,7 @@
       "script": "runtime/managed-render.cjs"
     },
     "storage-catalog/mysql": {
-      "package": "lekalo-mysql",
+      "package": "lekalo-sql",
       "script": "bin/lekalo-mysql.cjs"
     }
   }

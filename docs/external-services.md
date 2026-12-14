@@ -9,20 +9,25 @@ Adding a Zen discovery executable requires only a configuration entry.
 
 ```yaml
 schema: lekalo/runtime-config/v1
-components: {}
 services:
   discovery/go:
-    command: [lekalo-go-discovery]
+    command:
+      - lekalo-go-discovery
   discovery/rust:
-    command: [lekalo-rust-discovery]
+    command:
+      - lekalo-rust-discovery
   discovery/typescript:
-    command: [lekalo-typescript-discovery]
+    command:
+      - lekalo-typescript-discovery
   discovery/python:
-    command: [lekalo-python-discovery]
+    command:
+      - lekalo-python-discovery
   requirements:
-    command: [lekalo-openspec]
+    command:
+      - lekalo-openspec
   trace:
-    command: [lekalo-hlv]
+    command:
+      - lekalo-hlv
 ```
 
 Run `lekalo runtime lock` after installing the selected executables, then use

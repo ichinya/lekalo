@@ -37,7 +37,7 @@ impl Provider {
             }
             Err(_) => {
                 crate::runtime::config::Source::Executable(crate::runtime::config::Executable {
-                    command: vec!["lekalo-postgres".to_owned()],
+                    command: vec!["lekalo-sql".to_owned()],
                 })
             }
         };

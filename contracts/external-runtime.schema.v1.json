@@ -66,8 +66,19 @@
         }
       },
       "required": [
-        "schema",
-        "components"
+        "schema"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "components"
+          ]
+        },
+        {
+          "required": [
+            "services"
+          ]
+        }
       ]
     },
     "component": {
@@ -233,7 +244,8 @@
           "enum": [
             "runtime",
             "rules",
-            "library"
+            "library",
+            "evidence"
           ]
         },
         "files": {
@@ -335,7 +347,10 @@
               "kind": {
                 "const": "library"
               }
-            }
+            },
+            "required": [
+              "kind"
+            ]
           },
           "then": {
             "not": {
@@ -346,6 +361,44 @@
             "properties": {
               "command": {
                 "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "evidence"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "rules"
+              ]
+            },
+            "properties": {
+              "command": {
+                "maxItems": 0
+              },
+              "libraries": {
+                "maxProperties": 0
+              },
+              "files": {
+                "contains": {
+                  "const": "payload.schema.json"
+                },
+                "items": {
+                  "enum": [
+                    "payload.schema.json",
+                    "bindings.json"
+                  ]
+                }
               }
             }
           }
