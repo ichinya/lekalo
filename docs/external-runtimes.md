@@ -34,7 +34,8 @@ components:
   web:
     path: web/src
     runtime:
-      command: [lekalo-custom-runtime]
+      command:
+        - lekalo-custom-runtime
     rules:
       - "path:../http-contracts"
 ```
@@ -70,7 +71,8 @@ v1 locks can still be checked on their original machine. An explicit online
 Run `lekalo runtime lock --platform` on each supported OS and architecture,
 using the same `lekalo.yaml` and the same package revisions. It pins this host's
 executable and entry bytes and adds a row to `lekalo.runtime.lock`. Use one
-command name available on each host, for example `command: [node, main.mjs]`.
+command name available on each host, for example a block sequence `command:` with
+`- node` and `- main.mjs` (or JSON `{"command": ["node", "main.mjs"]}`).
 Windows resolves the executable suffix through the existing command lookup.
 
 ```sh

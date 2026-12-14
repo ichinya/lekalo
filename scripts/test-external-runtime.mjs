@@ -352,11 +352,39 @@ test('published schema owns the open configuration and wire shapes',async()=>{
   assert(valid('config',config),JSON.stringify(ajv.errors));
   config.components.unknown.language='must-not-be-registered';
   assert(!valid('config',config));
+  assert(valid('config',{schema:'lekalo/runtime-config/v1',services:{sql:'gh/ichinya/lekalo-sql'}}),JSON.stringify(ajv.errors));
+  assert(!valid('config',{schema:'lekalo/runtime-config/v1'}));
   assert(!valid('manifest',{schema:'lekalo/package/v1',id:'runtime',version:'1.0.0',kind:'runtime',files:['main']}),'runtime needs an entry');
   assert(valid('manifest',{schema:'lekalo/package/v1',id:'rules',version:'1.0.0',kind:'rules',files:['rules.json'],rules:'rules.json'}));
+  assert(valid('manifest',{schema:'lekalo/package/v1',id:'example-evidence',version:'0.2.0',kind:'evidence',files:['payload.schema.json']}),JSON.stringify(ajv.errors));
+  assert(valid('manifest',{schema:'lekalo/package/v1',id:'example-evidence',version:'0.2.0',kind:'evidence',files:['payload.schema.json','bindings.json']}),JSON.stringify(ajv.errors));
+  assert(!valid('manifest',{schema:'lekalo/package/v1',id:'example-evidence',version:'0.2.0',kind:'evidence',files:['bindings.json']}));
+  assert(!valid('manifest',{schema:'lekalo/package/v1',id:'example-evidence',version:'0.2.0',kind:'evidence',files:['payload.schema.json'],command:['node']}));
   assert(valid('result',{state:'complete',facts:{}}));
   assert(!valid('result',{state:'partial',facts:{}}));
   assert(!valid('response',{protocol:'lekalo/runtime/v99',request_id:`sha256:${'a'.repeat(64)}`,result:{}}));
+});
+
+test('documented YAML runtime-config blocks pass strict YAML parsing', (t) => {
+  const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-docs-yaml-'));
+  t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  const project = join(scratch, 'project');
+  const cache = join(scratch, 'cache');
+  mkdirSync(project, {recursive: true});
+  for (const docPath of ['docs/external-services.md', 'docs/external-runtimes.md']) {
+    const markdown = readFileSync(new URL(`../${docPath}`, import.meta.url), 'utf8');
+    const blocks = [...markdown.matchAll(/```yaml\r?\n([\s\S]*?)```/g)]
+      .map((match) => match[1])
+      .filter((block) => block.includes('schema: lekalo/runtime-config/v1'));
+    assert(blocks.length > 0, `expected runtime-config YAML examples in ${docPath}`);
+    for (const block of blocks) {
+      writeFileSync(join(project, 'lekalo.yaml'), block);
+      const result = run(project, ['runtime', 'lock', '--offline'], cache);
+      const detail = result.status === 0 ? null : JSON.parse(result.stderr).diagnostics[0].data.detail;
+      assert.notEqual(detail, 'document-invalid', `${docPath} YAML rejected:\n${block}`);
+      assert.notEqual(detail, 'config-invalid', `${docPath} config rejected:\n${block}`);
+    }
+  }
 });
 
 test('one SQL package compares the same types under each component dialect', (t) => {

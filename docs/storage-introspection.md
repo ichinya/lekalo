@@ -47,7 +47,8 @@ in `storage introspect-check`. This includes the SQL binding of the component
 that contains the invocation directory. The operation name is
 `storage.compare-types`. A project with only the legacy catalog service
 continues to use its original protocol. For example, an existing services
-mapping may select `storage-catalog/mysql: "gh/ichinya/lekalo-mysql"`.
+mapping may select `sql: "gh/ichinya/lekalo-sql"` (or legacy
+`storage-catalog/mysql: "gh/ichinya/lekalo-sql"`).
 A selected SQL service that refuses the request or lacks the capability
 returns a comparison diagnostic. The v0.4.0 evidence format, projection and
 drift kinds remain the same.

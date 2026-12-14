@@ -58,7 +58,7 @@ services:
 
 Run `lekalo runtime lock` from the directory containing the configuration, then run `lekalo storage profile --engine postgres` from `apps/backend`. Configure a service named `sql` for project-wide use when several services exist. A single SQL service can also serve the whole project. The host checks the locked runtime's advertised dialect and operation before sending `sql.dispatch`. A migration plan uses the same admitted provider for its matrix, type and rendering requests. A stale lock or incompatible component stops the operation.
 
-Projects without a SQL selection retain `LEKALO_STORAGE_PROVIDER`, a JSON package source or command object. Its default executable is `lekalo-postgres`. The v0.4.0 storage attachment continues to name PostgreSQL. Other dialects use the generic SQL service interface and declare their supported operations in the runtime handshake.
+Projects without a SQL selection retain `LEKALO_STORAGE_PROVIDER`, a JSON package source or command object. Its default executable is `lekalo-sql`. The v0.4.0 storage attachment continues to name PostgreSQL. Other dialects use the generic SQL service interface and declare their supported operations in the runtime handshake.
 
 ## The profile
 

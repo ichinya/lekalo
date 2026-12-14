@@ -13,6 +13,7 @@ pub const SCHEMA: &str = "lekalo/runtime-config/v1";
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub schema: String,
+    #[serde(default)]
     pub components: BTreeMap<String, Component>,
     /// Named external services, e.g. discovery/custom, requirements, trace.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -203,5 +204,18 @@ fn validate_source(source: &Source) -> Result<()> {
             Err(error("command-invalid"))
         }
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn services_only_block_yaml_decodes_without_components_key() {
+        let yaml = b"schema: lekalo/runtime-config/v1\nservices:\n  sql:\n    command:\n      - lekalo-sql\n";
+        let config = decode(yaml).expect("services-only block YAML should decode");
+        assert!(config.components.is_empty());
+        assert_eq!(config.services.len(), 1);
     }
 }
