@@ -1003,7 +1003,7 @@ fn expected_scenario_tests(prepared: &Prepared) -> std::collections::BTreeSet<St
                     let path = entry.key().path().as_str();
                     entry.key().kind() == ArtifactKind::Test
                         && path.split('/').any(|segment| segment == "scenario-tests")
-                        && (path.ends_with(".test.ts") || path.ends_with(".test.php"))
+                        && super::generate::is_scenario_test_file(path)
                 })
                 .map(|entry| entry.key().path().as_str().to_owned())
                 .collect()
@@ -1196,8 +1196,13 @@ pub(crate) fn scenarios_execution_rollup(
         .find(|path| !observed.contains(*path))
         .map(|path| {
             let file = path.rsplit('/').next().unwrap_or(path.as_str());
-            file.strip_suffix(".test.ts")
-                .or_else(|| file.strip_suffix(".test.php"))
+            file.rsplit_once(".test.")
+                .and_then(|(stem, ext)| {
+                    (!stem.is_empty()
+                        && !ext.is_empty()
+                        && ext.bytes().all(|b| b.is_ascii_alphanumeric()))
+                    .then_some(stem)
+                })
                 .unwrap_or(file)
                 .to_owned()
         });

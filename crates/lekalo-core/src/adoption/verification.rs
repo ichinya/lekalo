@@ -48,10 +48,55 @@ use super::wire::{
 use super::Outcome;
 use crate::result::DomainResult;
 
-/// The qualified tool allow-list. A specification naming any other
-/// program is refused before any process exists; the program must be a
-/// bare name resolved through PATH, never a path with separators.
-const QUALIFIED_PROGRAMS: [&str; 7] = ["node", "npm", "npx", "deno", "bun", "python", "python3"];
+/// Shell and privilege-escalation executables never accepted as a
+/// qualified verification tool, even when passed as bare names.
+const DISALLOWED_PROGRAMS: [&str; 22] = [
+    "sh",
+    "bash",
+    "dash",
+    "ash",
+    "zsh",
+    "fish",
+    "csh",
+    "tcsh",
+    "ksh",
+    "cmd",
+    "cmd.exe",
+    "powershell",
+    "powershell.exe",
+    "pwsh",
+    "pwsh.exe",
+    "wsl",
+    "wsl.exe",
+    "env",
+    "su",
+    "sudo",
+    "doas",
+    "exec",
+];
+
+/// Whether `program` is a safe bare tool token resolved through PATH
+/// (no path separators, bounded ASCII token, and not a shell wrapper).
+fn is_qualified_program(program: &str) -> bool {
+    if program.is_empty() || program.len() > 128 || program == "." || program == ".." {
+        return false;
+    }
+    if program.contains('/') || program.contains('\\') {
+        return false;
+    }
+    let bytes = program.as_bytes();
+    if !bytes[0].is_ascii_alphanumeric() {
+        return false;
+    }
+    if !bytes
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(b))
+    {
+        return false;
+    }
+    let lowered = program.to_ascii_lowercase();
+    !DISALLOWED_PROGRAMS.contains(&lowered.as_str())
+}
 
 /// Directories never pinned by the whole-tree state digest and never
 /// copied into a disposable candidate copy: VCS, build, and lekalo
@@ -348,10 +393,7 @@ pub fn execute(
             "tool-missing",
         )));
     };
-    if !QUALIFIED_PROGRAMS.contains(&tool.program.as_str())
-        || tool.program.contains('/')
-        || tool.program.contains('\\')
-    {
+    if !is_qualified_program(&tool.program) {
         return Err(DomainResult::denied(diagnostic::scope_refused_set(
             &tool.program,
             "tool-not-qualified",
@@ -860,6 +902,33 @@ mod tests {
             _cwd: &Path,
         ) -> Result<(Option<i32>, String), String> {
             Err("offline-host".to_owned())
+        }
+    }
+
+    #[test]
+    fn qualified_programs_accept_language_tools_and_refuse_shells_and_paths() {
+        for allowed in [
+            "node", "npm", "python3", "pytest", "php", "composer", "go", "cargo", "ruby", "java",
+        ] {
+            assert!(is_qualified_program(allowed), "expected allowed: {allowed}");
+        }
+        for denied in [
+            "",
+            ".",
+            "..",
+            "sh",
+            "bash",
+            "zsh",
+            "CMD.EXE",
+            "powershell",
+            "pwsh",
+            "sudo",
+            "/usr/bin/node",
+            "../node",
+            "node\\bin",
+            "node -e",
+        ] {
+            assert!(!is_qualified_program(denied), "expected denied: {denied}");
         }
     }
 

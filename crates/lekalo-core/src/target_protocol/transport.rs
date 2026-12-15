@@ -36,6 +36,49 @@ pub struct AdapterCommand {
     pub args: Vec<String>,
 }
 
+impl AdapterCommand {
+    /// Build a command from a manifest `executable.runtime.kind` token and entry path.
+    pub(crate) fn for_runtime_kind(kind: &str, entry: &Path) -> Option<Self> {
+        match kind {
+            "node" | "deno" | "bun" | "php" | "python" => Some(Self {
+                program: PathBuf::from(kind),
+                args: vec![entry.to_string_lossy().into_owned()],
+            }),
+            "native" | "native-binary" => Some(Self {
+                program: entry.to_path_buf(),
+                args: Vec::new(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// Build a command from a script or executable path when no manifest runtime kind is declared.
+    pub(crate) fn for_script_path(path: &Path) -> Self {
+        match path.extension().and_then(|ext| ext.to_str()) {
+            Some("js" | "mjs" | "cjs") => Self {
+                program: PathBuf::from("node"),
+                args: vec![path.to_string_lossy().into_owned()],
+            },
+            Some("php") => Self {
+                program: PathBuf::from("php"),
+                args: vec![path.to_string_lossy().into_owned()],
+            },
+            Some("py") => Self {
+                program: PathBuf::from("python3"),
+                args: vec![path.to_string_lossy().into_owned()],
+            },
+            Some("rb") => Self {
+                program: PathBuf::from("ruby"),
+                args: vec![path.to_string_lossy().into_owned()],
+            },
+            _ => Self {
+                program: path.to_path_buf(),
+                args: Vec::new(),
+            },
+        }
+    }
+}
+
 /// The transport limits of one exchange.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TransportLimits {

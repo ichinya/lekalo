@@ -5,6 +5,50 @@ use super::TargetFailure;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+/// Declarative runtime-host profile for native execution sandboxing.
+/// Keeps the frozen `v0.9.1`/`v1.0.0` `windows-node-lpac-job-v1` contract
+/// in one place instead of scattering Node-specific literals across modules.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct RuntimeHostProfile {
+    pub id: &'static str,
+    pub platform: &'static str,
+    pub program_stem: &'static str,
+    pub version_prefix: &'static str,
+    pub assets_dir: &'static str,
+    pub package_manifest: &'static str,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub probe_args: &'static [&'static str],
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub probe_prefix: &'static str,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub probe_arch: &'static str,
+}
+
+impl RuntimeHostProfile {
+    pub(crate) const WINDOWS_NODE_V1: Self = Self {
+        id: "windows-node-lpac-job-v1",
+        platform: "windows",
+        program_stem: "node",
+        version_prefix: "24.",
+        assets_dir: "node_modules",
+        package_manifest: "package.json",
+        probe_args: &[
+            "-e",
+            "process.stdout.write('native-ready:'+process.versions.node+':'+process.arch)",
+        ],
+        probe_prefix: "native-ready:",
+        probe_arch: "x64",
+    };
+
+    pub(crate) fn lookup(id: &str) -> Option<&'static Self> {
+        if id == Self::WINDOWS_NODE_V1.id {
+            Some(&Self::WINDOWS_NODE_V1)
+        } else {
+            None
+        }
+    }
+}
+
 pub(crate) struct NativeSandbox {
     #[cfg(windows)]
     sandbox: super::confinement::Sandbox,
@@ -79,7 +123,7 @@ impl NativeSandbox {
         let assets = project
             .parent()
             .ok_or_else(unavailable)?
-            .join("node_modules");
+            .join(RuntimeHostProfile::WINDOWS_NODE_V1.assets_dir);
         let (dir, name) = entry.rsplit_once('/').unwrap_or(("", entry));
         let bytes = crate::project_fs::Fs::open(&assets)
             .map_err(|_| unavailable())?
@@ -110,13 +154,10 @@ impl NativeSandbox {
             {
                 return Err(unavailable());
             }
+            let profile = &RuntimeHostProfile::WINDOWS_NODE_V1;
             let command = AdapterCommand {
                 program: program.to_path_buf(),
-                args: vec![
-                    "-e".into(),
-                    "process.stdout.write('native-ready:'+process.versions.node+':'+process.arch)"
-                        .into(),
-                ],
+                args: profile.probe_args.iter().map(|s| (*s).to_owned()).collect(),
             };
             let result = self.sandbox.run_native_at(
                 &command,
@@ -133,11 +174,11 @@ impl NativeSandbox {
             )?;
             let output = std::str::from_utf8(&result.stdout).map_err(|_| unavailable())?;
             let actual = output
-                .strip_prefix("native-ready:")
+                .strip_prefix(profile.probe_prefix)
                 .ok_or_else(unavailable)?;
             let (actual, architecture) = actual.rsplit_once(':').ok_or_else(unavailable)?;
             if result.exit_code != 0
-                || architecture != "x64"
+                || architecture != profile.probe_arch
                 || version.is_some_and(|expected| expected.trim_start_matches('v') != actual)
             {
                 return Err(unavailable());
@@ -205,7 +246,7 @@ impl NativeSandbox {
             let asset_root = project
                 .parent()
                 .ok_or_else(unavailable)?
-                .join("node_modules");
+                .join(RuntimeHostProfile::WINDOWS_NODE_V1.assets_dir);
             let admitted_asset = self.assets
                 && std::fs::canonicalize(asset_root).is_ok_and(|root| script.starts_with(root));
             if !script.starts_with(project) && !admitted_asset {

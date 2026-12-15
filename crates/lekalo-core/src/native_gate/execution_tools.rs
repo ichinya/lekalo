@@ -184,13 +184,17 @@ fn capture_assets(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, Failure> {
 }
 
 pub(super) fn capture(bytes: &[u8]) -> Result<CapturedTools, Failure> {
+    let host_profile = &RuntimeHostProfile::WINDOWS_NODE_V1;
     let source: ToolCatalog = decode(bytes)?;
     if source.schema_version != TOOLS_CATALOG_VERSION
         || source.tools.is_empty()
         || source.tools.len() > 32
         || source.assets.files.is_empty()
         || source.assets.files.len() > 4096
-        || !source.runtime.version.starts_with("24.")
+        || !source
+            .runtime
+            .version
+            .starts_with(host_profile.version_prefix)
     {
         return Err(invalid("execution-tools-catalog"));
     }
@@ -229,9 +233,9 @@ pub(super) fn capture(bytes: &[u8]) -> Result<CapturedTools, Failure> {
         let mut admitted = false;
         loop {
             let manifest_path = if directory.is_empty() {
-                "package.json".to_owned()
+                host_profile.package_manifest.to_owned()
             } else {
-                format!("{directory}/package.json")
+                format!("{directory}/{}", host_profile.package_manifest)
             };
             if let Some(bytes) = files.get(&manifest_path) {
                 let package: Value = decode(bytes)?;

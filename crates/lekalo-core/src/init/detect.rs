@@ -70,6 +70,31 @@ const TEST_DIRS: [&str; 7] = [
     "testing",
 ];
 
+/// Declarative externally owned layout descriptors probed at the adopted root.
+struct LayoutDescriptor {
+    kind: &'static str,
+    dir: &'static str,
+    evidence: &'static [&'static str],
+}
+
+const OWNER_LAYOUTS: &[LayoutDescriptor] = &[
+    LayoutDescriptor {
+        kind: "openspec",
+        dir: "openspec",
+        evidence: &["openspec/specs", "openspec/changes"],
+    },
+    LayoutDescriptor {
+        kind: "ai-factory",
+        dir: ".ai-factory",
+        evidence: &[".ai-factory"],
+    },
+    LayoutDescriptor {
+        kind: "hlv",
+        dir: ".hlv",
+        evidence: &[".hlv"],
+    },
+];
+
 /// OpenAPI/schema file stems (with either closed extension set).
 const OPENAPI_STEMS: [&str; 6] = [
     "openapi.json",
@@ -192,7 +217,7 @@ impl Walk {
                     && is_dir
                     && selected
                     && !excluded
-                    && matches!(name.as_str(), "openspec" | ".ai-factory" | ".hlv")
+                    && OWNER_LAYOUTS.iter().any(|layout| layout.dir == name)
                     && !scope::ignored(matchers, &self.root.join(&path), true)
                 {
                     self.entries.push(Visited { path, is_dir });
@@ -334,34 +359,39 @@ pub(crate) fn detect(
     data.apply(&mut detection);
 
     // Layouts: externally owned homes at the adopted root.
-    for (kind, name, evidence) in [
-        ("openspec", "openspec", "openspec/specs"),
-        ("openspec", "openspec", "openspec/changes"),
-        ("ai-factory", ".ai-factory", ".ai-factory"),
-        ("hlv", ".hlv", ".hlv"),
-    ] {
-        if detection.layouts.len() >= 3 {
+    for descriptor in OWNER_LAYOUTS {
+        if detection.layouts.len() >= OWNER_LAYOUTS.len() {
             break;
         }
         if !walk
             .entries
             .iter()
-            .any(|entry| entry.path == name && entry.is_dir)
-            || detection.layouts.iter().any(|item| item.path == name)
+            .any(|entry| entry.path == descriptor.dir && entry.is_dir)
+            || detection
+                .layouts
+                .iter()
+                .any(|item| item.path == descriptor.dir)
         {
             continue;
         }
-        let (_, leaf) = scope::split(evidence);
-        let confidence = if evidence == name
-            || matches!(walk.fs.entry_type(name, leaf), Ok(EntryType::Directory))
-        {
+        let has_high_evidence = descriptor.evidence.iter().any(|evidence| {
+            if *evidence == descriptor.dir {
+                return true;
+            }
+            let (_, leaf) = scope::split(evidence);
+            matches!(
+                walk.fs.entry_type(descriptor.dir, leaf),
+                Ok(EntryType::Directory)
+            )
+        });
+        let confidence = if has_high_evidence {
             Confidence::High
         } else {
             Confidence::Medium
         };
         detection.layouts.push(Layout {
-            kind,
-            path: name.to_owned(),
+            kind: descriptor.kind,
+            path: descriptor.dir.to_owned(),
             confidence,
         });
     }
