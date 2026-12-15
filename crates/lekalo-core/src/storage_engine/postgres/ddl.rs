@@ -182,7 +182,7 @@ pub(crate) fn render_default(
 ) -> Result<String, DiagnosticSet> {
     provider::text(
         "storage.default",
-        json!({"value":provider::default(default),"table":table.as_str()}),
+        provider::default_request(default, table.as_str()),
     )
 }
 pub(crate) fn sequence_default(
@@ -191,7 +191,7 @@ pub(crate) fn sequence_default(
 ) -> Result<String, DiagnosticSet> {
     provider::text(
         "storage.sequence",
-        json!({"table":table.as_str(),"column":column.as_str()}),
+        provider::sequence_request(table.as_str(), column.as_str()),
     )
 }
 pub(crate) fn derived_index_name(
@@ -200,7 +200,7 @@ pub(crate) fn derived_index_name(
 ) -> Result<StorageName, DiagnosticSet> {
     let name = provider::text(
         "storage.index-name",
-        json!({"table":table.as_str(),"index":provider::index(index)}),
+        provider::index_name_request(table.as_str(), index),
     )?;
     StorageName::parse(&name)
         .map_err(|_| diagnostic::rule_invalid(MAPPING_INVALID, "provider-identifier", None))

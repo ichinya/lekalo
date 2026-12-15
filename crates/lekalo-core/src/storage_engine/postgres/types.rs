@@ -6,10 +6,7 @@ use crate::diagnostics::DiagnosticSet;
 use crate::storage_projection::entity::DomainType;
 /// Render one declared type through the external provider.
 pub fn map_type(field_type: &DomainType, policies: &Policies) -> Result<String, DiagnosticSet> {
-    provider::text(
-        "storage.type",
-        serde_json::json!({"type":provider::domain_type(field_type),"policies":provider::policies(policies)}),
-    )
+    provider::text("storage.type", provider::type_request(field_type, policies))
 }
 #[cfg(test)]
 mod tests {

@@ -338,6 +338,7 @@ fn plan_inner(
     );
     let derived_base = project(base, crate::storage_projection::Namespace::Postgres)?;
     let derived_candidate = project(candidate, crate::storage_projection::Namespace::Postgres)?;
+    prefetch_migration_metadata(profile, &derived_base, &derived_candidate, candidate)?;
     let mut planned: Vec<PlannedStep> = Vec::new();
     // Extensions first.
     for extension in profile.extensions() {
@@ -2427,10 +2428,68 @@ fn spec_backfill_column(
     }
 }
 
+fn prefetch_migration_metadata(
+    profile: &StorageEngineAttachment,
+    derived_base: &DerivedProjection,
+    derived_candidate: &DerivedProjection,
+    candidate: &StorageProjectionAttachment,
+) -> Result<(), DiagnosticSet> {
+    let mut requests: Vec<(&str, Value)> = Vec::new();
+    for table in derived_candidate.tables() {
+        for column in table.columns() {
+            if let Some(field) = (column.origin().key() == "field")
+                .then(|| candidate.entity(table.entity()))
+                .flatten()
+                .and_then(|entity| {
+                    entity
+                        .fields()
+                        .iter()
+                        .find(|field| field.name().as_str() == column.name().as_str())
+                })
+            {
+                requests.push((
+                    "storage.type",
+                    super::provider::type_request(field.field_type(), profile.policies()),
+                ));
+            }
+        }
+        for index in table.indexes() {
+            requests.push((
+                "storage.index-name",
+                super::provider::index_name_request(table.table().as_str(), index),
+            ));
+        }
+    }
+    for base_table in derived_base.tables() {
+        for index in base_table.indexes() {
+            requests.push((
+                "storage.index-name",
+                super::provider::index_name_request(base_table.table().as_str(), index),
+            ));
+        }
+        if let Some(cand_table) = derived_candidate.table(base_table.entity()) {
+            for base_col in base_table.columns() {
+                if let Some(cand_col) = cand_table.columns().iter().find(|col| {
+                    col.name() == base_col.name() && base_col.storage_type() != col.storage_type()
+                }) {
+                    requests.push((
+                        "storage.assignment-cast",
+                        super::provider::assignment_cast_request(
+                            base_col.storage_type(),
+                            cand_col.storage_type(),
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    super::provider::prefetch(requests)
+}
+
 fn assignment_castable(from: &str, to: &str) -> Result<bool, DiagnosticSet> {
     super::provider::call(
         "storage.assignment-cast",
-        serde_json::json!({"from": from, "to": to}),
+        super::provider::assignment_cast_request(from, to),
     )?
     .as_bool()
     .ok_or_else(|| diagnostic::rule_invalid(MAPPING_INVALID, "provider-response", None))

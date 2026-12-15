@@ -170,6 +170,7 @@ fn compare_inner(
         attachment,
         crate::storage_projection::Namespace::Postgres,
     )?;
+    prefetch_drift_metadata(profile, attachment, &projection, evidence)?;
     let mut findings: Vec<Finding> = Vec::new();
     let mut pending_defaults: Vec<PendingDefault> = Vec::new();
     // Extension allow-list first: an observed extension outside the
@@ -271,6 +272,52 @@ fn compare_inner(
         ok: findings.is_empty(),
         findings,
     })
+}
+
+fn prefetch_drift_metadata(
+    profile: &StorageEngineAttachment,
+    attachment: &StorageProjectionAttachment,
+    projection: &crate::storage_projection::derivation::DerivedProjection,
+    evidence: &IntrospectionEvidence,
+) -> Result<(), DiagnosticSet> {
+    let mut requests: Vec<(&str, serde_json::Value)> = Vec::new();
+    for table in projection.tables() {
+        if evidence.table(table.table().as_str()).is_none() {
+            continue;
+        }
+        for column in table.columns() {
+            if let Some(field) = (column.origin().key() == "field")
+                .then(|| attachment.entity(table.entity()))
+                .flatten()
+                .and_then(|entity| {
+                    entity
+                        .fields()
+                        .iter()
+                        .find(|field| field.name().as_str() == column.name().as_str())
+                })
+            {
+                requests.push((
+                    "storage.type",
+                    super::provider::type_request(field.field_type(), profile.policies()),
+                ));
+            }
+            if column.generated_kind() == Some(GeneratedKind::Sequence) {
+                requests.push((
+                    "storage.sequence",
+                    super::provider::sequence_request(
+                        table.table().as_str(),
+                        column.name().as_str(),
+                    ),
+                ));
+            } else if let Some(default) = column.default() {
+                requests.push((
+                    "storage.default",
+                    super::provider::default_request(default, table.table().as_str()),
+                ));
+            }
+        }
+    }
+    super::provider::prefetch(requests)
 }
 
 /// Column-level drift: missing, extra, and divergent (type,
