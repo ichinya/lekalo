@@ -8,7 +8,8 @@
 use crate::loader::ModelVersion;
 
 /// One `^[a-z][a-z0-9_]{0,62}$` segment.
-pub(crate) fn is_segment(text: &str) -> bool {
+#[doc(hidden)]
+pub fn is_segment(text: &str) -> bool {
     let bytes = text.as_bytes();
     let Some((&first, rest)) = bytes.split_first() else {
         return false;
@@ -34,7 +35,8 @@ pub(crate) fn is_field_name(text: &str) -> bool {
 }
 
 /// One `^[a-z][a-z0-9_-]{0,62}$` target name.
-pub(crate) fn is_target_name(text: &str) -> bool {
+#[doc(hidden)]
+pub fn is_target_name(text: &str) -> bool {
     let bytes = text.as_bytes();
     let Some((&first, rest)) = bytes.split_first() else {
         return false;
@@ -63,7 +65,8 @@ pub(crate) fn is_requirement_id(text: &str) -> bool {
 /// Model 0.2.16: `^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$` with total length
 /// 3-129 (one or two unbounded-length segments). Model 0.2.16: two or three
 /// `segment` parts with total length 3-191.
-pub(crate) fn is_symbol_id(version: ModelVersion, text: &str) -> bool {
+#[doc(hidden)]
+pub fn is_symbol_id(version: ModelVersion, text: &str) -> bool {
     match version {
         // Both accepted versions share the symbol-ID grammar.
         ModelVersion::Current | ModelVersion::Successor => {

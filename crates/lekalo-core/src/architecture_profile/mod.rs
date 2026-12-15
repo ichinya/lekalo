@@ -1,10 +1,11 @@
 //! Versioned, opt-in architecture policy; Model semantics and source custody stay unchanged.
 pub mod wire;
-use crate::diagnostics::types::{token_value, DataObject};
+use crate::diagnostics::types::DataObject;
 use crate::{
     diagnostics::DiagnosticSet,
     result::{DomainResult, Status},
 };
+use lekalo_kernel::producer::token_value;
 use serde::{de::DeserializeOwned, Serialize};
 use std::collections::BTreeSet;
 pub use wire::*;
@@ -43,8 +44,8 @@ pub fn failure(id: &str, detail: &str) -> DomainResult {
 }
 pub fn diagnostic(id: &str, detail: &str, status: Status) -> DiagnosticSet {
     let data = DataObject::from([("detail".into(), token_value(detail))]);
-    let d = crate::diagnostics::normalize::build(id, None, None, data)
-        .expect("registered architecture rule");
+    let d =
+        lekalo_kernel::producer::build(id, None, None, data).expect("registered architecture rule");
     DiagnosticSet::try_from_unsorted(vec![d], status).expect("architecture status")
 }
 fn invalid(detail: &str) -> DomainResult {
@@ -1227,14 +1228,13 @@ mod tests {
         for entry in old.entries() {
             assert_eq!(new.entry(entry.id()), Some(entry));
         }
-        let d = crate::diagnostics::normalize::build("cli.usage", None, None, DataObject::new())
-            .unwrap();
-        assert_eq!(d.registry_version, "0.6.4");
+        let d = lekalo_kernel::producer::build("cli.usage", None, None, DataObject::new()).unwrap();
+        assert_eq!(d.registry_version(), "0.6.4");
         let set = diagnostic(
             "architecture-profile.policy-denied",
             "fixture",
             Status::Denied,
         );
-        assert_eq!(set.as_slice()[0].registry_version, "0.6.5");
+        assert_eq!(set.as_slice()[0].registry_version(), "0.6.5");
     }
 }

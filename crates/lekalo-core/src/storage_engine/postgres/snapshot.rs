@@ -170,12 +170,12 @@ mod tests {
             snapshot.support_of("storage.postgres.temporal_constraint"),
             SnapshotSupport::Unknown
         );
-        let requirements = [CapabilityRequirement {
-            requirement_id: NamespacedId::parse("planner.req/compensation").expect("id"),
-            capability: CapabilityId::ExternalCompensation,
-            minimum: RequirementLevel::Full,
-            reason: "owner-recorded reason".to_owned(),
-        }];
+        let requirements = [CapabilityRequirement::new(
+            NamespacedId::parse("planner.req/compensation").expect("id"),
+            CapabilityId::ExternalCompensation,
+            RequirementLevel::Full,
+            "owner-recorded reason".to_owned(),
+        )];
         let decision = map_capabilities(&requirements, &snapshot, CapabilityProfile::Strict);
         assert!(decision.blocked(), "unsupported is never yes");
         let _ = empty_projection();

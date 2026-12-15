@@ -43,7 +43,8 @@ pub const MAX_ARTIFACT_BYTES: usize = 4 << 20;
 pub struct SemanticOwnerId(String);
 
 impl SemanticOwnerId {
-    pub(crate) fn parse(text: &str, version: ModelVersion) -> Option<Self> {
+    #[doc(hidden)]
+    pub fn parse(text: &str, version: ModelVersion) -> Option<Self> {
         is_symbol_id(version, text).then(|| Self(text.to_owned()))
     }
 
@@ -57,7 +58,8 @@ impl SemanticOwnerId {
 pub struct ProjectRef(String);
 
 impl ProjectRef {
-    pub(crate) fn parse(text: &str, version: ModelVersion) -> Option<Self> {
+    #[doc(hidden)]
+    pub fn parse(text: &str, version: ModelVersion) -> Option<Self> {
         is_project_id(version, text).then(|| Self(text.to_owned()))
     }
 
@@ -72,7 +74,8 @@ impl ProjectRef {
 pub struct ArtifactPath(String);
 
 impl ArtifactPath {
-    pub(crate) fn parse(text: &str) -> Option<Self> {
+    #[doc(hidden)]
+    pub fn parse(text: &str) -> Option<Self> {
         if text.starts_with('/')
             || text.ends_with('/')
             || text.split('/').any(|segment| segment.is_empty())
@@ -130,7 +133,8 @@ impl ArtifactKind {
         }
     }
 
-    pub(crate) fn parse(text: &str) -> Option<Self> {
+    #[doc(hidden)]
+    pub fn parse(text: &str) -> Option<Self> {
         Some(match text {
             "source" => Self::Source,
             "test" => Self::Test,
@@ -158,7 +162,8 @@ impl GeneratedPath {
         Self::parse(text)
     }
 
-    pub(crate) fn parse(text: &str) -> Option<Self> {
+    #[doc(hidden)]
+    pub fn parse(text: &str) -> Option<Self> {
         let rest = text.strip_prefix(".lekalo/generated/")?;
         if rest.is_empty() {
             return None;
@@ -202,7 +207,8 @@ impl Lifecycle {
         }
     }
 
-    pub(crate) fn parse(text: &str) -> Option<Self> {
+    #[doc(hidden)]
+    pub fn parse(text: &str) -> Option<Self> {
         Some(match text {
             "generated" => Self::Generated,
             "scaffolded" => Self::Scaffolded,
@@ -214,7 +220,8 @@ impl Lifecycle {
     }
 
     /// The one regeneration policy this lifecycle may carry.
-    pub(crate) const fn policy(self) -> RegenerationPolicy {
+    #[doc(hidden)]
+    pub const fn policy(self) -> RegenerationPolicy {
         match self {
             Self::Generated => RegenerationPolicy::OnInputChange,
             Self::Scaffolded => RegenerationPolicy::Once,
@@ -246,7 +253,8 @@ impl RegenerationPolicy {
         }
     }
 
-    pub(crate) fn parse(text: &str) -> Option<Self> {
+    #[doc(hidden)]
+    pub fn parse(text: &str) -> Option<Self> {
         Some(match text {
             "on-input-change" => Self::OnInputChange,
             "once" => Self::Once,
@@ -273,7 +281,8 @@ pub struct AdapterRef {
 }
 
 impl AdapterRef {
-    pub(crate) fn new(
+    #[doc(hidden)]
+    pub fn new(
         id: ComponentId,
         version: SemVer,
         digest: Sha256Digest,
@@ -332,11 +341,8 @@ pub struct ArtifactKey {
 }
 
 impl ArtifactKey {
-    pub(crate) fn new(
-        semantic_owner: SemanticOwnerId,
-        path: ArtifactPath,
-        kind: ArtifactKind,
-    ) -> Self {
+    #[doc(hidden)]
+    pub fn new(semantic_owner: SemanticOwnerId, path: ArtifactPath, kind: ArtifactKind) -> Self {
         Self {
             semantic_owner,
             path,
@@ -366,7 +372,8 @@ pub struct SourceRange {
 }
 
 impl SourceRange {
-    pub(crate) fn new(semantic_id: SemanticOwnerId, start: u32, end: u32) -> Self {
+    #[doc(hidden)]
+    pub fn new(semantic_id: SemanticOwnerId, start: u32, end: u32) -> Self {
         Self {
             semantic_id,
             start,
@@ -397,7 +404,8 @@ pub struct SourceMapBinding {
 }
 
 impl SourceMapBinding {
-    pub(crate) fn new(
+    #[doc(hidden)]
+    pub fn new(
         key: ArtifactKey,
         input_revision: Sha256Digest,
         mut entries: Vec<SourceRange>,
@@ -438,7 +446,8 @@ pub struct ArtifactEntry {
 }
 
 impl ArtifactEntry {
-    pub(crate) fn new(
+    #[doc(hidden)]
+    pub fn new(
         key: ArtifactKey,
         lifecycle: Lifecycle,
         adapter: Option<AdapterRef>,
@@ -489,7 +498,8 @@ pub struct LockRevision {
 }
 
 impl LockRevision {
-    pub(crate) fn new(schema: &'static str, digest: LockDigest) -> Self {
+    #[doc(hidden)]
+    pub fn new(schema: &'static str, digest: LockDigest) -> Self {
         Self { schema, digest }
     }
 
@@ -520,7 +530,8 @@ pub struct ArtifactManifest {
 }
 
 impl ArtifactManifest {
-    pub(crate) fn new(
+    #[doc(hidden)]
+    pub fn new(
         project: ProjectRef,
         lock_ref: LockRevision,
         model: ContractPin,

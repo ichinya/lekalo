@@ -103,7 +103,7 @@ fn record_bytes(record: &ExpressionRecord) -> String {
     ));
     members.push(("result".to_owned(), string(&record.result().key())));
     if let Some(span) = record.span() {
-        let Some(range) = span.range.as_ref() else {
+        let Some(range) = span.range() else {
             unreachable!("wire spans always carry a range");
         };
         members.push((
@@ -112,7 +112,7 @@ fn record_bytes(record: &ExpressionRecord) -> String {
                 ("endByte", range.end.byte.to_string()),
                 ("endColumn", range.end.column.to_string()),
                 ("endLine", range.end.line.to_string()),
-                ("file", string(&span.path.clone().unwrap_or_default())),
+                ("file", string(span.path().unwrap_or_default())),
                 ("startByte", range.start.byte.to_string()),
                 ("startColumn", range.start.column.to_string()),
                 ("startLine", range.start.line.to_string()),

@@ -174,6 +174,10 @@ pub const MAX_CONSTRAINTS: usize = 8;
 /// Inclusive upper bound of one declared optional constraint value.
 pub const MAX_CONSTRAINT_VALUE: u64 = 1_073_741_824;
 
+/// Bounds and file name shared by the inspection host and its sandbox.
+pub(crate) const INSPECTION_SOURCE_LIMIT: usize = 64 * 1024 * 1024;
+pub(crate) const INSPECTION_FILE: &str = "lekalo-source";
+
 #[cfg(test)]
 mod tests {
     use super::*;

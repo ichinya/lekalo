@@ -16,14 +16,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-hooks"))]
 thread_local! { static LAUNCHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
-#[cfg(test)]
+#[cfg(any(test, feature = "test-hooks"))]
 pub(super) fn record_launch() {
     LAUNCHES.with(|count| count.set(count.get() + 1));
 }
-#[cfg(test)]
-pub(crate) fn launches() -> usize {
+#[cfg(any(test, feature = "test-hooks"))]
+#[doc(hidden)]
+pub fn launches() -> usize {
     LAUNCHES.with(std::cell::Cell::get)
 }
 
@@ -38,7 +39,8 @@ pub struct AdapterCommand {
 
 impl AdapterCommand {
     /// Build a command from a manifest `executable.runtime.kind` token and entry path.
-    pub(crate) fn for_runtime_kind(kind: &str, entry: &Path) -> Option<Self> {
+    #[doc(hidden)]
+    pub fn for_runtime_kind(kind: &str, entry: &Path) -> Option<Self> {
         match kind {
             "node" | "deno" | "bun" | "php" | "python" => Some(Self {
                 program: PathBuf::from(kind),
@@ -53,7 +55,8 @@ impl AdapterCommand {
     }
 
     /// Build a command from a script or executable path when no manifest runtime kind is declared.
-    pub(crate) fn for_script_path(path: &Path) -> Self {
+    #[doc(hidden)]
+    pub fn for_script_path(path: &Path) -> Self {
         match path.extension().and_then(|ext| ext.to_str()) {
             Some("js" | "mjs" | "cjs") => Self {
                 program: PathBuf::from("node"),
@@ -276,7 +279,7 @@ fn run_impl(
         use std::os::unix::process::CommandExt;
         process.process_group(0);
     }
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     record_launch();
     let mut child = process.spawn().map_err(|_| TransportFailure::Spawn)?;
 
@@ -337,12 +340,19 @@ impl Process for std::process::Child {
     }
 }
 
-#[cfg(all(test, any(windows, target_os = "linux", target_os = "macos")))]
+#[cfg(all(
+    any(test, feature = "test-hooks"),
+    any(windows, target_os = "linux", target_os = "macos")
+))]
 thread_local! {
     static PUMP_START: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
 }
-#[cfg(all(test, any(windows, target_os = "linux", target_os = "macos")))]
-pub(crate) fn on_next_pump_start(callback: impl FnOnce() + 'static) {
+#[cfg(all(
+    any(test, feature = "test-hooks"),
+    any(windows, target_os = "linux", target_os = "macos")
+))]
+#[doc(hidden)]
+pub fn on_next_pump_start(callback: impl FnOnce() + 'static) {
     PUMP_START.with(|slot| *slot.borrow_mut() = Some(Box::new(callback)));
 }
 
@@ -364,7 +374,10 @@ pub(super) fn pump_ordinary(
     limits: &TransportLimits,
     cancel: Option<&AtomicBool>,
 ) -> Result<TransportSuccess, TransportFailure> {
-    #[cfg(all(test, any(windows, target_os = "linux", target_os = "macos")))]
+    #[cfg(all(
+        any(test, feature = "test-hooks"),
+        any(windows, target_os = "linux", target_os = "macos")
+    ))]
     if let Some(callback) = PUMP_START.with(|slot| slot.borrow_mut().take()) {
         callback();
     }

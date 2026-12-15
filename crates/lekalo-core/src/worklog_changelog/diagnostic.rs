@@ -9,10 +9,10 @@
 //! collapses the whole set to the registry-invariant set (double
 //! developer fault) instead of panicking.
 
-use crate::diagnostics::normalize::{build, BuildError};
-use crate::diagnostics::types::{token_value, DataObject, DataValue};
+use crate::diagnostics::types::{DataObject, DataValue};
 use crate::diagnostics::{Diagnostic, DiagnosticSet};
-use crate::result::{singleton_set, Status};
+use crate::result::Status;
+use lekalo_kernel::producer::{build, singleton_set, token_value, BuildError};
 
 /// The registered rule for a malformed composition document.
 pub const INPUT_INVALID: &str = "worklog-changelog.input-invalid";

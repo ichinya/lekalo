@@ -8,7 +8,8 @@ use super::*;
 /// Ledger-first fix replay uses exactly the change service's custody and
 /// endpoint proofs, under the same writer lock. A reviewed old plan remains
 /// idempotent at the CLI without treating an editable receipt as authority.
-pub(crate) fn replay(
+#[doc(hidden)]
+pub fn replay(
     project: Option<&str>,
     expected: &str,
     recipe_prefix: &str,
@@ -68,7 +69,8 @@ pub(crate) fn replay(
     Ok(Some(receipt))
 }
 
-pub(crate) fn prepare_format(
+#[doc(hidden)]
+pub fn prepare_format(
     load: &crate::loader::ProjectLoad,
     recipe_bytes: Vec<u8>,
     audit: ResolvedOperation,

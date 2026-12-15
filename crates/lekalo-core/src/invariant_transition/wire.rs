@@ -13,6 +13,7 @@
 
 use crate::diagnostics::DiagnosticSet;
 use crate::extended_effects::identity::ErrorRef;
+use crate::literal::{is_canonical_decimal, is_date, is_datetime, is_uri, is_uuid};
 use crate::lockfile::types::{SemVer, Sha256Digest};
 use crate::scenario::id::{FieldName, NamespacedId, SemanticId};
 use serde_json::{Map, Value as Json};
@@ -110,12 +111,13 @@ pub(crate) fn from_value(json: &Json) -> Result<InvariantTransitionAttachment, D
             .get("modelRef")
             .ok_or_else(|| diagnostic::input_invalid("model-ref"))?,
     )?;
-    let ir_digest = digest_member(
+    let ir_digest = Sha256Digest::parse_reference(
         object
             .get("irRef")
             .ok_or_else(|| diagnostic::input_invalid("ir-ref"))?,
-        "dev.lekalo.ir@0.2.16",
-    )?;
+        crate::ir::IDENTITY,
+    )
+    .map_err(diagnostic::input_invalid)?;
     let source_map_ref = match object.get("sourceMapRef") {
         Some(value) => Some(
             NamespacedId::parse(
@@ -204,28 +206,6 @@ fn model_pin(json: &Json) -> Result<ModelPin, DiagnosticSet> {
         version: pin,
         digest,
     })
-}
-
-/// Parse one `{identity, digest}` contract reference.
-fn digest_member(json: &Json, identity: &str) -> Result<Sha256Digest, DiagnosticSet> {
-    let object = json
-        .as_object()
-        .ok_or_else(|| diagnostic::input_invalid("ir-ref"))?;
-    for key in object.keys() {
-        if !matches!(key.as_str(), "identity" | "digest") {
-            return Err(diagnostic::input_invalid("unknown-field"));
-        }
-    }
-    if object.get("identity").and_then(Json::as_str) != Some(identity) {
-        return Err(diagnostic::input_invalid("contract-identity"));
-    }
-    Sha256Digest::parse(
-        object
-            .get("digest")
-            .and_then(Json::as_str)
-            .ok_or_else(|| diagnostic::input_invalid("ir-digest"))?,
-    )
-    .map_err(|_| diagnostic::input_invalid("ir-digest"))
 }
 
 /// One bounded string member.
@@ -1535,170 +1515,4 @@ fn property_hints(array: &[Json]) -> Result<Vec<PropertyHint>, DiagnosticSet> {
         });
     }
     Ok(parsed)
-}
-
-/// Whether one text is a canonical decimal literal.
-fn is_canonical_decimal(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    let mut index = 0;
-    if index < bytes.len() && bytes[index] == b'-' {
-        index += 1;
-    }
-    let int_start = index;
-    if index < bytes.len() && bytes[index] == b'0' {
-        index += 1;
-    } else {
-        while index < bytes.len() && bytes[index].is_ascii_digit() {
-            index += 1;
-        }
-        if index == int_start {
-            return false;
-        }
-        if index - int_start > 20 {
-            return false;
-        }
-    }
-    if index < bytes.len() && bytes[index] == b'.' {
-        index += 1;
-        let frac_start = index;
-        while index < bytes.len() && bytes[index].is_ascii_digit() {
-            index += 1;
-        }
-        if index == frac_start || index - frac_start > 12 {
-            return false;
-        }
-    }
-    index == bytes.len()
-}
-
-/// Whether one text is a calendar date (`YYYY-MM-DD`, months 01-12,
-/// days 01-31; month-length nuance stays with the declaring owner).
-fn is_date(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
-        return false;
-    }
-    if !text[..4].bytes().all(|byte| byte.is_ascii_digit()) {
-        return false;
-    }
-    let month = &text[5..7];
-    let month_ok = month == "01"
-        || month == "02"
-        || month == "03"
-        || month == "04"
-        || month == "05"
-        || month == "06"
-        || month == "07"
-        || month == "08"
-        || month == "09"
-        || month == "10"
-        || month == "11"
-        || month == "12";
-    let day_bytes = text.as_bytes();
-    let day_ok = matches!(
-        (day_bytes[8], day_bytes[9]),
-        (b'0', b'1'..=b'9') | (b'1' | b'2', b'0'..=b'9') | (b'3', b'0' | b'1')
-    );
-    month_ok && day_ok
-}
-
-/// Whether one text is an offset timestamp
-/// (`YYYY-MM-DDTHH:MM:SS[.f..](Z|+HH:MM|-HH:MM)`).
-fn is_datetime(text: &str) -> bool {
-    if text.len() < 20 {
-        return false;
-    }
-    let (day, rest) = text.split_at(10);
-    if !rest.starts_with('T') || !is_date(day) {
-        return false;
-    }
-    let time = &rest[1..];
-    let bytes = time.as_bytes();
-    if bytes.len() < 8 || bytes[2] != b':' || bytes[5] != b':' {
-        return false;
-    }
-    let digits = |slice: &str| slice.bytes().all(|byte| byte.is_ascii_digit());
-    if !digits(&time[..2]) || !digits(&time[3..5]) || !digits(&time[6..8]) {
-        return false;
-    }
-    let (hour, minute, second) = (
-        time[..2].parse::<u32>().unwrap_or(99),
-        time[3..5].parse::<u32>().unwrap_or(99),
-        time[6..8].parse::<u32>().unwrap_or(99),
-    );
-    if hour > 23 || minute > 59 || second > 59 {
-        return false;
-    }
-    let tail = &time[8..];
-    match tail.strip_prefix('.') {
-        Some(fraction_and_offset) => {
-            let digits_end = fraction_and_offset
-                .find(|character: char| !character.is_ascii_digit())
-                .unwrap_or(fraction_and_offset.len());
-            if digits_end == 0 || digits_end > 6 {
-                return false;
-            }
-            is_offset(&fraction_and_offset[digits_end..])
-        }
-        None => is_offset(tail),
-    }
-}
-
-/// Whether one text is a `Z` or `+HH:MM`/`-HH:MM` offset.
-fn is_offset(text: &str) -> bool {
-    if text == "Z" {
-        return true;
-    }
-    let bytes = text.as_bytes();
-    if bytes.len() != 6 || (bytes[0] != b'+' && bytes[0] != b'-') || bytes[3] != b':' {
-        return false;
-    }
-    let hour: u32 = text[1..3].parse().unwrap_or(99);
-    let minute: u32 = text[4..6].parse().unwrap_or(99);
-    hour <= 23 && minute <= 59
-}
-
-/// Whether one text is a lowercase UUID.
-fn is_uuid(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    if bytes.len() != 36 {
-        return false;
-    }
-    for (index, byte) in bytes.iter().enumerate() {
-        match index {
-            8 | 13 | 18 | 23 => {
-                if *byte != b'-' {
-                    return false;
-                }
-            }
-            _ => {
-                if !byte.is_ascii_hexdigit() || byte.is_ascii_uppercase() {
-                    return false;
-                }
-            }
-        }
-    }
-    true
-}
-
-/// Whether one text is a bounded absolute URI.
-fn is_uri(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    if bytes.is_empty() || !bytes[0].is_ascii_lowercase() {
-        return false;
-    }
-    let colon = match text.find(':') {
-        Some(colon) => colon,
-        None => return false,
-    };
-    if colon == 0
-        || !text[..colon].bytes().all(|byte| {
-            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'+' | b'.' | b'-')
-        })
-    {
-        return false;
-    }
-    !text.chars().any(|character| {
-        character.is_whitespace() || character == '<' || character == '>' || character == '"'
-    })
 }

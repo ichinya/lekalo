@@ -404,8 +404,8 @@ mod tests {
         // A bare dotted numeral is a refused float-like form; the
         // refusal names it instead of a generic syntax tag.
         let set = parse_document_text("openapi: 3.1.0\n").expect_err("refuses");
-        assert_eq!(set.as_slice()[0].id.as_str(), "openapi.input-invalid");
-        let detail = match set.as_slice()[0].data.get("detail") {
+        assert_eq!(set.as_slice()[0].id(), "openapi.input-invalid");
+        let detail = match set.as_slice()[0].data().get("detail") {
             Some(crate::diagnostics::DataValue::Token(text)) => text.clone(),
             other => format!("{:?}", other),
         };
@@ -442,7 +442,7 @@ mod tests {
         // instead of the generic syntax tag (r1 devin F-10).
         let set =
             parse_document_text("openapi: \"3.1.0\"\nopenapi: \"3.0.0\"\n").expect_err("refuses");
-        let detail = match set.as_slice()[0].data.get("detail") {
+        let detail = match set.as_slice()[0].data().get("detail") {
             Some(crate::diagnostics::DataValue::Token(text)) => text.clone(),
             other => format!("{:?}", other),
         };
@@ -462,7 +462,7 @@ mod tests {
 ",
         )
         .expect_err("refuses");
-        let detail = match set.as_slice()[0].data.get("detail") {
+        let detail = match set.as_slice()[0].data().get("detail") {
             Some(crate::diagnostics::DataValue::Token(text)) => text.clone(),
             other => format!("{:?}", other),
         };
@@ -472,8 +472,8 @@ mod tests {
     #[test]
     fn malformed_documents_refuse_with_the_registered_rule() {
         let set = parse_document_text("").expect_err("empty refuses");
-        assert_eq!(set.as_slice()[0].id.as_str(), "openapi.input-invalid");
+        assert_eq!(set.as_slice()[0].id(), "openapi.input-invalid");
         let set = parse_document_text("openapi: [unclosed").expect_err("syntax refuses");
-        assert_eq!(set.as_slice()[0].id.as_str(), "openapi.input-invalid");
+        assert_eq!(set.as_slice()[0].id(), "openapi.input-invalid");
     }
 }

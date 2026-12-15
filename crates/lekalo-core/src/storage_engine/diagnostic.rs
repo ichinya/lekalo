@@ -8,10 +8,10 @@
 //! tags and declared limits — never raw input, paths, tokens, digests,
 //! or attacker-controlled text.
 
-use crate::diagnostics::normalize::{build, BuildError};
-use crate::diagnostics::types::{bound_token, token_value, DataObject, DataValue};
+use crate::diagnostics::types::{DataObject, DataValue};
 use crate::diagnostics::{Diagnostic, DiagnosticSet};
-use crate::result::{singleton_set, Status};
+use crate::result::Status;
+use lekalo_kernel::producer::{bound_token, build, singleton_set, token_value, BuildError};
 
 /// The registered rule for fatal construction input violations.
 pub(crate) const INPUT_INVALID: &str = "storage-engine.input-invalid";

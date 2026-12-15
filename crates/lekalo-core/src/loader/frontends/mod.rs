@@ -160,6 +160,61 @@ pub fn parse_document(
     }
 }
 
+/// Check for duplicate mapping keys before conversion can discard them.
+/// Keep the original key hint used by authorization diagnostics.
+#[doc(hidden)]
+pub fn unique_document(node: &Node) -> Result<serde_json::Value, &str> {
+    if let Some(key) = duplicate_key_hint(node) {
+        return Err(key);
+    }
+    Ok(node_to_json(node))
+}
+
+fn duplicate_key_hint(node: &Node) -> Option<&str> {
+    match &node.value {
+        Value::Map(entries) => {
+            let mut keys: Vec<&str> = entries.iter().map(|entry| entry.key.as_str()).collect();
+            keys.sort_unstable();
+            keys.dedup();
+            if keys.len() != entries.len() {
+                return entries.last().map(|entry| entry.key.as_str());
+            }
+            entries
+                .iter()
+                .find_map(|entry| duplicate_key_hint(&entry.value))
+        }
+        Value::Seq(items) => items.iter().find_map(duplicate_key_hint),
+        Value::Scalar(_) => None,
+    }
+}
+
+/// Convert one frontend node into its JSON form. Scalar typing
+/// follows the closed frontend surface.
+fn node_to_json(node: &Node) -> serde_json::Value {
+    match &node.value {
+        Value::Scalar(scalar) => match scalar {
+            Scalar::Null => serde_json::Value::Null,
+            Scalar::Bool(value) => serde_json::Value::Bool(*value),
+            Scalar::Int(value) => match i64::try_from(*value) {
+                Ok(small) => serde_json::Value::Number(small.into()),
+                Err(_) => serde_json::Value::Null,
+            },
+            Scalar::Float(value) => serde_json::Number::from_f64(*value)
+                .map(serde_json::Value::Number)
+                .unwrap_or(serde_json::Value::Null),
+            Scalar::Str(text) => serde_json::Value::String(text.clone()),
+        },
+        Value::Seq(items) => serde_json::Value::Array(items.iter().map(node_to_json).collect()),
+        Value::Map(entries) => {
+            let mut object = serde_json::Map::new();
+            for entry in entries {
+                object.insert(entry.key.clone(), node_to_json(&entry.value));
+            }
+            serde_json::Value::Object(object)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,6 +223,22 @@ mod tests {
     fn parse_ok(text: &str) -> Parsed {
         let index = LineIndex::new(text);
         parse_document(text, &index).unwrap()
+    }
+
+    #[test]
+    fn unique_document_checks_nested_keys_before_json_conversion() {
+        let Parsed::Root(mut node) = parse_ok(r#"[{"code":1}]"#) else {
+            panic!("expected document");
+        };
+        assert_eq!(
+            unique_document(&node).unwrap(),
+            serde_json::json!([{"code":1}])
+        );
+        let Value::Map(entries) = &mut node.as_seq_mut().unwrap()[0].value else {
+            panic!("expected map");
+        };
+        entries.push(entries[0].clone());
+        assert_eq!(unique_document(&node).unwrap_err(), "code");
     }
 
     #[test]

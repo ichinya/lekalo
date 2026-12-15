@@ -12,11 +12,11 @@
 
 use serde_json::{Map, Value as Json};
 
+use super::canonical::{api_version_json, auth_json, cache_json, pagination_json, rate_limit_json};
 use super::diagnostic;
 use super::types::{
-    ApiVersionBinding, AuthBinding, BodyBinding, CacheBinding, CapabilityDecl, CorrelationBinding,
-    EndpointBinding, IdempotencyBinding, PaginationBinding, ParamBinding, RateLimitBinding,
-    SuccessBinding,
+    BodyBinding, CapabilityDecl, CorrelationBinding, EndpointBinding, IdempotencyBinding,
+    ParamBinding, SuccessBinding,
 };
 use super::{TransportDocument, ValidationContext};
 use crate::diagnostics::DiagnosticSet;
@@ -547,31 +547,6 @@ fn error_defaults_json(defaults: &super::types::ErrorDefaults) -> Json {
     Json::Object(object)
 }
 
-/// One canonical security projection.
-fn auth_json(auth: &AuthBinding) -> Json {
-    let mut object = Map::new();
-    object.insert(
-        "actor".to_owned(),
-        Json::String(auth.actor.as_str().to_owned()),
-    );
-    object.insert(
-        "schemes".to_owned(),
-        Json::Array(
-            auth.schemes
-                .iter()
-                .map(|scheme| Json::String(scheme.as_str().to_owned()))
-                .collect(),
-        ),
-    );
-    if let Some(policy) = &auth.policy_ref {
-        object.insert(
-            "policyRef".to_owned(),
-            Json::String(policy.as_str().to_owned()),
-        );
-    }
-    Json::Object(object)
-}
-
 /// The idempotency header declaration with its requirement.
 fn idempotency_json(idempotency: &IdempotencyBinding) -> String {
     format!(
@@ -596,82 +571,6 @@ fn correlation_json(correlation: &CorrelationBinding) -> String {
             .collect::<Vec<_>>()
             .join(",")
     )
-}
-
-/// One canonical pagination projection.
-fn pagination_json(pagination: &PaginationBinding) -> Json {
-    let mut object = Map::new();
-    object.insert(
-        "style".to_owned(),
-        Json::String(pagination.style.as_str().to_owned()),
-    );
-    object.insert(
-        "limitParam".to_owned(),
-        Json::String(pagination.limit_param.as_str().to_owned()),
-    );
-    if let Some(offset) = &pagination.offset_param {
-        object.insert(
-            "offsetParam".to_owned(),
-            Json::String(offset.as_str().to_owned()),
-        );
-    }
-    if let Some(cursor) = &pagination.cursor_param {
-        object.insert(
-            "cursorParam".to_owned(),
-            Json::String(cursor.as_str().to_owned()),
-        );
-    }
-    if let Some(field) = &pagination.cursor_field {
-        object.insert(
-            "cursorField".to_owned(),
-            Json::String(field.as_str().to_owned()),
-        );
-    }
-    Json::Object(object)
-}
-
-/// One canonical rate-limit projection.
-fn rate_limit_json(rate_limit: &RateLimitBinding) -> Json {
-    let mut object = Map::new();
-    object.insert("limit".to_owned(), Json::from(rate_limit.limit));
-    object.insert(
-        "windowSeconds".to_owned(),
-        Json::from(rate_limit.window_seconds),
-    );
-    object.insert(
-        "scope".to_owned(),
-        Json::String(rate_limit.scope.as_str().to_owned()),
-    );
-    Json::Object(object)
-}
-
-/// One canonical cache projection.
-fn cache_json(cache: &CacheBinding) -> Json {
-    let mut object = Map::new();
-    object.insert(
-        "policy".to_owned(),
-        Json::String(cache.policy.as_str().to_owned()),
-    );
-    object.insert(
-        "maxAgeSeconds".to_owned(),
-        Json::from(cache.max_age_seconds),
-    );
-    object.insert("etag".to_owned(), Json::Bool(cache.etag));
-    Json::Object(object)
-}
-
-/// One canonical api-version projection.
-fn api_version_json(api_version: &ApiVersionBinding) -> Json {
-    let mut object = Map::new();
-    object.insert(
-        "in".to_owned(),
-        Json::String(api_version.location.as_str().to_owned()),
-    );
-    object.insert(
-        "name".to_owned(),
-        Json::String(api_version.name.as_str().to_owned()),
-    );
-    Json::Object(object)
 }
 
 /// One canonical capability declaration with its resolved profile

@@ -110,7 +110,8 @@ macro_rules! validated_newtype {
         impl $name {
             /// Construct from text that must already satisfy the grammar.
             #[cfg_attr(not(test), allow(dead_code))]
-            pub(crate) fn new(text: impl Into<String>) -> Option<Self> {
+            #[doc(hidden)]
+            pub fn new(text: impl Into<String>) -> Option<Self> {
                 let text = text.into();
                 $check(&text).then_some(Self(text))
             }

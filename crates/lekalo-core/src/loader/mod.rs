@@ -124,7 +124,8 @@ pub struct NormalizedModel {
 
 /// One loaded source document plus its exact original bytes.
 #[derive(Clone)]
-pub(crate) struct LoadedDocument {
+#[doc(hidden)]
+pub struct LoadedDocument {
     pub document: Document,
     pub bytes: Vec<u8>,
 }
@@ -132,7 +133,8 @@ pub(crate) struct LoadedDocument {
 /// The normalized aggregate plus the pinned inputs the migration planner
 /// reuses: the validated root, its filesystem capability, and every loaded
 /// document with the exact bytes it was loaded from.
-pub(crate) struct ProjectLoad {
+#[doc(hidden)]
+pub struct ProjectLoad {
     pub model: NormalizedModel,
     pub root: PathBuf,
     pub documents: Vec<LoadedDocument>,
@@ -140,7 +142,8 @@ pub(crate) struct ProjectLoad {
 
 /// Decode one in-memory document exactly as phase 3b/4/5 would: encoding
 /// gate, strict spanned parse, document shape, and version extraction.
-pub(crate) fn decode_document_bytes(
+#[doc(hidden)]
+pub fn decode_document_bytes(
     path: &str,
     kind: DocKind,
     bytes: &[u8],
@@ -196,7 +199,8 @@ pub fn resolve_selection_root(selection: &LoadSelection) -> Result<PathBuf, Doma
 /// Phase 1 only: resolve the selection to an absolute project root
 /// without reading model documents. The migration service uses this to
 /// recover a crashed transaction before the loader's fail-closed gate.
-pub(crate) fn root_for_selection(selection: &LoadSelection) -> Result<PathBuf, DomainResult> {
+#[doc(hidden)]
+pub fn root_for_selection(selection: &LoadSelection) -> Result<PathBuf, DomainResult> {
     let failure =
         |status, diagnostics: Vec<Diagnostic>| Err(diagnostic::failure(status, diagnostics));
     match &selection.project {
@@ -228,7 +232,8 @@ pub(crate) fn root_for_selection(selection: &LoadSelection) -> Result<PathBuf, D
 
 /// `normalize_model` plus the pinned snapshot the issue #9 migration
 /// planner consumes; the read path is byte-identical.
-pub(crate) fn load_with_snapshot(selection: &LoadSelection) -> Result<ProjectLoad, DomainResult> {
+#[doc(hidden)]
+pub fn load_with_snapshot(selection: &LoadSelection) -> Result<ProjectLoad, DomainResult> {
     let root = resolve_selection_root(selection)?;
     load_validated_root(root)
 }
@@ -240,7 +245,8 @@ pub(crate) fn load_with_snapshot(selection: &LoadSelection) -> Result<ProjectLoa
 /// is still read, parsed, and validated; every filesystem, structure,
 /// and version boundary stays armed. The overlay only substitutes bytes
 /// for a path the confined inventory actually enumerates.
-pub(crate) fn load_with_snapshot_and_overlay(
+#[doc(hidden)]
+pub fn load_with_snapshot_and_overlay(
     selection: &LoadSelection,
     overlay_path: &str,
     overlay_bytes: &[u8],
@@ -251,7 +257,8 @@ pub(crate) fn load_with_snapshot_and_overlay(
 
 /// Load an already-selected absolute root through phases 2-8 (the migration
 /// post-apply verification reuses the exact read path this way).
-pub(crate) fn load_validated_root(root: PathBuf) -> Result<ProjectLoad, DomainResult> {
+#[doc(hidden)]
+pub fn load_validated_root(root: PathBuf) -> Result<ProjectLoad, DomainResult> {
     load_validated_root_opt(root, false)
 }
 
@@ -288,7 +295,8 @@ pub(crate) fn load_validated_root_opt_with_overlay(
 /// accepted decode; all structure, limits, version and aggregate gates
 /// below still execute, and deleted/renamed inputs are re-enumerated.
 pub(crate) type DocumentReuse<'a> = dyn FnMut(&str, DocKind, &[u8]) -> Option<Document> + 'a;
-pub(crate) fn load_validated_root_reusing(
+#[doc(hidden)]
+pub fn load_validated_root_reusing(
     root: PathBuf,
     ignore_format_journal: bool,
     document_overlay: Option<(&str, &[u8])>,
@@ -609,7 +617,8 @@ fn load_validated_root_inner(
 
 /// Phases 7-8 over already-gated documents: collisions, imports, graph,
 /// normalization, and the typed aggregate.
-pub(crate) fn build_normalized_model(
+#[doc(hidden)]
+pub fn build_normalized_model(
     model_version: ModelVersion,
     parsed_documents: Vec<Document>,
 ) -> Result<NormalizedModel, DomainResult> {
@@ -910,10 +919,8 @@ pub(crate) fn build_normalized_model(
 /// Render the terminal CLI envelope from one normalized aggregate (phase
 /// 9) for the issue #20 cache pipeline: the exact `run` rendering, on the
 /// already-loaded model.
-pub(crate) fn render_model_envelope(
-    model: &NormalizedModel,
-    spans_requested: bool,
-) -> DomainResult {
+#[doc(hidden)]
+pub fn render_model_envelope(model: &NormalizedModel, spans_requested: bool) -> DomainResult {
     render_load_output(model, spans_requested)
 }
 

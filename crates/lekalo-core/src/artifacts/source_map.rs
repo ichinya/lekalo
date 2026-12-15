@@ -18,10 +18,8 @@ use super::check::{inputs_revision, observe, Prepared};
 use super::types::{ArtifactManifest, Lifecycle};
 use super::ArtifactFailure;
 
-pub(crate) fn validate(
-    manifest: &ArtifactManifest,
-    prepared: &Prepared,
-) -> Result<(), ArtifactFailure> {
+#[doc(hidden)]
+pub fn validate(manifest: &ArtifactManifest, prepared: &Prepared) -> Result<(), ArtifactFailure> {
     let revision = inputs_revision(manifest.model(), manifest.ir());
     for binding in manifest.source_maps() {
         // A foreign revision means the map was not produced by the

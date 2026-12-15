@@ -425,8 +425,7 @@ fn module_fingerprint(
 
 fn owner_of_diagnostic(diagnostic: &Diagnostic) -> &str {
     diagnostic
-        .symbol
-        .as_deref()
+        .symbol()
         .and_then(|symbol| symbol.split('.').next())
         .unwrap_or("")
 }

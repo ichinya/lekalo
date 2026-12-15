@@ -19,7 +19,8 @@ use crate::result::DomainResult;
 
 /// One prepared project: the validated root, its read capability, the
 /// exact lock revision, the current inputs, and the parsed manifest.
-pub(crate) struct Prepared {
+#[doc(hidden)]
+pub struct Prepared {
     root: std::path::PathBuf,
     fs: Fs,
     lock: Lockfile,
@@ -28,7 +29,8 @@ pub(crate) struct Prepared {
 }
 
 /// The current generation inputs.
-pub(crate) struct Inputs {
+#[doc(hidden)]
+pub struct Inputs {
     model: ContractPin,
     ir: ContractPin,
 }
@@ -47,7 +49,8 @@ impl Prepared {
     /// Run the accepted pipeline: select and validate the root, load the
     /// canonical model, compile the typed IR, read the exact lock, and
     /// parse the manifest. Every failure is terminal and classified.
-    pub(crate) fn prepare(selection: &LoadSelection) -> Result<Self, ArtifactFailure> {
+    #[doc(hidden)]
+    pub fn prepare(selection: &LoadSelection) -> Result<Self, ArtifactFailure> {
         let root = loader::root_for_selection(selection).map_err(classify_loader_refusal)?;
         let fs = Fs::open(&root).map_err(|_| ArtifactFailure::Structure {
             code: "structure.root-unreadable",
@@ -71,7 +74,8 @@ impl Prepared {
     /// Captured-input seam: the caller already loaded this private,
     /// governed scratch root. Bind the exact supplied Model/IR rather
     /// than resolving a user selector or rereading any live source.
-    pub(crate) fn prepare_captured(
+    #[doc(hidden)]
+    pub fn prepare_captured(
         root: &std::path::Path,
         model: &NormalizedModel,
         compilation: &crate::ir::Compilation,
@@ -106,23 +110,28 @@ impl Prepared {
         })
     }
 
-    pub(crate) fn fs(&self) -> &Fs {
+    #[doc(hidden)]
+    pub fn fs(&self) -> &Fs {
         &self.fs
     }
 
-    pub(crate) fn lock(&self) -> &Lockfile {
+    #[doc(hidden)]
+    pub fn lock(&self) -> &Lockfile {
         &self.lock
     }
 
-    pub(crate) fn manifest(&self) -> Option<&ArtifactManifest> {
+    #[doc(hidden)]
+    pub fn manifest(&self) -> Option<&ArtifactManifest> {
         self.manifest.as_ref()
     }
 
-    pub(crate) fn inputs(&self) -> &Inputs {
+    #[doc(hidden)]
+    pub fn inputs(&self) -> &Inputs {
         &self.inputs
     }
 
-    pub(crate) fn root(&self) -> &std::path::Path {
+    #[doc(hidden)]
+    pub fn root(&self) -> &std::path::Path {
         &self.root
     }
 }
@@ -194,12 +203,14 @@ pub(crate) fn inputs_canon(model: &ContractPin, ir: &ContractPin) -> String {
     format!("{{\"ir\":{},\"model\":{}}}", one(ir), one(model))
 }
 
-pub(crate) fn inputs_revision(model: &ContractPin, ir: &ContractPin) -> Sha256Digest {
+#[doc(hidden)]
+pub fn inputs_revision(model: &ContractPin, ir: &ContractPin) -> Sha256Digest {
     let bytes = inputs_canon(model, ir);
     Sha256Digest::from_hex(&crate::digest::sha256_hex(bytes.as_bytes()))
 }
 
-pub(crate) fn hash(bytes: &[u8]) -> Sha256Digest {
+#[doc(hidden)]
+pub fn hash(bytes: &[u8]) -> Sha256Digest {
     Sha256Digest::from_hex(&crate::digest::sha256_hex(bytes))
 }
 
@@ -233,13 +244,15 @@ fn read_manifest(fs: &Fs) -> Result<Option<ArtifactManifest>, ArtifactFailure> {
 }
 
 /// One observed file identity used by checks and clean plans.
-pub(crate) struct Observed {
+#[doc(hidden)]
+pub struct Observed {
     pub digest: Sha256Digest,
     pub size: u64,
 }
 
 /// Read and hash one file's exact bytes through the governed capability.
-pub(crate) fn observe(fs: &Fs, path: &str) -> Result<Option<Observed>, ArtifactFailure> {
+#[doc(hidden)]
+pub fn observe(fs: &Fs, path: &str) -> Result<Option<Observed>, ArtifactFailure> {
     let (dir, name) = split(path);
     match fs.entry_type(dir, name) {
         Err(FsErrorKind::NotFound) => return Ok(None),
@@ -274,7 +287,8 @@ pub(crate) fn observe(fs: &Fs, path: &str) -> Result<Option<Observed>, ArtifactF
 }
 
 /// Split one logical path into its parent directory and file name.
-pub(crate) fn split(path: &str) -> (&str, &str) {
+#[doc(hidden)]
+pub fn split(path: &str) -> (&str, &str) {
     match path.rsplit_once('/') {
         Some((dir, name)) => (dir, name),
         None => ("", path),
@@ -282,7 +296,8 @@ pub(crate) fn split(path: &str) -> (&str, &str) {
 }
 
 /// The typed adapter identity view of one exact lock revision.
-pub(crate) struct AdapterInventory<'a> {
+#[doc(hidden)]
+pub struct AdapterInventory<'a> {
     lock: &'a Lockfile,
 }
 
@@ -290,7 +305,9 @@ impl<'a> AdapterInventory<'a> {
     /// Whether one manifest adapter reference is deep-equal to the locked
     /// component: same id, version, package digest, every platform
     /// artifact pin, and the locked target protocol version.
-    pub(crate) fn matches(&self, adapter: &super::AdapterRef) -> Result<(), ()> {
+    #[doc(hidden)]
+    #[allow(clippy::result_unit_err)]
+    pub fn matches(&self, adapter: &super::AdapterRef) -> Result<(), ()> {
         let resolved = self
             .lock
             .adapters()

@@ -96,6 +96,26 @@ impl fmt::Display for SemVer {
 pub struct Sha256Digest(String);
 
 impl Sha256Digest {
+    /// Parse an IR reference, matching both its exact identity and digest grammar.
+    pub fn parse_reference(json: &serde_json::Value, identity: &str) -> Result<Self, &'static str> {
+        let object = json.as_object().ok_or("ir-ref")?;
+        for key in object.keys() {
+            if !matches!(key.as_str(), "identity" | "digest") {
+                return Err("unknown-field");
+            }
+        }
+        if object.get("identity").and_then(serde_json::Value::as_str) != Some(identity) {
+            return Err("contract-identity");
+        }
+        Self::parse(
+            object
+                .get("digest")
+                .and_then(serde_json::Value::as_str)
+                .ok_or("ir-digest")?,
+        )
+        .map_err(|_| "ir-digest")
+    }
+
     /// Parse and validate the closed spelling.
     pub fn parse(text: &str) -> Result<Self, LockFailure> {
         let hex = text

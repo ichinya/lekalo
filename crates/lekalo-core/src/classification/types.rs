@@ -365,6 +365,20 @@ impl std::fmt::Display for ReviewRef {
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub struct ContractRef(String);
 
+/// Validate a lowercase ASCII identifier token (up to 32 bytes, starting with a
+/// lowercase letter and continuing with lowercase letters, digits, or `-`).
+pub fn is_lower_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    match bytes.next() {
+        Some(first) => {
+            first.is_ascii_lowercase()
+                && name.len() <= 32
+                && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        }
+        None => false,
+    }
+}
+
 impl ContractRef {
     /// Validate and keep the exact text of one contract reference.
     pub fn parse(text: &str) -> Result<Self, VocabularyError> {
@@ -373,9 +387,7 @@ impl ContractRef {
         };
         let ok_namespace = !namespace.is_empty()
             && namespace.len() <= 128
-            && namespace
-                .split('.')
-                .all(super::super::effects::identity::is_lower_name);
+            && namespace.split('.').all(is_lower_name);
         if !ok_namespace {
             return Err(VocabularyError::Shape);
         }

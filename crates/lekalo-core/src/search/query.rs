@@ -26,7 +26,7 @@ use crate::search::rank::{
     match_facts, normalize_text, tokenize, FieldPriority, FuzzyBudget, RankFacts, Tier,
 };
 use crate::search::version::{
-    is_sha256, DEFAULT_LIMIT, MAX_CURSOR_BYTES, MAX_LIMIT, MAX_QUERY_SCALARS, MAX_QUERY_TERMS,
+    DEFAULT_LIMIT, MAX_CURSOR_BYTES, MAX_LIMIT, MAX_QUERY_SCALARS, MAX_QUERY_TERMS,
     MAX_RESPONSE_BYTES, RECIPE, RESULT_IDENTITY, RESULT_SCHEMA_VERSION,
 };
 use crate::search::wire::{canonical_json, sha256_digest};
@@ -1291,9 +1291,7 @@ pub fn policy_digest_bytes(bytes: &[u8]) -> String {
 }
 
 /// Whether a digest spelling is accepted for cursor bindings.
-pub fn valid_binding_digest(digest: &str) -> bool {
-    is_sha256(digest)
-}
+pub use super::is_sha256_digest as valid_binding_digest;
 
 #[cfg(test)]
 mod tests {

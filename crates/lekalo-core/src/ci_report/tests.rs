@@ -12,9 +12,9 @@ use crate::ci_report::model::{
     UnknownReason, ValueState,
 };
 use crate::ci_report::{junit, markdown, sarif};
-use crate::diagnostics::normalize::build as diagnostic_build;
 use crate::diagnostics::DataObject;
 use crate::result::DomainResult;
+use lekalo_kernel::producer::build as diagnostic_build;
 
 fn known_input(version: &str, digest: &str) -> crate::ci_report::model::InputProvenance {
     crate::ci_report::model::InputProvenance {
@@ -83,9 +83,9 @@ fn blocked_check(
 
 /// A valid registered diagnostic for the projection tests.
 fn located_diagnostic() -> crate::diagnostics::Diagnostic {
-    let source = crate::diagnostics::SourceLocation {
-        path: Some("lekalo/modules/alpha/entities.yaml".to_owned()),
-        range: Some(crate::diagnostics::Range {
+    let source = lekalo_kernel::producer::source_location(
+        Some("lekalo/modules/alpha/entities.yaml".to_owned()),
+        Some(crate::diagnostics::Range {
             start: crate::diagnostics::Position {
                 byte: 0,
                 line: 3,
@@ -97,11 +97,11 @@ fn located_diagnostic() -> crate::diagnostics::Diagnostic {
                 column: 19,
             },
         }),
-    };
+    );
     diagnostic_build(
         "loader.reference-without-import",
         None,
-        Some(source),
+        source,
         DataObject::new(),
     )
     .expect("registered rule")
@@ -252,7 +252,7 @@ fn underlying_command_failure_is_preserved_verbatim() {
     outcome.checks = vec![CheckDraft::pass("model.validation")];
     outcome.result = DomainResult::unsupported_version(
         crate::diagnostics::DiagnosticSet::try_from_unsorted(
-            vec![crate::diagnostics::normalize::build(
+            vec![lekalo_kernel::producer::build(
                 "versioning.unsupported-version",
                 None,
                 None,

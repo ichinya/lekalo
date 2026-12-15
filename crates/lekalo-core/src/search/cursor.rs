@@ -7,10 +7,10 @@
 //! change. The token carries no paths, snippets, or hidden subjects and
 //! grants no read authority.
 
+use lekalo_kernel::producer::{build, token_value};
 use serde::{Deserialize, Serialize};
 
-use crate::diagnostics::normalize::build;
-use crate::diagnostics::types::{token_value, DataObject};
+use crate::diagnostics::types::DataObject;
 use crate::diagnostics::DiagnosticSet;
 use crate::result::Status;
 
@@ -44,8 +44,10 @@ pub fn cursor_invalid(error: CursorError) -> DiagnosticSet {
     data.insert("detail".to_owned(), token_value(error.detail()));
     match build(CURSOR_INVALID, None, None, data) {
         Ok(diagnostic) => DiagnosticSet::try_from_unsorted(vec![diagnostic], Status::Invalid)
-            .unwrap_or_else(|_| crate::result::singleton_set("diagnostics.registry-invalid")),
-        Err(_) => crate::result::singleton_set("diagnostics.registry-invalid"),
+            .unwrap_or_else(|_| {
+                lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid")
+            }),
+        Err(_) => lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid"),
     }
 }
 

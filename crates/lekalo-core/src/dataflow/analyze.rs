@@ -500,19 +500,18 @@ fn findings_to_diagnostics(findings: &[Finding]) -> DiagnosticSet {
         let mut data = crate::diagnostics::types::DataObject::new();
         data.insert(
             "detail".to_owned(),
-            crate::diagnostics::types::token_value(&format!(
+            lekalo_kernel::producer::token_value(&format!(
                 "{}:subject-{}",
                 finding.detail,
                 crate::digest::sha256_hex(finding.subject.as_bytes())
             )),
         );
-        if let Ok(built) = crate::diagnostics::normalize::build(&finding.rule_id, None, None, data)
-        {
+        if let Ok(built) = lekalo_kernel::producer::build(&finding.rule_id, None, None, data) {
             diagnostics.push(built);
         }
     }
     DiagnosticSet::try_from_unsorted(diagnostics, status)
-        .unwrap_or_else(|_| crate::result::singleton_set("diagnostics.registry-invalid"))
+        .unwrap_or_else(|_| lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid"))
 }
 
 /// The deterministic flow id: the ordinal and the subject digest.

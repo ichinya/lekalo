@@ -947,7 +947,9 @@ impl Sandbox {
         let fs = Fs::open(root).map_err(|_| refusal("package-root"))?;
         let mut total = 0;
         for (path, digest) in files {
-            if !crate::runtime::config::relative(path) || path.split('/').any(|part| part == ".") {
+            if !crate::project_fs::is_relative_package_path(path)
+                || path.split('/').any(|part| part == ".")
+            {
                 return Err(refusal("package-path"));
             }
             let relative = Path::new(path);

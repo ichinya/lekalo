@@ -295,7 +295,8 @@ impl DomainResult {
 
     /// Build a failure set from raw wire diagnostics, falling back to the
     /// single registry invariant diagnostic when the set itself is invalid.
-    pub(crate) fn from_wire_set(
+    #[doc(hidden)]
+    pub fn from_wire_set(
         status: Status,
         diagnostics: Vec<crate::diagnostics::Diagnostic>,
     ) -> DiagnosticSet {
@@ -308,10 +309,8 @@ impl DomainResult {
     /// Build a failure result from raw diagnostics under one status.
     /// A set that violates its envelope invariants falls back to the
     /// registry-invariant singleton rather than panicking.
-    pub(crate) fn from_statuses(
-        status: Status,
-        diagnostics: Vec<crate::diagnostics::Diagnostic>,
-    ) -> Self {
+    #[doc(hidden)]
+    pub fn from_statuses(status: Status, diagnostics: Vec<crate::diagnostics::Diagnostic>) -> Self {
         let set = Self::from_wire_set(status, diagnostics);
         match status {
             Status::Invalid => Self::Invalid { diagnostics: set },
@@ -626,14 +625,12 @@ fn indent_nested(fragment: &str, depth: usize) -> String {
     out
 }
 
-/// Build one registered singleton set; a registry failure collapses to an
-/// empty set rather than panicking (double developer fault).
-pub(crate) fn singleton_set(id: &str) -> DiagnosticSet {
-    from_ids(&[id], Status::Invalid).unwrap_or_else(|_| DiagnosticSet::empty())
-}
+#[doc(hidden)]
+pub use crate::producer::singleton_set;
 
 /// The last-resort set when even the fallback diagnostic cannot be built.
-pub(crate) fn fallback_set() -> DiagnosticSet {
+#[doc(hidden)]
+pub fn fallback_set() -> DiagnosticSet {
     DiagnosticSet::empty()
 }
 

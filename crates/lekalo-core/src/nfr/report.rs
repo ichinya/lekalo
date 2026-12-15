@@ -410,12 +410,12 @@ pub(crate) fn build(
     };
     warnings.sort_by(|left, right| {
         (
-            left.id.as_str(),
-            serde_json::to_string(&left.data).unwrap_or_default(),
+            left.id(),
+            serde_json::to_string(left.data()).unwrap_or_default(),
         )
             .cmp(&(
-                right.id.as_str(),
-                serde_json::to_string(&right.data).unwrap_or_default(),
+                right.id(),
+                serde_json::to_string(right.data()).unwrap_or_default(),
             ))
     });
     warnings.dedup();

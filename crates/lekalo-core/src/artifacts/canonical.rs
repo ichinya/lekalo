@@ -78,13 +78,15 @@ fn strip_final_lf(bytes: &[u8]) -> &[u8] {
 
 /// The canonical payload bytes: the full document including
 /// `manifest_digest`, without the final LF.
-pub(crate) fn payload_bytes(manifest: &ArtifactManifest) -> Vec<u8> {
+#[doc(hidden)]
+pub fn payload_bytes(manifest: &ArtifactManifest) -> Vec<u8> {
     manifest_canon(manifest, true).to_json().into_bytes()
 }
 
 /// The digest input: canonical payload bytes with the `manifest_digest`
 /// property removed and no final LF (non-self-referential by construction).
-pub(crate) fn digest_input_bytes(manifest: &ArtifactManifest) -> Vec<u8> {
+#[doc(hidden)]
+pub fn digest_input_bytes(manifest: &ArtifactManifest) -> Vec<u8> {
     manifest_canon(manifest, false).to_json().into_bytes()
 }
 

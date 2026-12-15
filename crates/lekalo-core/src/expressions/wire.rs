@@ -453,9 +453,9 @@ fn span(json: &Json) -> Result<SourceLocation, DiagnosticSet> {
     if start_byte > end_byte || (start_line, start_column) > (end_line, end_column) {
         return Err(diagnostic::input_invalid("span-shape"));
     }
-    Ok(SourceLocation {
-        path: Some(file.to_owned()),
-        range: Some(Range {
+    Ok(SourceLocation::new(
+        Some(file.to_owned()),
+        Some(Range {
             start: super::super::diagnostics::Position {
                 byte: start_byte,
                 line: start_line,
@@ -467,7 +467,7 @@ fn span(json: &Json) -> Result<SourceLocation, DiagnosticSet> {
                 column: end_column,
             },
         }),
-    })
+    ))
 }
 
 /// Decode one type member.

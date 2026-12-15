@@ -499,7 +499,8 @@ impl GraphNode {
     }
 
     /// The canonical node sort key: kind rank, module, semantic id, subkind.
-    pub(crate) fn sort_key(&self) -> (u16, Option<&str>, &str, Option<&'static str>) {
+    #[doc(hidden)]
+    pub fn sort_key(&self) -> (u16, Option<&str>, &str, Option<&'static str>) {
         (
             self.kind.rank(),
             self.module.as_deref(),
@@ -579,7 +580,8 @@ pub struct GraphEdge {
 impl GraphEdge {
     /// Assemble one edge; the confidence follows from the provenance
     /// kind, so it can never claim more trust than its evidence.
-    pub(crate) fn new(key: EdgeKey, provenance: EdgeProvenance) -> Self {
+    #[doc(hidden)]
+    pub fn new(key: EdgeKey, provenance: EdgeProvenance) -> Self {
         let confidence = provenance.confidence();
         Self {
             key,
@@ -605,7 +607,8 @@ impl GraphEdge {
 
     /// The canonical edge sort key: endpoints, relation, occurrence,
     /// provenance kind, then provenance bytes.
-    pub(crate) fn sort_key(&self) -> (NodeId, NodeId, u16, u32, u8) {
+    #[doc(hidden)]
+    pub fn sort_key(&self) -> (NodeId, NodeId, u16, u32, u8) {
         (
             self.key.from.clone(),
             self.key.to.clone(),

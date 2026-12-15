@@ -230,20 +230,23 @@ impl ExportOutcome {
 /// members, and the coherent source/provenance custody (transfers and
 /// repository stores are repository-backed; local use and publication
 /// run from the workspace).
-pub(crate) struct ResolvedDestination {
-    pub(crate) operation: input::Operation,
-    pub(crate) source: input::Endpoint,
-    pub(crate) provenance_ref: Option<String>,
-    pub(crate) destination: input::Destination,
-    pub(crate) audience: Audience,
+#[doc(hidden)]
+pub struct ResolvedDestination {
+    #[doc(hidden)]
+    pub operation: input::Operation,
+    #[doc(hidden)]
+    pub source: input::Endpoint,
+    #[doc(hidden)]
+    pub provenance_ref: Option<String>,
+    #[doc(hidden)]
+    pub destination: input::Destination,
+    #[doc(hidden)]
+    pub audience: Audience,
 }
 
 impl DestinationSpec {
-    pub(crate) fn resolve(
-        self,
-        repository_token: &str,
-        consumer_token: &str,
-    ) -> ResolvedDestination {
+    #[doc(hidden)]
+    pub fn resolve(self, repository_token: &str, consumer_token: &str) -> ResolvedDestination {
         let operation = |id| input::Operation::new(id, refs::DECISION_FAMILY_VERSION.to_owned());
         let destination = |role, reference, boundary, relation, tenant| {
             input::Destination::new(role, reference, boundary, relation, tenant)

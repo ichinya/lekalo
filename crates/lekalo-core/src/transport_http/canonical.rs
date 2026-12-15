@@ -372,7 +372,7 @@ fn error_defaults_json(defaults: &ErrorDefaults) -> Json {
 }
 
 /// The canonical security projection object.
-fn auth_json(auth: &AuthBinding) -> Json {
+pub(super) fn auth_json(auth: &AuthBinding) -> Json {
     let mut object = Map::new();
     object.insert(
         "actor".to_owned(),
@@ -424,7 +424,7 @@ fn correlation_json(correlation: &CorrelationBinding) -> Json {
 }
 
 /// The canonical pagination binding object.
-fn pagination_json(pagination: &PaginationBinding) -> Json {
+pub(super) fn pagination_json(pagination: &PaginationBinding) -> Json {
     let mut object = Map::new();
     object.insert(
         "style".to_owned(),
@@ -456,7 +456,7 @@ fn pagination_json(pagination: &PaginationBinding) -> Json {
 }
 
 /// The canonical rate-limit binding object.
-fn rate_limit_json(rate_limit: &RateLimitBinding) -> Json {
+pub(super) fn rate_limit_json(rate_limit: &RateLimitBinding) -> Json {
     let mut object = Map::new();
     object.insert("limit".to_owned(), Json::from(rate_limit.limit));
     object.insert(
@@ -471,7 +471,7 @@ fn rate_limit_json(rate_limit: &RateLimitBinding) -> Json {
 }
 
 /// The canonical cache binding object.
-fn cache_json(cache: &CacheBinding) -> Json {
+pub(super) fn cache_json(cache: &CacheBinding) -> Json {
     let mut object = Map::new();
     object.insert(
         "policy".to_owned(),
@@ -486,7 +486,7 @@ fn cache_json(cache: &CacheBinding) -> Json {
 }
 
 /// The canonical api-version binding object.
-fn api_version_json(api_version: &ApiVersionBinding) -> Json {
+pub(super) fn api_version_json(api_version: &ApiVersionBinding) -> Json {
     let mut object = Map::new();
     object.insert(
         "in".to_owned(),

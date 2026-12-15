@@ -19,7 +19,7 @@ export function buildGroups(metadata, platform = process.platform) {
     assert(pkg, `missing workspace package ${id}`);
     return pkg;
   });
-  assert.deepEqual(members.map(p => p.name).sort(), ['lekalo-cli', 'lekalo-core'], 'unclassified workspace members');
+  assert.deepEqual(members.map(p => p.name).sort(), ['lekalo-cli', 'lekalo-core', 'lekalo-kernel', 'lekalo-workflows'], 'unclassified workspace members');
   for (const pkg of members) {
     const seen = new Set();
     for (const target of pkg.targets) {
@@ -34,6 +34,14 @@ export function buildGroups(metadata, platform = process.platform) {
   }
   const core = members.find(p => p.name === 'lekalo-core');
   const cli = members.find(p => p.name === 'lekalo-cli');
+  const kernel = members.find(p => p.name === 'lekalo-kernel');
+  const workflows = members.find(p => p.name === 'lekalo-workflows');
+  const kernelTargets = kernel.targets.filter(t => t.kind[0] !== 'custom-build');
+  assert(kernelTargets.length === 1 && kernelTargets[0].kind[0] === 'lib', 'unclassified kernel targets');
+  assert(kernelTargets[0].test && kernelTargets[0].doctest, 'kernel unit and documentation tests must remain enabled');
+  const workflowTargets = workflows.targets.filter(t => t.kind[0] !== 'custom-build');
+  assert(workflowTargets.length === 1 && workflowTargets[0].kind[0] === 'lib', 'unclassified workflows targets');
+  assert(workflowTargets[0].test && workflowTargets[0].doctest, 'workflows unit and documentation tests must remain enabled');
   const libs = core.targets.filter(t => t.kind[0] === 'lib');
   assert.equal(libs.length, 1, 'core must have one library');
   assert(libs[0].test && libs[0].doctest, 'core unit and documentation tests must remain enabled');
@@ -47,20 +55,27 @@ export function buildGroups(metadata, platform = process.platform) {
   // compile-only examples, including newly discovered default targets.
   add('cli', testArgs(cli.name), cli.targets.filter(t => t.kind[0] !== 'custom-build').map(t => `cli/${t.kind[0]}/${t.name}`));
   if (unix(platform)) {
-    add('unix-confinement', ['test', '-p', core.name, '--lib', 'unix_confined_', '--locked', '--', '--nocapture'], ['core/lib/unix_confined_'], true);
+    add('unix-confinement', ['test', '-p', kernel.name, '--lib', 'unix_confined_', '--locked', '--', '--nocapture'], ['kernel/lib/unix_confined_'], true);
   }
   // These tests launch deadline-bound Node fixtures. Keep Windows process
   // startup out of contention with the rest of the parallel library suite.
   // Bound their own concurrency without serializing all deadline probes;
   // preserve their real deadlines and run each case exactly once.
   if (platform === 'win32') {
-    add('windows-watch', [...testArgs(core.name), '--lib', windowsWatch, '--', '--test-threads=2'], ['core/lib/watch-targets']);
-    add('windows-verifier', [...testArgs(core.name), '--lib', windowsVerifier, '--', '--exact'], ['core/lib/native-verifier']);
+    add('windows-watch', [...testArgs(workflows.name), '--lib', windowsWatch, '--', '--test-threads=2'], ['workflows/lib/watch-targets']);
+    add('windows-verifier', [...testArgs(kernel.name), '--lib', windowsVerifier, '--', '--exact'], ['kernel/lib/native-verifier']);
     assert(integration.some(t => t.name === 'target_protocol_boundaries'), 'missing Windows boundary target');
     add('windows-boundaries', [...testArgs(core.name), '--test', 'target_protocol_boundaries', '--', '--test-threads=2'], ['core/test/target_protocol_boundaries']);
   }
-  const excluded = unix(platform) ? ['--skip', 'unix_confined_'] : ['--skip', windowsWatch, '--skip', windowsVerifier];
-  add('core-lib', [...testArgs(core.name), '--lib', '--', ...excluded], ['core/lib/rest']);
+  const kernelExcluded = unix(platform) ? ['--skip', 'unix_confined_'] : ['--skip', windowsVerifier];
+  add('core-lib', [...testArgs(kernel.name), '--lib', '--', ...kernelExcluded], ['kernel/lib/rest']);
+  add('kernel-doc', [...testArgs(kernel.name), '--doc'], ['kernel/doc']);
+  const workflowArgs = platform === 'win32'
+    ? [...testArgs(workflows.name), '--lib', '--', '--skip', windowsWatch]
+    : [...testArgs(workflows.name), '--lib'];
+  add('workflows-lib', workflowArgs, [platform === 'win32' ? 'workflows/lib/rest' : 'workflows/lib']);
+  add('workflows-doc', [...testArgs(workflows.name), '--doc'], ['workflows/doc']);
+  add('services-lib', [...testArgs(core.name), '--lib'], ['core/lib']);
   add('containment', ['test', '-p', core.name, '--test', 'target_protocol_security', '--locked', '--', '--test-threads=1'], ['core/test/target_protocol_security'], true);
   if (unix(platform)) {
     add('unix-transport', ['test', '-p', core.name, '--test', 'target_transport_unix', '--locked', '--', '--test-threads=1'], ['core/test/target_transport_unix'], true);

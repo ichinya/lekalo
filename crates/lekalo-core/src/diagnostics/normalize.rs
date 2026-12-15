@@ -1,7 +1,7 @@
 //! Deterministic diagnostic construction, normalization, sorting, and
 //! deduplication (issue #11).
 //!
-//! Producers build diagnostics through [`build`], which resolves the embedded
+//! Producers build diagnostics through the registry-backed builder, which resolves the embedded
 //! registry entry and validates every field against it. [`DiagnosticSet`]
 //! validates a whole result against its envelope status, normalizes nested
 //! sets, removes exact machine duplicates, and applies the total order so
@@ -9,23 +9,15 @@
 
 use serde::Serialize;
 
+#[cfg(test)]
 use super::id::{DiagnosticId, MessageId};
 use super::registry::DiagnosticRegistry;
 use super::types::Severity;
-use super::version::DiagnosticSchemaVersion;
 use super::{Diagnostic, DiagnosticCause, RelatedLocation, SourceLocation, SuggestedFix};
 use crate::result::Status;
 
-/// Why one diagnostic could not be built from its registry entry.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum BuildError {
-    /// The embedded registry itself failed validation.
-    Registry,
-    /// The rule id is not registered.
-    UnknownRule(String),
-    /// The rule exists but is not currently emitted.
-    Inactive(String),
-}
+#[doc(hidden)]
+pub use crate::producer::{build, source_location, BuildError};
 
 /// Why a diagnostic set could not be normalized.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -38,57 +30,6 @@ pub enum SetError {
     StatusNotAllowed(String),
     /// The set exceeds the fixed diagnostic bound.
     OverLimit,
-}
-
-/// Resolve the registry entry and construct one fully validated diagnostic.
-///
-/// `message`, `code`, `severity`, and `category` always come from the
-/// registry; callers never supply rendered text.
-pub(crate) fn build(
-    id: &str,
-    symbol: Option<String>,
-    source: Option<SourceLocation>,
-    data: super::DataObject,
-) -> Result<Diagnostic, BuildError> {
-    let predecessor = DiagnosticRegistry::embedded().map_err(|_| BuildError::Registry)?;
-    let registry = if predecessor.entry(id).is_some() {
-        predecessor
-    } else {
-        let successor = DiagnosticRegistry::successor().map_err(|_| BuildError::Registry)?;
-        if successor.entry(id).is_some() {
-            successor
-        } else {
-            // The merged 0.8.0 union registry covers the format, adoption,
-            // portability, worklog-changelog, managed, module-api,
-            // tasklink, search, change, and mcp families; every family
-            // accessor parses the same bytes.
-            DiagnosticRegistry::mcp_successor().map_err(|_| BuildError::Registry)?
-        }
-    };
-    let entry = registry
-        .entry(id)
-        .ok_or_else(|| BuildError::UnknownRule(id.to_owned()))?;
-    if entry.lifecycle() != super::registry::Lifecycle::Active {
-        return Err(BuildError::Inactive(id.to_owned()));
-    }
-    Ok(Diagnostic {
-        schema_version: DiagnosticSchemaVersion::Current,
-        registry_version: registry.registry_version().to_owned(),
-        id: DiagnosticId::new(id).ok_or(BuildError::Registry)?,
-        code: super::id::DiagnosticCode::new(entry.code().to_owned())
-            .ok_or(BuildError::Registry)?,
-        severity: entry.default_severity(),
-        category: entry.category(),
-        message_id: MessageId::new(entry.id().to_owned()).ok_or(BuildError::Registry)?,
-        message: entry.default_message().to_owned(),
-        symbol,
-        source,
-        data,
-        related_locations: Vec::new(),
-        causes: Vec::new(),
-        fixes: Vec::new(),
-        metadata: super::ProviderMetadata::new(),
-    })
 }
 
 /// Attach validated related locations (sorted set).
@@ -128,7 +69,8 @@ pub(crate) fn with_causes(mut diagnostic: Diagnostic, causes: Vec<DiagnosticCaus
 
 /// Attach validated fixes (sorted by id, applicability rank, then target).
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn with_fixes(mut diagnostic: Diagnostic, fixes: Vec<SuggestedFix>) -> Diagnostic {
+#[doc(hidden)]
+pub fn with_fixes(mut diagnostic: Diagnostic, fixes: Vec<SuggestedFix>) -> Diagnostic {
     let mut fixes = fixes;
     fixes.sort_by(|left, right| {
         (
@@ -207,7 +149,8 @@ impl DiagnosticSet {
     /// admitted component sets. No component's status admission is
     /// weakened, and a mixed watch replacement is not misrepresented as
     /// a single-command set under one aggregate status.
-    pub(crate) fn try_union(sets: Vec<Self>) -> Result<Self, SetError> {
+    #[doc(hidden)]
+    pub fn try_union(sets: Vec<Self>) -> Result<Self, SetError> {
         Self::from_registered_rows(sets.into_iter().flat_map(|set| set.diagnostics).collect())
     }
 
@@ -346,17 +289,6 @@ fn severity_rank(severity: Severity) -> u8 {
         Severity::Warning => 1,
         Severity::Error => 2,
     }
-}
-
-/// Construct one source location from optional path and range parts.
-pub(crate) fn source_location(
-    path: Option<String>,
-    range: Option<super::Range>,
-) -> Option<SourceLocation> {
-    if path.is_none() && range.is_none() {
-        return None;
-    }
-    Some(SourceLocation { path, range })
 }
 
 #[cfg(test)]

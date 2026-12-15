@@ -48,7 +48,8 @@ pub(crate) enum InputViolation {
 
 /// Finalize one registered diagnostic; a registry failure collapses to the
 /// registry-invariant set (double developer fault) instead of panicking.
-pub(crate) fn one(
+#[doc(hidden)]
+pub fn one(
     id: &str,
     symbol: Option<String>,
     data: DataObject,
@@ -57,12 +58,14 @@ pub(crate) fn one(
 }
 
 /// Build a validated `invalid` set or collapse to the invariant set.
-pub(crate) fn invalid_set(diagnostics: Vec<crate::diagnostics::Diagnostic>) -> DiagnosticSet {
+#[doc(hidden)]
+pub fn invalid_set(diagnostics: Vec<crate::diagnostics::Diagnostic>) -> DiagnosticSet {
     DiagnosticSet::try_from_unsorted(diagnostics, Status::Invalid)
         .unwrap_or_else(|_| crate::result::singleton_set("diagnostics.registry-invalid"))
 }
 
-pub(crate) fn token(text: &str) -> DataValue {
+#[doc(hidden)]
+pub fn token(text: &str) -> DataValue {
     token_value(text)
 }
 

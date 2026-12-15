@@ -789,7 +789,7 @@ pub fn render_with_gaps<T: Serialize>(value: &T, findings: &[validate::Finding])
 /// report rides the envelope payload and every finding becomes one
 /// registered diagnostic in normalized order.
 pub fn render_invalid<T: Serialize>(value: &T, findings: &[validate::Finding]) -> DomainResult {
-    envelope("invalid", value, findings_diagnostics(findings)).into_invalid()
+    into_invalid(envelope("invalid", value, findings_diagnostics(findings)))
 }
 
 /// One registered diagnostic per finding, bounded by the set limit.
@@ -820,25 +820,21 @@ fn envelope<T: Serialize>(
     DomainResult::validation(json, human, diagnostics)
 }
 
-impl DomainResult {
-    /// Project a validation payload onto the invalid channel, keeping
-    /// the exact envelope bytes as the denial-style payload (invalid
-    /// results print on stderr; the payload mirrors the findings).
-    fn into_invalid(self) -> DomainResult {
-        match self {
-            DomainResult::Valid {
-                payload: SuccessPayload::Validation { json, human },
-                diagnostics,
-            } => {
-                let set = DiagnosticSet::try_from_unsorted(diagnostics, Status::Invalid)
-                    .unwrap_or_else(|_| {
-                        crate::result::singleton_set("diagnostics.registry-invalid")
-                    });
-                let _ = (json, human);
-                DomainResult::Invalid { diagnostics: set }
-            }
-            other => other,
+/// Project a validation payload onto the invalid channel, keeping
+/// the exact envelope bytes as the denial-style payload (invalid
+/// results print on stderr; the payload mirrors the findings).
+fn into_invalid(result: DomainResult) -> DomainResult {
+    match result {
+        DomainResult::Valid {
+            payload: SuccessPayload::Validation { json, human },
+            diagnostics,
+        } => {
+            let set = DiagnosticSet::try_from_unsorted(diagnostics, Status::Invalid)
+                .unwrap_or_else(|_| crate::result::singleton_set("diagnostics.registry-invalid"));
+            let _ = (json, human);
+            DomainResult::Invalid { diagnostics: set }
         }
+        other => other,
     }
 }
 #[cfg(test)]

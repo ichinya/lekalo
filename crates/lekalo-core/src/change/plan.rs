@@ -180,19 +180,23 @@ pub struct PreparedChange {
     /// separators, so one request presented as pretty file JSON and as
     /// compact CLI-sugar bytes carries the same identity (the research
     /// contract binds replay to the same normalized request intent).
-    pub(crate) request_bytes: Vec<u8>,
+    #[doc(hidden)]
+    pub request_bytes: Vec<u8>,
     /// The effective policy.
     pub(crate) policy: Policy,
     /// The plan rows in request order.
-    pub(crate) operations: Vec<ResolvedOperation>,
+    #[doc(hidden)]
+    pub operations: Vec<ResolvedOperation>,
     /// The complete input inventory (sorted by logical path).
-    pub(crate) inputs: Vec<InputPin>,
+    #[doc(hidden)]
+    pub inputs: Vec<InputPin>,
     /// The planned file replacements (sorted by logical path).
     pub(crate) file_edits: Vec<FileEdit>,
     /// The exact bounded file diffs (sorted by logical path).
     pub(crate) file_diffs: Vec<FileDiff>,
     /// The semantic diff summary.
-    pub(crate) semantic_diff: SemanticDiffSummary,
+    #[doc(hidden)]
+    pub semantic_diff: SemanticDiffSummary,
     /// The impact projection.
     pub(crate) impact: ImpactProjection,
     /// The generation projection.
@@ -222,11 +226,13 @@ pub struct PreparedChange {
     /// The resolved project root.
     pub(crate) root: std::path::PathBuf,
     /// Whether every file diff fit inside the bounded plan export.
-    pub(crate) diff_complete: bool,
+    #[doc(hidden)]
+    pub diff_complete: bool,
     /// Whether the preparation run carried the explicit breaking-class
     /// acknowledgement (part of the durable execution intent; round 2,
     /// finding 10). Evidence classes are never authorized by it.
-    pub(crate) allow_breaking: bool,
+    #[doc(hidden)]
+    pub allow_breaking: bool,
 }
 
 impl PreparedChange {

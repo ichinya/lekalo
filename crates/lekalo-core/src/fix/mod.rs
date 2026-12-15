@@ -704,7 +704,7 @@ pub fn run(options: &PrepareOptions<'_>, confirmation: Option<&Confirmation<'_>>
                 token_value("core.canonical-format@1.0.0"),
             );
             if let Ok(diagnostic) = build("fix.format-required", None, None, data) {
-                let diagnostic = with_fixes(diagnostic, vec![SuggestedFix { fix_id: FixId::new("core.canonical-format").expect("static fix id"), applicability: FixApplicability::Safe, message: "Preview core.canonical-format@1.0.0 with lekalo fix --safe; applying requires the exact preview plan ID.".to_owned(), target: None }]);
+                let diagnostic = with_fixes(diagnostic, vec![SuggestedFix::new(FixId::new("core.canonical-format").expect("static fix id"), FixApplicability::Safe, "Preview core.canonical-format@1.0.0 with lekalo fix --safe; applying requires the exact preview plan ID.".to_owned(), None)]);
                 preview["diagnostics"] = json!([diagnostic]);
                 preview["reasonCodes"] = json!(["fix.format-required"]);
             }

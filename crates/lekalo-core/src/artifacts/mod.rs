@@ -16,12 +16,15 @@
 //! verdicts are typed result data mapped onto registered rules with
 //! bounded tokens only.
 
-pub(crate) mod canonical;
-pub(crate) mod check;
+#[doc(hidden)]
+pub mod canonical;
+#[doc(hidden)]
+pub mod check;
 mod clean;
 mod diagnostic;
 mod source_map;
-pub(crate) mod types;
+#[doc(hidden)]
+pub mod types;
 
 pub use clean::{CleanFile, CleanPlanReceipt, CleanReceipt, CleanService};
 pub use types::{
@@ -76,7 +79,8 @@ impl GenerateService {
 
     /// Read-only captured-input check; internal callers must supply a
     /// freshly materialized governed root and its exact loaded Model/IR.
-    pub(crate) fn check_captured(
+    #[doc(hidden)]
+    pub fn check_captured(
         root: &std::path::Path,
         model: &crate::loader::NormalizedModel,
         compilation: &crate::ir::Compilation,

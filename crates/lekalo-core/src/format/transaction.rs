@@ -539,7 +539,8 @@ fn failure_source_changed(path: &str, expected: &str, current: &str) -> DomainRe
 /// reader signal: between acquiring ownership and writing the journal
 /// nothing has been replaced, so readers see consistent originals, and
 /// a crashed run in that window leaves no partially written source.
-pub(crate) fn recovery_code(fs: &crate::project_fs::Fs) -> Option<&'static str> {
+#[doc(hidden)]
+pub fn recovery_code(fs: &crate::project_fs::Fs) -> Option<&'static str> {
     let entries = fs.entries(FORMAT_HOME).ok()?;
     for (name, entry_type) in entries {
         if entry_type != crate::project_fs::EntryType::Directory {

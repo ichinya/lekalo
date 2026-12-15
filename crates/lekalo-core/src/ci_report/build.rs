@@ -410,14 +410,14 @@ pub fn with_diagnostics(mut report: CiReport, diagnostics: Vec<Diagnostic>) -> C
 pub mod diagnostics {
     /// One bounded, control-cleaned token data value.
     fn token(text: &str) -> crate::diagnostics::DataValue {
-        crate::diagnostics::types::token_value(text)
+        lekalo_kernel::producer::token_value(text)
     }
 
     /// Build one registered diagnostic or collapse to the invariant
     /// singleton set under its status.
     fn set(
         status: crate::result::Status,
-        built: Result<crate::diagnostics::Diagnostic, crate::diagnostics::normalize::BuildError>,
+        built: Result<crate::diagnostics::Diagnostic, lekalo_kernel::producer::BuildError>,
     ) -> crate::diagnostics::DiagnosticSet {
         match built {
             Ok(diagnostic) => {
@@ -445,7 +445,7 @@ pub mod diagnostics {
         data.insert("detail".to_owned(), token(detail));
         set(
             crate::result::Status::Unavailable,
-            crate::diagnostics::normalize::build("ci.report-write-failed", None, None, data),
+            lekalo_kernel::producer::build("ci.report-write-failed", None, None, data),
         )
     }
 
@@ -457,7 +457,7 @@ pub mod diagnostics {
         data.insert("detail".to_owned(), token(detail));
         set(
             crate::result::Status::Unavailable,
-            crate::diagnostics::normalize::build("ci.required-check-missing", None, None, data),
+            lekalo_kernel::producer::build("ci.required-check-missing", None, None, data),
         )
     }
 }

@@ -280,5 +280,5 @@ process.stdout.write(`${JSON.stringify({
   goldens,
   invalidVectors,
   schemaAcceptedContextualVectors,
-  runtimeGate: "cargo test -p lekalo-core target_protocol_conformance --locked",
+  runtimeGate: "cargo test -p lekalo-kernel --lib target_protocol_conformance --locked",
 })}\n`);

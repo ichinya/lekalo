@@ -268,7 +268,7 @@ fn output_bytes_are_deterministic_and_do_not_leak_environment_or_raw_arguments()
 }
 
 #[test]
-fn workspace_and_dependency_metadata_preserve_the_two_crate_boundary() {
+fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
     let workspace = workspace_root();
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
@@ -280,13 +280,13 @@ fn workspace_and_dependency_metadata_preserve_the_two_crate_boundary() {
 
     let metadata: Value = serde_json::from_slice(&output.stdout).expect("cargo metadata JSON");
     let packages = metadata["packages"].as_array().expect("packages array");
-    assert_eq!(packages.len(), 2);
+    assert_eq!(packages.len(), 4);
     assert_eq!(
         metadata["workspace_members"]
             .as_array()
             .expect("workspace members")
             .len(),
-        2
+        4
     );
 
     let mut package_names = packages
@@ -294,7 +294,15 @@ fn workspace_and_dependency_metadata_preserve_the_two_crate_boundary() {
         .map(|package| package["name"].as_str().expect("package name"))
         .collect::<Vec<_>>();
     package_names.sort_unstable();
-    assert_eq!(package_names, ["lekalo-cli", "lekalo-core"]);
+    assert_eq!(
+        package_names,
+        [
+            "lekalo-cli",
+            "lekalo-core",
+            "lekalo-kernel",
+            "lekalo-workflows"
+        ]
+    );
 
     for package in packages {
         assert_eq!(package["version"], VERSION);
@@ -302,22 +310,37 @@ fn workspace_and_dependency_metadata_preserve_the_two_crate_boundary() {
         assert_eq!(package["rust_version"], "1.91.0");
     }
 
-    // Normal (non-dev, non-build) dependencies of lekalo-core; the
-    // cfg-gated native confinement entries carry a target and are excluded here.
-    let core = packages
+    let normal_dependencies = |pkg: &Value| {
+        let mut names = pkg["dependencies"]
+            .as_array()
+            .expect("package dependencies")
+            .iter()
+            .filter(|dependency| dependency["kind"].is_null() && dependency["target"].is_null())
+            .map(|dependency| dependency["name"].as_str().expect("dep name").to_owned())
+            .collect::<Vec<_>>();
+        names.sort();
+        names
+    };
+    let target_dependencies = |pkg: &Value| {
+        let mut names = pkg["dependencies"]
+            .as_array()
+            .expect("package dependencies")
+            .iter()
+            .filter(|dependency| dependency["kind"].is_null() && !dependency["target"].is_null())
+            .map(|dependency| dependency["name"].as_str().expect("dep name").to_owned())
+            .collect::<Vec<_>>();
+        names.sort();
+        names
+    };
+
+    // Normal (non-dev, non-build) dependencies of lekalo-kernel; the
+    // cfg-gated native confinement entries carry a target and are checked below.
+    let kernel = packages
         .iter()
-        .find(|package| package["name"] == "lekalo-core")
-        .expect("core package");
-    let mut core_normal_dependencies = core["dependencies"]
-        .as_array()
-        .expect("core dependencies")
-        .iter()
-        .filter(|dependency| dependency["kind"].is_null() && dependency["target"].is_null())
-        .map(|dependency| dependency["name"].as_str().expect("dep name").to_owned())
-        .collect::<Vec<_>>();
-    core_normal_dependencies.sort();
+        .find(|package| package["name"] == "lekalo-kernel")
+        .expect("kernel package");
     assert_eq!(
-        core_normal_dependencies,
+        normal_dependencies(kernel),
         [
             // Issue #149 uses the pinned, MSRV-compatible Gitignore
             // matcher; discovery retains its own confined walk/read seam.
@@ -345,33 +368,85 @@ fn workspace_and_dependency_metadata_preserve_the_two_crate_boundary() {
             "unicode-normalization"
         ]
     );
-    assert!(core["dependencies"]
+    assert_eq!(
+        target_dependencies(kernel),
+        ["libc", "rustix", "windows-sys"]
+    );
+    assert!(!kernel["dependencies"]
         .as_array()
-        .expect("core dependencies")
+        .expect("kernel dependencies")
         .iter()
-        .any(|dependency| dependency["name"] == "rustix"));
+        .any(|dependency| {
+            matches!(
+                dependency["name"].as_str(),
+                Some("clap" | "lekalo-workflows" | "lekalo-core" | "lekalo-cli")
+            )
+        }));
+
+    let workflows = packages
+        .iter()
+        .find(|package| package["name"] == "lekalo-workflows")
+        .expect("workflows package");
+    assert_eq!(
+        normal_dependencies(workflows),
+        [
+            "jsonschema",
+            "lekalo-kernel",
+            "rusqlite",
+            "semver",
+            "serde",
+            "serde_json",
+            "sha2",
+            "tempfile",
+            "unicode-normalization"
+        ]
+    );
+    assert_eq!(
+        target_dependencies(workflows),
+        ["libc", "rustix", "windows-sys"]
+    );
+    assert!(!workflows["dependencies"]
+        .as_array()
+        .expect("workflows dependencies")
+        .iter()
+        .any(|dependency| {
+            matches!(
+                dependency["name"].as_str(),
+                Some("clap" | "lekalo-core" | "lekalo-cli")
+            )
+        }));
+
+    let core = packages
+        .iter()
+        .find(|package| package["name"] == "lekalo-core")
+        .expect("core package");
+    assert_eq!(
+        normal_dependencies(core),
+        [
+            "lekalo-kernel",
+            "lekalo-workflows",
+            "semver",
+            "serde",
+            "serde_json",
+            "unicode-normalization"
+        ]
+    );
+    assert!(target_dependencies(core).is_empty());
     assert!(!core["dependencies"]
         .as_array()
         .expect("core dependencies")
         .iter()
-        .any(|dependency| dependency["name"] == "clap"));
+        .any(|dependency| matches!(dependency["name"].as_str(), Some("clap" | "lekalo-cli"))));
 
     let cli = packages
         .iter()
         .find(|package| package["name"] == "lekalo-cli")
         .expect("CLI package");
-    // Like the core list above, the cfg-gated target-scoped entries
+    // Like the library lists above, the cfg-gated target-scoped entries
     // (the Windows `windows-sys` confinement/identity seam) carry a
     // target and are excluded here — the boundary assertion covers the
     // platform-independent normal dependency set.
-    let mut cli_normal_dependencies = cli["dependencies"]
-        .as_array()
-        .expect("CLI dependencies")
-        .iter()
-        .filter(|dependency| dependency["kind"].is_null() && dependency["target"].is_null())
-        .map(|dependency| dependency["name"].as_str().expect("dependency name"))
-        .collect::<Vec<_>>();
-    cli_normal_dependencies.sort_unstable();
+    let cli_normal_dependencies = normal_dependencies(cli);
     // `rusqlite` is the one deliberate heavyweight addition: native
     // qualification reads the battery-written durable rows back
     // through real SQLite (executed custody, never file-format
@@ -401,15 +476,8 @@ fn workspace_and_dependency_metadata_preserve_the_two_crate_boundary() {
     // control surfaces: `rustix` (unix, issue #94 formatting custody on
     // the M8 line) and `windows-sys` (Windows, the issue #33 MCP
     // single-owner link-count read through GetFileInformationByHandle);
-    // nothing else may leak past the two-crate boundary.
-    let cli_target_dependencies = cli["dependencies"]
-        .as_array()
-        .expect("CLI dependencies")
-        .iter()
-        .filter(|dependency| dependency["kind"].is_null() && !dependency["target"].is_null())
-        .map(|dependency| dependency["name"].as_str().expect("dependency name"))
-        .collect::<Vec<_>>();
-    assert_eq!(cli_target_dependencies, ["rustix", "windows-sys"]);
+    // nothing else may leak past the workspace boundary.
+    assert_eq!(target_dependencies(cli), ["rustix", "windows-sys"]);
     assert!(cli["targets"]
         .as_array()
         .expect("CLI targets")
@@ -430,6 +498,8 @@ fn workspace_and_dependency_metadata_preserve_the_two_crate_boundary() {
         1
     );
     for member in [
+        "crates/lekalo-kernel/Cargo.toml",
+        "crates/lekalo-workflows/Cargo.toml",
         "crates/lekalo-core/Cargo.toml",
         "crates/lekalo-cli/Cargo.toml",
     ] {

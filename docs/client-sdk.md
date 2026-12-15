@@ -150,7 +150,7 @@ dependency directory through `NODE_PATH` using your shell's environment
 syntax; see [contributing](contributing.md#dependencies-and-generated-files).
 
 ```sh
-cargo test --locked -p lekalo-core --lib client_sdk
+cargo test --locked -p lekalo-workflows --lib client_sdk
 cargo test --locked -p lekalo-core --test client_sdk
 cargo test --locked -p lekalo-cli --test client_sdk
 node scripts/test-client-sdk-contracts.mjs

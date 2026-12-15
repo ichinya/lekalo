@@ -713,7 +713,7 @@ fn run_profile(
         return Err(Failure::Timeout);
     }
     let mut info: PROCESS_INFORMATION = unsafe { zeroed() };
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     transport::record_launch();
     if unsafe {
         CreateProcessW(

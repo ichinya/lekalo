@@ -91,7 +91,8 @@ impl Canonical {
 
 /// JSON string escaping: RFC 8259 mandatory escapes; all other Unicode
 /// scalars are emitted verbatim as UTF-8.
-pub(crate) fn write_json_string(text: &str, out: &mut String) {
+#[doc(hidden)]
+pub fn write_json_string(text: &str, out: &mut String) {
     out.push('"');
     for character in text.chars() {
         match character {

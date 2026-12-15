@@ -41,6 +41,23 @@ pub struct SourceLocation {
     pub(crate) range: Option<Range>,
 }
 
+impl SourceLocation {
+    #[doc(hidden)]
+    pub const fn new(path: Option<String>, range: Option<Range>) -> Self {
+        Self { path, range }
+    }
+
+    #[doc(hidden)]
+    pub fn path(&self) -> Option<&str> {
+        self.path.as_deref()
+    }
+
+    #[doc(hidden)]
+    pub const fn range(&self) -> Option<Range> {
+        self.range
+    }
+}
+
 /// A half-open source range with 0-based bytes and 1-based line/column.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -88,13 +105,30 @@ pub struct SuggestedFix {
     pub(crate) target: Option<SourceLocation>,
 }
 
+impl SuggestedFix {
+    #[doc(hidden)]
+    pub const fn new(
+        fix_id: FixId,
+        applicability: FixApplicability,
+        message: String,
+        target: Option<SourceLocation>,
+    ) -> Self {
+        Self {
+            fix_id,
+            applicability,
+            message,
+            target,
+        }
+    }
+}
+
 /// Provider metadata: key-sorted map of namespaced bounded original codes.
 pub type ProviderMetadata = BTreeMap<String, BTreeMap<String, OriginalCode>>;
 
 /// The stable machine-readable diagnostic (wire `lekalo/diagnostic/v0.2.16`).
 ///
 /// Fields are private by contract: producers construct diagnostics through
-/// [`build`], which resolves the registry entry and validates every field.
+/// the registry-backed builder, which resolves the registry entry and validates every field.
 /// The type is deliberately `Serialize` without a general-purpose
 /// `Deserialize`, so library callers cannot forge core diagnostics.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -140,6 +174,26 @@ impl Diagnostic {
     /// The rendered registry default message (stable English in v1).
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    #[doc(hidden)]
+    pub fn symbol(&self) -> Option<&str> {
+        self.symbol.as_deref()
+    }
+
+    #[doc(hidden)]
+    pub fn append_message(&mut self, suffix: &str) {
+        self.message.push_str(suffix);
+    }
+
+    #[doc(hidden)]
+    pub fn set_severity(&mut self, severity: Severity) {
+        self.severity = severity;
+    }
+
+    #[doc(hidden)]
+    pub fn set_source(&mut self, source: Option<SourceLocation>) {
+        self.source = source;
     }
 
     /// The exact registry generation this diagnostic was admitted
