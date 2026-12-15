@@ -15,11 +15,8 @@ pub const RULES_API: &str = "lekalo/contract-rules/v1";
 pub use platform_lock::LockDocument;
 pub type Result<T> = std::result::Result<T, Error>;
 
-#[derive(Debug, Serialize)]
-pub struct Error {
-    pub code: String,
-    pub status: String,
-    pub detail: String,
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct ErrorContext {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub component: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -29,39 +26,53 @@ pub struct Error {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
+
+#[derive(Debug, Serialize)]
+pub struct Error {
+    pub code: String,
+    pub status: String,
+    pub detail: String,
+    #[serde(flatten, default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<Box<ErrorContext>>,
+}
 impl Error {
     fn version(detail: &str) -> Self {
         Self {
             code: "runtime.incompatible".into(),
             status: "unsupported-version".into(),
             detail: detail.into(),
-            component: None,
-            service: None,
-            subject: None,
-            reason: None,
+            context: None,
         }
     }
+    fn context_mut(&mut self) -> &mut ErrorContext {
+        self.context
+            .get_or_insert_with(|| Box::new(ErrorContext::default()))
+    }
     pub fn with_component(mut self, component: impl Into<String>) -> Self {
-        if self.component.is_none() {
-            self.component = Some(component.into());
+        let ctx = self.context_mut();
+        if ctx.component.is_none() {
+            ctx.component = Some(component.into());
         }
         self
     }
     pub fn with_service(mut self, service: impl Into<String>) -> Self {
-        if self.service.is_none() {
-            self.service = Some(service.into());
+        let ctx = self.context_mut();
+        if ctx.service.is_none() {
+            ctx.service = Some(service.into());
         }
         self
     }
     pub fn with_subject(mut self, subject: impl Into<String>) -> Self {
-        if self.subject.is_none() {
-            self.subject = Some(subject.into());
+        let ctx = self.context_mut();
+        if ctx.subject.is_none() {
+            ctx.subject = Some(subject.into());
         }
         self
     }
     pub fn with_reason(mut self, reason: impl Into<String>) -> Self {
-        if self.reason.is_none() {
-            self.reason = Some(reason.into());
+        let ctx = self.context_mut();
+        if ctx.reason.is_none() {
+            ctx.reason = Some(reason.into());
         }
         self
     }
@@ -78,10 +89,7 @@ pub fn error(detail: &str) -> Error {
         code: "runtime.refused".into(),
         status: "invalid".into(),
         detail: detail.into(),
-        component: None,
-        service: None,
-        subject: None,
-        reason: None,
+        context: None,
     }
 }
 pub fn digest(bytes: &[u8]) -> String {
@@ -127,17 +135,19 @@ pub fn outcome(result: Result<Value>) -> crate::result::DomainResult {
             };
             let mut data = DataObject::new();
             data.insert("detail".into(), token_value(&error.detail));
-            if let Some(component) = &error.component {
-                data.insert("component".into(), token_value(component));
-            }
-            if let Some(service) = &error.service {
-                data.insert("service".into(), token_value(service));
-            }
-            if let Some(subject) = &error.subject {
-                data.insert("subject".into(), token_value(subject));
-            }
-            if let Some(reason) = &error.reason {
-                data.insert("reason".into(), token_value(reason));
+            if let Some(ctx) = &error.context {
+                if let Some(component) = &ctx.component {
+                    data.insert("component".into(), token_value(component));
+                }
+                if let Some(service) = &ctx.service {
+                    data.insert("service".into(), token_value(service));
+                }
+                if let Some(subject) = &ctx.subject {
+                    data.insert("subject".into(), token_value(subject));
+                }
+                if let Some(reason) = &ctx.reason {
+                    data.insert("reason".into(), token_value(reason));
+                }
             }
             (
                 status,
@@ -1243,17 +1253,22 @@ pub fn status(root: &Path) -> Value {
             });
         }
     };
-    let (lock_state, lock, err) = match check_lock(root) {
-        Ok(lock) => ("pinned", Some(lock), None),
-        Err(err) => {
-            let state = match err.detail.as_str() {
-                "file-missing" => "missing",
-                "lock-stale" | "lock-platform-unavailable" => "stale",
-                "runtime-changed" | "package-changed" => "changed",
-                _ => "invalid",
-            };
-            (state, None, Some(err))
+    let (lock_state, lock, err) = match std::fs::symlink_metadata(root.join(config::LOCK)) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            ("missing", None, Some(error("lock-missing")))
         }
+        _ => match check_lock(root) {
+            Ok(lock) => ("pinned", Some(lock), None),
+            Err(err) => {
+                let state = match err.detail.as_str() {
+                    "file-missing" | "lock-missing" => "missing",
+                    "lock-stale" | "lock-platform-unavailable" => "stale",
+                    "runtime-changed" | "package-changed" => "changed",
+                    _ => "invalid",
+                };
+                (state, None, Some(err))
+            }
+        },
     };
     let components: Vec<Value> = config
         .components
