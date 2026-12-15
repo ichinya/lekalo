@@ -7,7 +7,7 @@
 mod tests;
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{diagnostics, request::WatchRequest, snapshot::InputSnapshot, StageRow};
