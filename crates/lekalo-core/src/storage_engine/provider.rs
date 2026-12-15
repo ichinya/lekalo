@@ -10,6 +10,7 @@ use crate::storage_projection::projection::ColumnPredicate;
 use crate::storage_projection::{Index, StorageProjectionAttachment};
 use serde_json::{json, Value};
 use std::cell::{OnceCell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
 
 enum Provider {
     Sql(Box<crate::runtime::sql::SqlService>),
@@ -53,14 +54,33 @@ impl Provider {
         }
         .map_err(|error| provider_error(&format!("provider-{}", error.detail)))
     }
+
+    fn supports_batch(&self) -> bool {
+        match self {
+            Self::Sql(service) => service.supports("storage.batch"),
+            Self::Legacy(_) => true,
+        }
+    }
 }
 
-type Selection = OnceCell<Result<Provider, DiagnosticSet>>;
+struct SessionState {
+    provider: OnceCell<Result<Provider, DiagnosticSet>>,
+    cache: RefCell<BTreeMap<(String, String), Result<Value, DiagnosticSet>>>,
+}
+
+impl SessionState {
+    fn new() -> Self {
+        Self {
+            provider: OnceCell::new(),
+            cache: RefCell::new(BTreeMap::new()),
+        }
+    }
+}
 
 // One command or library migration uses one admission for every fragment.
 // A subsequent operation on the same thread checks the current project lock.
 thread_local! {
-    static SELECTION: RefCell<Option<Selection>> = const { RefCell::new(None) };
+    static SELECTION: RefCell<Option<SessionState>> = const { RefCell::new(None) };
 }
 
 /// Use one lazily selected, digest-verified provider for a storage operation.
@@ -74,23 +94,24 @@ pub fn with_provider_session<T>(run: impl FnOnce() -> T) -> T {
             SELECTION.set(None);
         }
     }
-    SELECTION.set(Some(OnceCell::new()));
+    SELECTION.set(Some(SessionState::new()));
     let _reset = Reset;
     run()
 }
 
-pub(crate) fn call(operation: &str, input: Value) -> Result<Value, DiagnosticSet> {
-    let response = with_provider_session(|| {
-        SELECTION.with(|slot| {
-            let scope = slot.borrow();
-            let selection = scope.as_ref().expect("storage provider session is active");
-            let provider = selection
-                .get_or_init(Provider::select)
-                .as_ref()
-                .map_err(Clone::clone)?;
-            provider.invoke(operation, input)
-        })
-    })?;
+fn is_cacheable(operation: &str) -> bool {
+    matches!(
+        operation,
+        "storage.matrix"
+            | "storage.type"
+            | "storage.assignment-cast"
+            | "storage.default"
+            | "storage.sequence"
+            | "storage.index-name"
+    )
+}
+
+fn decode_response(response: Value) -> Result<Value, DiagnosticSet> {
     if let Some(error) = response.get("error") {
         let rule = if error["kind"] == "render" {
             diagnostic::RENDER_UNSUPPORTED
@@ -107,6 +128,123 @@ pub(crate) fn call(operation: &str, input: Value) -> Result<Value, DiagnosticSet
         .get("value")
         .cloned()
         .ok_or_else(|| provider_error("provider-response"))
+}
+
+pub(crate) fn call(operation: &str, input: Value) -> Result<Value, DiagnosticSet> {
+    let cache_key = is_cacheable(operation).then(|| (operation.to_owned(), input.to_string()));
+    with_provider_session(|| {
+        SELECTION.with(|slot| {
+            let scope = slot.borrow();
+            let state = scope.as_ref().expect("storage provider session is active");
+            if let Some(cached) = cache_key
+                .as_ref()
+                .and_then(|key| state.cache.borrow().get(key).cloned())
+            {
+                return cached;
+            }
+            let provider = state
+                .provider
+                .get_or_init(Provider::select)
+                .as_ref()
+                .map_err(Clone::clone)?;
+            let response = provider.invoke(operation, input)?;
+            let decoded = decode_response(response);
+            if let Some(key) = cache_key {
+                state.cache.borrow_mut().insert(key, decoded.clone());
+            }
+            decoded
+        })
+    })
+}
+
+/// Prefetch pure storage queries in a single `storage.batch` RPC when the
+/// active provider supports it. Falls back transparently to single-item calls
+/// on older providers or when provider selection fails (deferring any selection
+/// error to the actual call site so pre-provider validation order is preserved).
+pub(crate) fn prefetch(requests: Vec<(&str, Value)>) -> Result<(), DiagnosticSet> {
+    if requests.is_empty() {
+        return Ok(());
+    }
+    with_provider_session(|| {
+        SELECTION.with(|slot| {
+            let scope = slot.borrow();
+            let state = scope.as_ref().expect("storage provider session is active");
+            let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+            let mut pending: Vec<(String, String, Value)> = Vec::new();
+            {
+                let cache = state.cache.borrow();
+                for (operation, input) in requests {
+                    if !is_cacheable(operation) {
+                        continue;
+                    }
+                    let key = (operation.to_owned(), input.to_string());
+                    if cache.contains_key(&key) || !seen.insert(key.clone()) {
+                        continue;
+                    }
+                    pending.push((key.0, key.1, input));
+                }
+            }
+            if pending.is_empty() {
+                return Ok(());
+            }
+            let Ok(provider) = state.provider.get_or_init(Provider::select).as_ref() else {
+                return Ok(());
+            };
+            if !provider.supports_batch() {
+                return Ok(());
+            }
+            let payload: Vec<Value> = pending
+                .iter()
+                .map(|(op, _, input)| json!({"operation": op, "input": input}))
+                .collect();
+            let response = provider.invoke("storage.batch", json!({"requests": payload}))?;
+            if matches!(provider, Provider::Legacy(_))
+                && response
+                    .get("error")
+                    .and_then(|err| err.get("detail"))
+                    .and_then(Value::as_str)
+                    == Some("operation-unsupported")
+            {
+                return Ok(());
+            }
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct BatchReply {
+                results: Vec<Value>,
+            }
+            let value = decode_response(response)?;
+            let batch: BatchReply =
+                serde_json::from_value(value).map_err(|_| provider_error("provider-response"))?;
+            if batch.results.len() != pending.len() {
+                return Err(provider_error("provider-response"));
+            }
+            let mut cache = state.cache.borrow_mut();
+            for ((op, key, _), item) in pending.into_iter().zip(batch.results) {
+                cache.insert((op, key), decode_response(item));
+            }
+            Ok(())
+        })
+    })
+}
+
+pub(crate) fn type_request(field_type: &DomainType, policies_val: &Policies) -> Value {
+    json!({"type": domain_type(field_type), "policies": policies(policies_val)})
+}
+
+pub(crate) fn default_request(value: &FieldDefault, table: &str) -> Value {
+    json!({"value": default(value), "table": table})
+}
+
+pub(crate) fn sequence_request(table: &str, column: &str) -> Value {
+    json!({"table": table, "column": column})
+}
+
+pub(crate) fn index_name_request(table: &str, idx: &Index) -> Value {
+    json!({"table": table, "index": index(idx)})
+}
+
+pub(crate) fn assignment_cast_request(from: &str, to: &str) -> Value {
+    json!({"from": from, "to": to})
 }
 pub(crate) fn render_statements(
     statements: &[Value],

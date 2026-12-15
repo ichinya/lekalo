@@ -43,7 +43,7 @@
     },
     "lekalo-sql": {
       "repository": "https://github.com/ichinya/lekalo-sql.git",
-      "commit": "7ecb5681219119aa5f4417c11bf3ab43ab50417d"
+      "commit": "baa52d44b9742598d0629dd0976e2c07700683ea"
     },
     "lekalo-go": {
       "repository": "https://github.com/ichinya/lekalo-go.git",
