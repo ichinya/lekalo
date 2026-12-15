@@ -3,11 +3,11 @@
   "packages": {
     "lekalo-adapter-sdk": {
       "repository": "https://github.com/ichinya/lekalo-adapter-sdk.git",
-      "commit": "e97bc830fac63a2984040a0d4d0d3168a41735bc"
+      "commit": "6bbeace5b9a8245ea21616acc7ab36c3119ec8af"
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "deda4330d0e8fd924562aaf5e34fcba8c552b87c",
+      "commit": "63e8eefb4ad3425259d35e833367f4100d26ba83",
       "testFixtures": [
         "tests/fixtures/ai-lint/model/src",
         "tests/fixtures/bindings/app/src",
@@ -31,15 +31,15 @@
     },
     "lekalo-typescript-hono": {
       "repository": "https://github.com/ichinya/lekalo-typescript-hono.git",
-      "commit": "25280ed0d44ea4e1c57fefc4a42cd45c6eb17bd0"
+      "commit": "f7e8e9b7da66d553fa459e0432468b1566df5b1b"
     },
     "lekalo-typescript-drizzle": {
       "repository": "https://github.com/ichinya/lekalo-typescript-drizzle.git",
-      "commit": "1247eb481b5abf90cf996c47bb1903a63818c581"
+      "commit": "1e9eedec6a7ab30880d8492016e4e34150aec720"
     },
     "lekalo-typescript-zod": {
       "repository": "https://github.com/ichinya/lekalo-typescript-zod.git",
-      "commit": "38ca3f20273d13f9390f7a3033e53f4c82a24d88"
+      "commit": "792a4fd73448c73f8e4c4de777032012a4ab2cf4"
     },
     "lekalo-sql": {
       "repository": "https://github.com/ichinya/lekalo-sql.git",
@@ -47,15 +47,15 @@
     },
     "lekalo-go": {
       "repository": "https://github.com/ichinya/lekalo-go.git",
-      "commit": "0e46689f2da8257ab0c142b314af5ad6fb920d8c"
+      "commit": "895dcdf6a077b07886acfbc93b4add15df6e72b3"
     },
     "lekalo-rust": {
       "repository": "https://github.com/ichinya/lekalo-rust.git",
-      "commit": "2884f20bce5b5178750294232b1ebaa05c6cbc86"
+      "commit": "648fee69d7841d6034dacd9e585a55f8c7230ba3"
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "076708c7238bfc552d319f2662eb511603a108f4",
+      "commit": "b412fa8b822652c0fd31bfd5e90291ba9c8c86d7",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
@@ -71,14 +71,14 @@
     },
     "lekalo-php": {
       "repository": "https://github.com/ichinya/lekalo-php.git",
-      "commit": "532ddd771ab8dd92fe25aa89ab7d707f43f948df",
+      "commit": "8cd9051d459470f9b5cd271c8293b7ed37bf988d",
       "testFixtures": [
         "tests/fixtures/mago"
       ]
     },
     "lekalo-php-laravel": {
       "repository": "https://github.com/ichinya/lekalo-php-laravel.git",
-      "commit": "a21c89658d108731b6bad9c475c939bd1e024358",
+      "commit": "e7656a4b35ac15b4d9fa450d447e50e78beada54",
       "testFixtures": [
         "tests/fixtures/laravel-migrations",
         "tests/fixtures/php-laravel"
@@ -86,26 +86,26 @@
     },
     "lekalo-php-symfony": {
       "repository": "https://github.com/ichinya/lekalo-php-symfony.git",
-      "commit": "bf1a8f54e0605b595a7cdf0b0f121fe88e063f5a"
+      "commit": "b956d0012d4268d7693635bc3762537dfbc1727e"
     },
     "lekalo-python-fastapi": {
       "repository": "https://github.com/ichinya/lekalo-python-fastapi.git",
-      "commit": "c0e27bdbe75cbc73e48f58c470300af613a8524c",
+      "commit": "20df7205164a086a2b72521a17f966f1e8c1b3fb",
       "testFixtures": [
         "tests/fixtures/python-scan/fastapi"
       ]
     },
     "lekalo-python-fastmcp": {
       "repository": "https://github.com/ichinya/lekalo-python-fastmcp.git",
-      "commit": "6784e913f54adc90fdb7f016330f1f742f004790"
+      "commit": "cf327008c769dab14469d32283e3f9c8afad979c"
     },
     "lekalo-ruby": {
       "repository": "https://github.com/ichinya/lekalo-ruby.git",
-      "commit": "3d21566ad7c9a0a2d84156d6ba5ead612aa25b2d"
+      "commit": "16d99e63ceb9e828550b1cc9e4030d1c7ebf3991"
     },
     "lekalo-java": {
       "repository": "https://github.com/ichinya/lekalo-java.git",
-      "commit": "41dea91daaae4339d863a5c76a3885793335251f"
+      "commit": "03c629876e247f55de1f10472bfe1fa964362f2e"
     }
   },
   "services": {
