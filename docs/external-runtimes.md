@@ -11,17 +11,24 @@ an unknown runtime does not require rebuilding Lekalo.
 ## Configure and run
 
 ```sh
-lekalo init --runtime gh/example/lekalo-zen --rules gh/example/service-contracts --component-path src
+lekalo init --runtime gh/example/lekalo-zen --rules gh/example/service-contracts --component api --component-path api/src
+lekalo runtime add web --path web/src --runtime gh/example/lekalo-web --rules gh/example/web-contracts
 lekalo runtime lock
+lekalo runtime status
 lekalo runtime check
 ```
 
 The coordinates above are placeholders for repositories you control, not
 published example packages. Plain `init` creates the starter Model and editable
-`lekalo.yaml`. With `--runtime` it creates just the component configuration. `runtime lock`
+`lekalo.yaml`. With `--runtime` it creates just the component configuration (named
+`app` by default, or `--component NAME`). `lekalo runtime add` appends another
+component to `lekalo.yaml` without overwriting existing entries. `runtime lock`
 fetches declared packages and executes their confined `describe` operation.
-An existing config is never overwritten. `lekalo runtime init` creates an empty
-configuration to edit; lock/check refuse it until a component or service is declared.
+An existing config is never overwritten by `init`. `lekalo runtime init` creates
+an empty configuration to edit; lock/check refuse it until a component or service
+is declared. `lekalo runtime status` (and `lekalo doctor` / `lekalo status` on
+runtime-only projects without `lekalo/project.yaml`) inspects `lekalo.yaml` and
+`lekalo.runtime.lock` read-only without launching any runtime process.
 
 ```yaml
 schema: lekalo/runtime-config/v1
@@ -215,12 +222,20 @@ runtime description and source snapshot are checked for changes during a run.
 ```
 
 Core compares `requires` with advertised runtime capabilities and validates each
-returned fact against its check's JSON Schema Draft 2020-12. References must be
+returned fact against its check's JSON Schema Draft 2020-12. A runtime may also
+advertise optional `binding_apis` in `describe`; when present, every key in a
+rules document's `bindings` must be supported by the selected runtime or lock
+refuses with `rules-binding-unsupported`. A rules package manifest (`kind: "rules"`)
+may declare optional `compatibility` (`runtimes`: list of `{id, version?}` semver
+constraints, and/or required `bindings`) verified at lock and check time
+(`rules-runtime-incompatible`, `rules-binding-unsupported`). References must be
 local (`#` or `#/...`); external references and `$id` are rejected. Unknown APIs,
-missing capabilities and invalid schemas fail at lock time. Invalid facts fail
-at check time with registered `runtime.rule-failed` diagnostics. Process/config
-failures use `runtime.refused`; incompatible APIs/capabilities use
-`runtime.incompatible` (exit 5). Other failures exit 1; success exits 0. Standard
+missing capabilities, incompatible runtime/binding declarations and invalid
+schemas fail at lock time. Invalid facts fail at check time with registered
+`runtime.rule-failed` diagnostics. Process/config failures use `runtime.refused`;
+incompatible APIs/capabilities use `runtime.incompatible` (exit 5), attaching
+structured context (`component`, `service`, `subject`, `reason`) alongside
+`detail` when available. Other failures exit 1; success exits 0. Standard
 Lekalo diagnostic normalization and stdout/stderr selection apply.
 
 Capability names define shared semantics between package authors. A PHP runtime

@@ -360,9 +360,100 @@ test('published schema owns the open configuration and wire shapes',async()=>{
   assert(valid('manifest',{schema:'lekalo/package/v1',id:'example-evidence',version:'0.2.0',kind:'evidence',files:['payload.schema.json','bindings.json']}),JSON.stringify(ajv.errors));
   assert(!valid('manifest',{schema:'lekalo/package/v1',id:'example-evidence',version:'0.2.0',kind:'evidence',files:['bindings.json']}));
   assert(!valid('manifest',{schema:'lekalo/package/v1',id:'example-evidence',version:'0.2.0',kind:'evidence',files:['payload.schema.json'],command:['node']}));
+  assert(valid('manifest',{schema:'lekalo/package/v1',id:'rules',version:'1.0.0',kind:'rules',files:['rules.json'],rules:'rules.json',compatibility:{runtimes:[{id:'lekalo-php',version:'>=0.3.0'}],bindings:['php.static-router/v1']}}),JSON.stringify(ajv.errors));
+  assert(!valid('manifest',{schema:'lekalo/package/v1',id:'runtime',version:'1.0.0',kind:'runtime',files:['main'],command:['node','main'],compatibility:{bindings:['x']}}));
+  assert(valid('description',{id:'example',version:'1.0.0',rules_api:['lekalo/contract-rules/v1'],capabilities:['http.routes/v1'],operations:['check'],binding_apis:['php.static-router/v1']}),JSON.stringify(ajv.errors));
   assert(valid('result',{state:'complete',facts:{}}));
   assert(!valid('result',{state:'partial',facts:{}}));
   assert(!valid('response',{protocol:'lekalo/runtime/v99',request_id:`sha256:${'a'.repeat(64)}`,result:{}}));
+});
+
+test('runtime add, status/doctor, binding_apis, compatibility ranges and contextual diagnostics work', (t) => {
+  const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-wave2-'));
+  t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  const project = join(scratch, 'project');
+  const cache = join(scratch, 'cache');
+  const rtPhp = join(scratch, 'rt-php');
+  const rtPy = join(scratch, 'rt-py');
+  const rulesPkg = join(scratch, 'rules-php');
+  for (const p of [join(project, 'api'), join(project, 'ml'), rtPhp, rtPy, rulesPkg]) mkdirSync(p, {recursive: true});
+
+  const makeRt = (id, version, bindingApi) => `import {readFileSync} from 'node:fs';
+const req = JSON.parse(readFileSync(0, 'utf8'));
+const result = req.operation === 'describe'
+  ? {id:${JSON.stringify(id)},version:${JSON.stringify(version)},rules_api:['lekalo/contract-rules/v1'],capabilities:['http.routes/v1'],operations:['check'],binding_apis:[${JSON.stringify(bindingApi)}]}
+  : {state:'complete',facts:Object.fromEntries(req.input.rules.map(p=>[p.id,Object.fromEntries(p.rules.checks.map(c=>[c.id,{routes:[{method:'GET',path:'/health'}]}]))]))};
+process.stdout.write(JSON.stringify({protocol:req.protocol,request_id:req.request_id,result}));`;
+
+  writeFileSync(join(rtPhp, 'main.mjs'), makeRt('demo-php', '0.3.0', 'php.static-router/v1'));
+  emit(join(rtPhp, 'lekalo.package.json'), {schema:'lekalo/package/v1',id:'demo-php',version:'0.3.0',kind:'runtime',command:[process.execPath,'main.mjs'],files:['main.mjs']});
+  writeFileSync(join(rtPy, 'main.mjs'), makeRt('demo-py', '0.2.0', 'python.decorated-object/v1'));
+  emit(join(rtPy, 'lekalo.package.json'), {schema:'lekalo/package/v1',id:'demo-py',version:'0.2.0',kind:'runtime',command:[process.execPath,'main.mjs'],files:['main.mjs']});
+  emit(join(rulesPkg, 'rules.json'), {
+    schema:'lekalo/contract-rules/v1',
+    requires:['http.routes/v1'],
+    bindings:{'php.static-router/v1':{files:['routes.php']}},
+    checks:[{id:'health',schema:{type:'object',required:['routes']}}],
+  });
+  emit(join(rulesPkg, 'lekalo.package.json'), {
+    schema:'lekalo/package/v1',id:'demo-php-rules',version:'1.0.0',kind:'rules',
+    files:['rules.json'],rules:'rules.json',
+    compatibility:{runtimes:[{id:'demo-php',version:'>=0.3.0, <1.0.0'}],bindings:['php.static-router/v1']},
+  });
+
+  // 1. init --component + runtime add multi-component flow + duplicate refusal
+  ok(run(project, ['init', '--runtime', `path:${rtPhp}`, '--rules', `path:${rulesPkg}`, '--component', 'api', '--component-path', 'api'], cache));
+  assert.equal(readFileSync(join(project, 'lekalo.yaml'), 'utf8').endsWith('\n'), true);
+  ok(run(project, ['runtime', 'add', 'ml', '--path', 'ml', '--runtime', `path:${rtPy}`], cache));
+  const dup = run(project, ['runtime', 'add', 'ml', '--path', 'ml', '--runtime', `path:${rtPy}`], cache);
+  refused(dup, 'component-exists');
+  assert.equal(JSON.parse(dup.stderr).diagnostics[0].data.component, 'ml');
+
+  // 2. doctor / status / runtime status before lock report missing lock (not legacy Model blocked)
+  const beforeStatus = ok(run(project, ['status'], cache));
+  assert.equal(beforeStatus.schema, 'lekalo/runtime-status/v1');
+  assert.equal(beforeStatus.verdict, 'blocked');
+  assert.equal(beforeStatus.lockState, 'missing');
+
+  // 3. lock succeeds, doctor/status/runtime status report ready + pinned
+  ok(run(project, ['runtime', 'lock'], cache));
+  for (const args of [['doctor'], ['status'], ['runtime', 'status']]) {
+    const report = ok(run(project, args, cache));
+    assert.equal(report.schema, 'lekalo/runtime-status/v1');
+    assert.equal(report.verdict, 'ready');
+    assert.equal(report.lockState, 'pinned');
+    assert.equal(report.components.length, 2);
+  }
+  ok(run(project, ['runtime', 'check'], cache));
+
+  // 4. Pairing PHP rules with Python runtime fails at lock time with contextual diagnostics
+  const badPair = JSON.parse(readFileSync(join(project, 'lekalo.yaml'), 'utf8'));
+  badPair.components.ml.rules = [`path:${rulesPkg}`];
+  emit(join(project, 'lekalo.yaml'), badPair);
+  const mismatchRuntime = run(project, ['runtime', 'lock'], cache);
+  assert.equal(mismatchRuntime.status, 5);
+  const d1 = JSON.parse(mismatchRuntime.stderr).diagnostics[0].data;
+  assert.equal(d1.detail, 'rules-runtime-incompatible');
+  assert.equal(d1.component, 'ml');
+  assert.equal(d1.subject, 'demo-php-rules');
+
+  // 5. Removing compatibility.runtimes still rejects mismatched binding_apis at lock time
+  emit(join(rulesPkg, 'lekalo.package.json'), {
+    schema:'lekalo/package/v1',id:'demo-php-rules',version:'1.0.0',kind:'rules',
+    files:['rules.json'],rules:'rules.json',
+  });
+  const mismatchBinding = run(project, ['runtime', 'lock'], cache);
+  assert.equal(mismatchBinding.status, 5);
+  const d2 = JSON.parse(mismatchBinding.stderr).diagnostics[0].data;
+  assert.equal(d2.detail, 'rules-binding-unsupported');
+  assert.equal(d2.component, 'ml');
+  assert.equal(d2.subject, 'php.static-router/v1');
+
+  // 6. Strict YAML flow error surfaces reason: flow-style
+  writeFileSync(join(project, 'lekalo.yaml'), 'schema: lekalo/runtime-config/v1\ncomponents: {}\n');
+  const flowErr = run(project, ['runtime', 'lock'], cache);
+  refused(flowErr, 'document-invalid');
+  assert.equal(JSON.parse(flowErr.stderr).diagnostics[0].data.reason, 'flow-style');
 });
 
 test('documented YAML runtime-config blocks pass strict YAML parsing', (t) => {

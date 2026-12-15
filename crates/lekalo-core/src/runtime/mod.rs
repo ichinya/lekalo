@@ -15,11 +15,25 @@ pub const RULES_API: &str = "lekalo/contract-rules/v1";
 pub use platform_lock::LockDocument;
 pub type Result<T> = std::result::Result<T, Error>;
 
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct ErrorContext {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Error {
     pub code: String,
     pub status: String,
     pub detail: String,
+    #[serde(flatten, default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<Box<ErrorContext>>,
 }
 impl Error {
     fn version(detail: &str) -> Self {
@@ -27,7 +41,40 @@ impl Error {
             code: "runtime.incompatible".into(),
             status: "unsupported-version".into(),
             detail: detail.into(),
+            context: None,
         }
+    }
+    fn context_mut(&mut self) -> &mut ErrorContext {
+        self.context
+            .get_or_insert_with(|| Box::new(ErrorContext::default()))
+    }
+    pub fn with_component(mut self, component: impl Into<String>) -> Self {
+        let ctx = self.context_mut();
+        if ctx.component.is_none() {
+            ctx.component = Some(component.into());
+        }
+        self
+    }
+    pub fn with_service(mut self, service: impl Into<String>) -> Self {
+        let ctx = self.context_mut();
+        if ctx.service.is_none() {
+            ctx.service = Some(service.into());
+        }
+        self
+    }
+    pub fn with_subject(mut self, subject: impl Into<String>) -> Self {
+        let ctx = self.context_mut();
+        if ctx.subject.is_none() {
+            ctx.subject = Some(subject.into());
+        }
+        self
+    }
+    pub fn with_reason(mut self, reason: impl Into<String>) -> Self {
+        let ctx = self.context_mut();
+        if ctx.reason.is_none() {
+            ctx.reason = Some(reason.into());
+        }
+        self
     }
     pub fn exit_code(&self) -> u8 {
         if self.status == "unsupported-version" {
@@ -42,6 +89,7 @@ pub fn error(detail: &str) -> Error {
         code: "runtime.refused".into(),
         status: "invalid".into(),
         detail: detail.into(),
+        context: None,
     }
 }
 pub fn digest(bytes: &[u8]) -> String {
@@ -87,6 +135,20 @@ pub fn outcome(result: Result<Value>) -> crate::result::DomainResult {
             };
             let mut data = DataObject::new();
             data.insert("detail".into(), token_value(&error.detail));
+            if let Some(ctx) = &error.context {
+                if let Some(component) = &ctx.component {
+                    data.insert("component".into(), token_value(component));
+                }
+                if let Some(service) = &ctx.service {
+                    data.insert("service".into(), token_value(service));
+                }
+                if let Some(subject) = &ctx.subject {
+                    data.insert("subject".into(), token_value(subject));
+                }
+                if let Some(reason) = &ctx.reason {
+                    data.insert("reason".into(), token_value(reason));
+                }
+            }
             (
                 status,
                 vec![build(&error.code, None, None, data).expect("registered runtime diagnostic")],
@@ -130,6 +192,8 @@ pub struct Description {
     pub rules_api: Vec<String>,
     pub capabilities: Vec<String>,
     pub operations: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub binding_apis: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -329,14 +393,18 @@ fn executable(project: &Path, name: &str) -> Result<PathBuf> {
             None
         }
     };
+    let subject = Path::new(name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(name);
     let found = if Path::new(name).is_absolute() || name.contains(['/', '\\']) {
         candidate(project.join(name))
     } else {
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
             .find_map(|p| candidate(p.join(name)))
     }
-    .ok_or_else(|| error("executable-missing"))?;
-    std::fs::canonicalize(found).map_err(|_| error("executable-missing"))
+    .ok_or_else(|| error("executable-missing").with_subject(subject))?;
+    std::fs::canonicalize(found).map_err(|_| error("executable-missing").with_subject(subject))
 }
 
 fn executable_digest(path: &Path) -> Result<String> {
@@ -497,17 +565,22 @@ fn describe_service(
     .map_err(|_| error("runtime-description-invalid"))?;
     if !config::token(&d.id)
         || semver::Version::parse(&d.version).is_err()
-        || [&d.capabilities, &d.rules_api, &d.operations]
-            .iter()
-            .any(|values| {
-                values.len() > 128
-                    || values.iter().any(|s| !config::token(s))
-                    || values
-                        .iter()
-                        .collect::<std::collections::BTreeSet<_>>()
-                        .len()
-                        != values.len()
-            })
+        || [
+            &d.capabilities,
+            &d.rules_api,
+            &d.operations,
+            &d.binding_apis,
+        ]
+        .iter()
+        .any(|values| {
+            values.len() > 128
+                || values.iter().any(|s| !config::token(s))
+                || values
+                    .iter()
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len()
+                    != values.len()
+        })
     {
         return Err(Error::version("runtime-api"));
     }
@@ -562,7 +635,9 @@ fn check_target_version(root: &Path, pin: &RuntimePin, version: Option<&str>) ->
         .iter()
         .any(|op| op == "target.version")
     {
-        return Err(Error::version("target-version-unsupported"));
+        return Err(Error::version("target-version-unsupported")
+            .with_subject(version)
+            .with_reason("operation-missing"));
     }
     let reply = exchange(
         root,
@@ -573,15 +648,59 @@ fn check_target_version(root: &Path, pin: &RuntimePin, version: Option<&str>) ->
         None,
     )?;
     if reply != json!({"version":version,"supported":true}) {
-        return Err(Error::version("target-version-unsupported"));
+        return Err(Error::version("target-version-unsupported")
+            .with_subject(version)
+            .with_reason("version-rejected"));
     }
     Ok(())
 }
 
 fn compatible(runtime: &Description, package: &package::Package) -> Result<Rules> {
     let r = rules(package)?;
-    if r.requires.iter().any(|c| !runtime.capabilities.contains(c)) {
-        return Err(Error::version("rules-capability-missing"));
+    if let Some(missing) = r
+        .requires
+        .iter()
+        .find(|c| !runtime.capabilities.contains(c))
+    {
+        return Err(Error::version("rules-capability-missing").with_subject(missing));
+    }
+    if let Some(compat) = &package.manifest.compatibility {
+        if !compat.runtimes.is_empty() {
+            let runtime_version = semver::Version::parse(&runtime.version)
+                .map_err(|_| Error::version("runtime-api"))?;
+            let matched = compat.runtimes.iter().any(|req| {
+                req.id == runtime.id
+                    && req.version.as_ref().is_none_or(|constraint| {
+                        semver::VersionReq::parse(constraint)
+                            .is_ok_and(|ver_req| ver_req.matches(&runtime_version))
+                    })
+            });
+            if !matched {
+                return Err(Error::version("rules-runtime-incompatible")
+                    .with_subject(&package.manifest.id)
+                    .with_reason(format!("{}@{}", runtime.id, runtime.version)));
+            }
+        }
+        if let Some(missing) = compat
+            .bindings
+            .iter()
+            .find(|b| !runtime.binding_apis.contains(b))
+        {
+            return Err(Error::version("rules-binding-unsupported")
+                .with_subject(missing)
+                .with_reason(&package.manifest.id));
+        }
+    }
+    if !runtime.binding_apis.is_empty() {
+        if let Some(missing) = r
+            .bindings
+            .keys()
+            .find(|b| !runtime.binding_apis.contains(b))
+        {
+            return Err(Error::version("rules-binding-unsupported")
+                .with_subject(missing)
+                .with_reason(&package.manifest.id));
+        }
     }
     Ok(r)
 }
@@ -596,9 +715,10 @@ pub fn lock(root: &Path, offline: bool, per_platform: bool) -> Result<LockDocume
     }
     let mut components = BTreeMap::new();
     for (id, component) in &config.components {
+        let on_component = |err: Error| err.with_component(id);
         let package = match &component.runtime {
             config::Source::Package(source) => {
-                Some(package::resolve(root, source, "runtime", false)?)
+                Some(package::resolve(root, source, "runtime", false).map_err(on_component)?)
             }
             config::Source::Executable(_) => None,
         };
@@ -607,12 +727,12 @@ pub fn lock(root: &Path, offline: bool, per_platform: bool) -> Result<LockDocume
             (config::Source::Executable(e), _) => &e.command,
             _ => unreachable!(),
         };
-        let (command, files) = pin_command(root, argv, package.as_ref())?;
-        let description = describe(root, &command, package.as_ref())?;
+        let (command, files) = pin_command(root, argv, package.as_ref()).map_err(on_component)?;
+        let description = describe(root, &command, package.as_ref()).map_err(on_component)?;
         if package.as_ref().is_some_and(|p| {
             p.manifest.id != description.id || p.manifest.version != description.version
         }) {
-            return Err(error("runtime-identity-mismatch"));
+            return Err(error("runtime-identity-mismatch").with_component(id));
         }
         let runtime = RuntimePin {
             command,
@@ -620,17 +740,18 @@ pub fn lock(root: &Path, offline: bool, per_platform: bool) -> Result<LockDocume
             description,
             package,
         };
-        verify_runtime(&runtime)?;
-        check_target_version(root, &runtime, component.target_version.as_deref())?;
+        verify_runtime(&runtime).map_err(on_component)?;
+        check_target_version(root, &runtime, component.target_version.as_deref())
+            .map_err(on_component)?;
         let mut selected_rules = Vec::new();
         for source in &component.rules {
-            let package = package::resolve(root, source, "rules", false)?;
-            compatible(&runtime.description, &package)?;
+            let package = package::resolve(root, source, "rules", false).map_err(on_component)?;
+            compatible(&runtime.description, &package).map_err(on_component)?;
             if selected_rules
                 .iter()
                 .any(|p: &package::Package| p.manifest.id == package.manifest.id)
             {
-                return Err(error("rules-duplicate"));
+                return Err(error("rules-duplicate").with_component(id));
             }
             selected_rules.push(package);
         }
@@ -645,7 +766,12 @@ pub fn lock(root: &Path, offline: bool, per_platform: bool) -> Result<LockDocume
     let services = config
         .services
         .iter()
-        .map(|(id, source)| Ok((id.clone(), service_pin(root, id, source)?)))
+        .map(|(id, source)| {
+            Ok((
+                id.clone(),
+                service_pin(root, id, source).map_err(|err| err.with_service(id))?,
+            ))
+        })
         .collect::<Result<_>>()?;
     sql::validate_bindings(&config, &services)?;
     let mut lock = Lock {
@@ -775,37 +901,40 @@ fn verify_selections(root: &Path, restore: bool) -> Result<(Lock, LockDocument)>
         return Err(error("lock-stale"));
     }
     for (id, pin) in &mut lock.services {
+        let on_service = |err: Error| err.with_service(id);
         let source = &config.services[id];
-        declared_command(pin, source)?;
+        declared_command(pin, source).map_err(on_service)?;
         if restore {
             if let Some(p) = &pin.package {
-                package::restore(root, p)?;
+                package::restore(root, p).map_err(on_service)?;
             }
         }
-        services::check_role(id, &pin.description)?;
-        locate_runtime(root, source, pin, portable)?;
+        services::check_role(id, &pin.description).map_err(on_service)?;
+        locate_runtime(root, source, pin, portable).map_err(on_service)?;
     }
     sql::validate_bindings(&config, &lock.services)?;
     for (id, pin) in &mut lock.components {
+        let on_component = |err: Error| err.with_component(id);
         let component = &config.components[id];
-        declared_command(&pin.runtime, &component.runtime)?;
+        declared_command(&pin.runtime, &component.runtime).map_err(on_component)?;
         if restore {
             if let Some(p) = &pin.runtime.package {
-                package::restore(root, p)?;
+                package::restore(root, p).map_err(on_component)?;
             }
         }
-        locate_runtime(root, &component.runtime, &mut pin.runtime, portable)?;
+        locate_runtime(root, &component.runtime, &mut pin.runtime, portable)
+            .map_err(on_component)?;
         if component.rules.len() != pin.rules.len() {
-            return Err(error("lock-stale"));
+            return Err(error("lock-stale").with_component(id));
         }
         for (source, p) in component.rules.iter().zip(&pin.rules) {
             if source != &p.source || p.manifest.kind != "rules" {
-                return Err(error("lock-stale"));
+                return Err(error("lock-stale").with_component(id));
             }
             if restore {
-                package::restore(root, p)?;
+                package::restore(root, p).map_err(on_component)?;
             }
-            compatible(&pin.runtime.description, p)?;
+            compatible(&pin.runtime.description, p).map_err(on_component)?;
         }
     }
     Ok((lock, document))
@@ -898,16 +1027,25 @@ fn evaluate(root: &Path, selected: Option<&str>, export: Option<(&str, &str)>) -
         if selected.is_some_and(|selected| selected != id) {
             continue;
         }
+        let on_component = |err: Error| err.with_component(id);
         let pin = &lock.components[id];
-        let current = describe(root, &pin.runtime.command, pin.runtime.package.as_ref())?;
+        let current = describe(root, &pin.runtime.command, pin.runtime.package.as_ref())
+            .map_err(on_component)?;
         if serde_json::to_value(&current).unwrap()
             != serde_json::to_value(&pin.runtime.description).unwrap()
         {
-            return Err(error("runtime-description-changed"));
+            return Err(error("runtime-description-changed").with_component(id));
         }
-        let packs: Vec<Value> = pin.rules.iter().map(|p| Ok(json!({"id":p.manifest.id,"version":p.manifest.version,"digest":p.digest,"rules":compatible(&current,p)?}))).collect::<Result<_>>()?;
-        let files = sources(root, component)?;
-        check_target_version(root, &pin.runtime, component.target_version.as_deref())?;
+        let packs: Vec<Value> = pin
+            .rules
+            .iter()
+            .map(|p| {
+                Ok(json!({"id":p.manifest.id,"version":p.manifest.version,"digest":p.digest,"rules":compatible(&current,p).map_err(on_component)?}))
+            })
+            .collect::<Result<_>>()?;
+        let files = sources(root, component).map_err(on_component)?;
+        check_target_version(root, &pin.runtime, component.target_version.as_deref())
+            .map_err(on_component)?;
         let mut input = json!({"component":id,"files":files,"rules":packs});
         if let Some(version) = &component.target_version {
             input["target_version"] = json!(version);
@@ -920,53 +1058,63 @@ fn evaluate(root: &Path, selected: Option<&str>, export: Option<(&str, &str)>) -
             "check",
             input,
             None,
-        )?;
+        )
+        .map_err(on_component)?;
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct ResultRecord {
             state: String,
             facts: BTreeMap<String, BTreeMap<String, Value>>,
         }
-        let result: ResultRecord =
-            serde_json::from_value(response).map_err(|_| error("runtime-result-invalid"))?;
+        let result: ResultRecord = serde_json::from_value(response)
+            .map_err(|_| error("runtime-result-invalid").with_component(id))?;
         if result.state != "complete" {
-            return Err(error("runtime-incomplete"));
+            return Err(error("runtime-incomplete")
+                .with_component(id)
+                .with_subject(&current.id));
         }
         if result.facts.len() != pin.rules.len() {
-            return Err(error("rules-result-missing"));
+            return Err(error("rules-result-missing").with_component(id));
         }
         let mut findings = Vec::new();
         for package in &pin.rules {
-            let pack = compatible(&current, package)?;
-            let facts = result
-                .facts
-                .get(&package.manifest.id)
-                .ok_or_else(|| error("rules-result-missing"))?;
+            let pack = compatible(&current, package).map_err(on_component)?;
+            let facts = result.facts.get(&package.manifest.id).ok_or_else(|| {
+                error("rules-result-missing")
+                    .with_component(id)
+                    .with_subject(&package.manifest.id)
+            })?;
             if facts.len() != pack.checks.len() {
-                return Err(error("rules-result-missing"));
+                return Err(error("rules-result-missing")
+                    .with_component(id)
+                    .with_subject(&package.manifest.id));
             }
             for check in pack.checks {
-                let fact = facts
-                    .get(&check.id)
-                    .ok_or_else(|| error("rule-result-missing"))?;
+                let fact = facts.get(&check.id).ok_or_else(|| {
+                    error("rule-result-missing")
+                        .with_component(id)
+                        .with_subject(&check.id)
+                })?;
                 if export == Some((package.manifest.id.as_str(), check.id.as_str())) {
                     let contract = json!({"component":id,"package":package.manifest.id,"rule":check.id,
                         "rules_digest":package.digest,"fact":fact});
                     exported = Some(json!({"schema":"lekalo/runtime-export/v1","status":"valid",
                         "digest":digest(&serde_json::to_vec(&contract).unwrap()),"contract":contract}));
                 }
-                if !schema(&check.schema)?.is_valid(fact) {
+                if !schema(&check.schema).map_err(on_component)?.is_valid(fact) {
                     finding_count += 1;
                     if finding_count > crate::diagnostics::types::limits::DIAGNOSTICS_PER_RESULT {
-                        return Err(error("finding-limit"));
+                        return Err(error("finding-limit").with_component(id));
                     }
                     findings.push(json!({"package":package.manifest.id,"rule":check.id,"code":"runtime.rule-failed"}));
                 }
             }
         }
-        verify_runtime(&pin.runtime)?;
-        if digest(&serde_json::to_vec(&sources(root, component)?).unwrap()) != source_digest {
-            return Err(error("source-changed"));
+        verify_runtime(&pin.runtime).map_err(on_component)?;
+        if digest(&serde_json::to_vec(&sources(root, component).map_err(on_component)?).unwrap())
+            != source_digest
+        {
+            return Err(error("source-changed").with_component(id));
         }
         reports.push(json!({"component":id,"runtime":current.id,"status":if findings.is_empty(){"valid"}else{"invalid"},"findings":findings,"source_digest":source_digest}));
     }
@@ -978,8 +1126,19 @@ fn evaluate(root: &Path, selected: Option<&str>, export: Option<(&str, &str)>) -
     )
 }
 
+fn parse_runtime_source(runtime: String) -> config::Source {
+    if let Some(command) = runtime.strip_prefix("exec:") {
+        config::Source::Executable(config::Executable {
+            command: vec![command.to_owned()],
+        })
+    } else {
+        config::Source::Package(runtime)
+    }
+}
+
 pub fn init(
     root: &Path,
+    component_name: String,
     runtime: Option<String>,
     target_version: Option<String>,
     rules: Vec<String>,
@@ -988,20 +1147,13 @@ pub fn init(
     use std::io::Write;
     let mut components = BTreeMap::new();
     if let Some(runtime) = runtime {
-        let source = if let Some(command) = runtime.strip_prefix("exec:") {
-            config::Source::Executable(config::Executable {
-                command: vec![command.to_owned()],
-            })
-        } else {
-            config::Source::Package(runtime)
-        };
         components.insert(
-            "app".into(),
+            component_name,
             config::Component {
                 sql: None,
                 target_version,
                 path,
-                runtime: source,
+                runtime: parse_runtime_source(runtime),
                 rules,
             },
         );
@@ -1013,7 +1165,8 @@ pub fn init(
         components,
         services: BTreeMap::new(),
     };
-    let bytes = serde_json::to_vec_pretty(&config).unwrap();
+    let mut bytes = serde_json::to_vec_pretty(&config).unwrap();
+    bytes.push(b'\n');
     config::decode(&bytes)?;
     let mut file = std::fs::OpenOptions::new()
         .write(true)
@@ -1023,6 +1176,148 @@ pub fn init(
     file.write_all(&bytes)
         .map_err(|_| error("config-write-failed"))?;
     Ok(json!({"schema":config::SCHEMA,"status":"valid","path":config::CONFIG}))
+}
+
+/// Append one component to `lekalo.yaml`, creating the file if absent and never
+/// overwriting an existing component declaration.
+#[allow(clippy::too_many_arguments)]
+pub fn add_component(
+    root: &Path,
+    name: String,
+    path: String,
+    runtime: String,
+    target_version: Option<String>,
+    rules: Vec<String>,
+    sql_service: Option<String>,
+    sql_dialect: Option<String>,
+) -> Result<Value> {
+    use std::io::Write;
+    let sql = match (sql_service, sql_dialect) {
+        (Some(service), Some(dialect)) => Some(config::SqlBinding { service, dialect }),
+        (None, None) => None,
+        _ => return Err(error("sql-binding-invalid")),
+    };
+    let config_path = root.join(config::CONFIG);
+    let mut config = match std::fs::symlink_metadata(&config_path) {
+        Ok(meta) if meta.is_file() && !meta.file_type().is_symlink() => load(root)?,
+        Ok(_) => return Err(error("config-path-invalid")),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => config::Config {
+            schema: config::SCHEMA.into(),
+            components: BTreeMap::new(),
+            services: BTreeMap::new(),
+        },
+        Err(_) => return Err(error("config-unreadable")),
+    };
+    if config.components.contains_key(&name) {
+        return Err(error("component-exists").with_component(&name));
+    }
+    config.components.insert(
+        name.clone(),
+        config::Component {
+            path,
+            runtime: parse_runtime_source(runtime),
+            target_version,
+            sql,
+            rules,
+        },
+    );
+    let mut bytes = serde_json::to_vec_pretty(&config).unwrap();
+    bytes.push(b'\n');
+    config::decode(&bytes)?;
+    let _guard =
+        crate::project_writer::WriterLock::acquire(root).map_err(|_| error("writer-lock-held"))?;
+    let mut temporary =
+        tempfile::NamedTempFile::new_in(root).map_err(|_| error("config-write-failed"))?;
+    temporary
+        .write_all(&bytes)
+        .map_err(|_| error("config-write-failed"))?;
+    temporary
+        .persist(&config_path)
+        .map_err(|_| error("config-write-failed"))?;
+    Ok(json!({"schema":config::SCHEMA,"status":"valid","path":config::CONFIG,"component":name}))
+}
+
+/// Read-only inspection of `lekalo.yaml` and `lekalo.runtime.lock` without
+/// executing external runtime processes.
+pub fn status(root: &Path) -> Value {
+    let config = match load(root) {
+        Ok(config) => config,
+        Err(err) => {
+            return json!({
+                "schema": "lekalo/runtime-status/v1",
+                "verdict": "blocked",
+                "lockState": "invalid",
+                "components": [],
+                "services": [],
+                "error": err,
+            });
+        }
+    };
+    let (lock_state, lock, err) = match std::fs::symlink_metadata(root.join(config::LOCK)) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            ("missing", None, Some(error("lock-missing")))
+        }
+        _ => match check_lock(root) {
+            Ok(lock) => ("pinned", Some(lock), None),
+            Err(err) => {
+                let state = match err.detail.as_str() {
+                    "file-missing" | "lock-missing" => "missing",
+                    "lock-stale" | "lock-platform-unavailable" => "stale",
+                    "runtime-changed" | "package-changed" => "changed",
+                    _ => "invalid",
+                };
+                (state, None, Some(err))
+            }
+        },
+    };
+    let components: Vec<Value> = config
+        .components
+        .iter()
+        .map(|(id, component)| {
+            let pinned = lock.as_ref().and_then(|l| l.components.get(id));
+            json!({
+                "id": id,
+                "path": component.path,
+                "targetVersion": component.target_version,
+                "sql": component.sql,
+                "rulesCount": component.rules.len(),
+                "runtime": pinned.map(|p| json!({
+                    "id": p.runtime.description.id,
+                    "version": p.runtime.description.version,
+                    "capabilities": p.runtime.description.capabilities,
+                    "bindingApis": p.runtime.description.binding_apis,
+                })),
+                "rules": pinned.map(|p| p.rules.iter().map(|r| json!({
+                    "id": r.manifest.id,
+                    "version": r.manifest.version,
+                    "digest": r.digest,
+                })).collect::<Vec<_>>()),
+            })
+        })
+        .collect();
+    let services: Vec<Value> = config
+        .services
+        .keys()
+        .map(|id| {
+            let pinned = lock.as_ref().and_then(|l| l.services.get(id));
+            json!({
+                "role": id,
+                "runtime": pinned.map(|p| json!({
+                    "id": p.description.id,
+                    "version": p.description.version,
+                    "operations": p.description.operations,
+                })),
+            })
+        })
+        .collect();
+    json!({
+        "schema": "lekalo/runtime-status/v1",
+        "verdict": if lock.is_some() { "ready" } else { "blocked" },
+        "lockState": lock_state,
+        "components": components,
+        "services": services,
+        "error": err,
+    })
 }
 
 /// A data-only provider pinned once for one host operation. Package resolution

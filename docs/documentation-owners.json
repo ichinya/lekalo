@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "productVersion": "1.3.2",
-  "cliSourceDigest": "sha256:b35708bcf3175bf6598f92c731a3043c53f0c319f8ce33e1aee3575839dcead7",
+  "cliSourceDigest": "sha256:b1a9a26a5df219c659a48d30af2e237ad920dfb1769160cff61d6b914bd177f5",
   "p0Pages": [
     {
       "page": "README.md",
@@ -1382,7 +1382,7 @@
       "kind": "command",
       "command": "init",
       "usage": "lekalo init [OPTIONS]",
-      "helpDigest": "sha256:60cc2bbefe12d93eedeb16e85be8c25ed1b636e06f1b3c97133d3ce3135dca0b",
+      "helpDigest": "sha256:176cb095e47329fa0f2e5d591d90da29a7d0b0e513dcb212ba8c84c370cf0c76",
       "summary": "Bootstrap a new greenfield Lekalo project in the invocation directory (issue #97), or adopt an existing repository with `--adopt` (issue #38)",
       "leaf": true,
       "owner": "docs/bootstrap.md",
@@ -2328,9 +2328,20 @@
       "kind": "command",
       "command": "runtime",
       "usage": "lekalo runtime [OPTIONS] <COMMAND>",
-      "helpDigest": "sha256:3140c1b0a59f3adf0f88cca24d61a4db4392b7ab489f7a2c82d06d10db14bc40",
+      "helpDigest": "sha256:ee80e5242e591fbd77c8513f3a0660df6116c47d5ec8d51fbdc900f599868205",
       "summary": "Configure external runtimes and portable contract rules",
       "leaf": false,
+      "owner": "docs/external-runtimes.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:runtime add",
+      "kind": "command",
+      "command": "runtime add",
+      "usage": "lekalo runtime add [OPTIONS] --path <PATH> --runtime <RUNTIME> <NAME>",
+      "helpDigest": "sha256:f6e47f5ae78280693eda00f1fd24d11ecd1e944fea673df168bf74b498eb200a",
+      "summary": "Add one component to an existing or new lekalo.yaml without overwriting existing components",
+      "leaf": true,
       "owner": "docs/external-runtimes.md",
       "status": "implemented"
     },
@@ -2361,7 +2372,7 @@
       "kind": "command",
       "command": "runtime init",
       "usage": "lekalo runtime init [OPTIONS]",
-      "helpDigest": "sha256:e16cd097199d215feee76b940915a4c34af4d015d9c317fbeda8eb9f318f3458",
+      "helpDigest": "sha256:9878811d79a24e8951a216db83658044697faf5e25e56f0f78777e8f2949026d",
       "summary": "Create lekalo.yaml without executing or installing packages",
       "leaf": true,
       "owner": "docs/external-runtimes.md",
@@ -2385,6 +2396,17 @@
       "usage": "lekalo runtime restore [OPTIONS]",
       "helpDigest": "sha256:6cb0098343e05e240572a2cd9de273ed35549221017ef82a25e4facd8b2e5d68",
       "summary": "Restore immutable package snapshots and verify the selected local executables",
+      "leaf": true,
+      "owner": "docs/external-runtimes.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:runtime status",
+      "kind": "command",
+      "command": "runtime status",
+      "usage": "lekalo runtime status [OPTIONS]",
+      "helpDigest": "sha256:f86fba0c8d2e6a89e30d1362fb574093395fab9cef898f78cb2cac9e4259d898",
+      "summary": "Inspect lekalo.yaml and lekalo.runtime.lock read-only without executing runtimes",
       "leaf": true,
       "owner": "docs/external-runtimes.md",
       "status": "implemented"
@@ -3924,7 +3946,7 @@
       "id": "contract:contracts/external-runtime.schema.v1.json",
       "kind": "contract",
       "source": "contracts/external-runtime.schema.v1.json",
-      "sourceDigest": "sha256:9c9803aef56c2086e1de1d29f22c6fc166cd0a820d96c9bcc338b168774fec28",
+      "sourceDigest": "sha256:7a880353da488183fda66d81b71461aaadc9cb8138a39602e738588929382e70",
       "owner": "docs/external-runtimes.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
