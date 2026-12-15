@@ -171,8 +171,10 @@ const registryRs = read("crates/lekalo-core/src/diagnostics/registry.rs");
 check(registryRs.includes("MCP_REGISTRY_BYTES"), "registry-embedded");
 check(registryRs.includes("mcp_successor"), "registry-successor");
 const normalizeRs = read("crates/lekalo-core/src/diagnostics/normalize.rs");
+const producerRs = read("crates/lekalo-core/src/diagnostics/producer.rs");
 check(
-  normalizeRs.includes("mcp_successor"),
+  normalizeRs.includes("crate::producer::{build") &&
+    producerRs.includes("mcp_successor"),
   "normalize-consults-mcp-registry",
 );
 
