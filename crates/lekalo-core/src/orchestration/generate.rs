@@ -952,9 +952,27 @@ fn update_manifest(
     Ok(parsed.manifest_digest().clone())
 }
 
+fn is_single_extension(ext: &str) -> bool {
+    !ext.is_empty() && ext.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+pub(super) fn is_scenario_test_file(path: &str) -> bool {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    file.rsplit_once(".test.")
+        .is_some_and(|(stem, ext)| !stem.is_empty() && is_single_extension(ext))
+}
+
+fn is_scenario_testkit_file(path: &str) -> bool {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    file.strip_prefix("testkit.")
+        .or_else(|| file.strip_prefix("scenario-test-kit."))
+        .is_some_and(is_single_extension)
+}
+
 /// The closed artifact kind of one generated write, by path convention
 /// (issue #45): `.map.json` sidecars are `data`, `.ts` modules under a
-/// `zod/` segment are `schema`, everything else stays `source`.
+/// `zod/` segment are `schema`, scenario-test files and testkits under
+/// `scenario-tests/` are `test`, everything else stays `source`.
 fn artifact_kind_for(path: &str) -> ArtifactKind {
     if path.ends_with(".map.json") {
         return ArtifactKind::Data;
@@ -962,17 +980,8 @@ fn artifact_kind_for(path: &str) -> ArtifactKind {
     if path.ends_with(".ts") && path.split('/').any(|segment| segment == "zod") {
         return ArtifactKind::Schema;
     }
-    // Issue #47: the generated scenario-test compiler owns the
-    // scenario-tests home — test files and the shared testkit are `test`
-    // artifacts (review F-6: the emitted spellings are `<id>.test.ts`
-    // and `testkit.ts`); the port shim and reporter stay support
-    // `source`. Issue #56: the Laratesto backend emits the same roles
-    // under PHP spellings — `<id>.test.php` and `scenario-test-kit.php`.
     if path.split('/').any(|segment| segment == "scenario-tests")
-        && (path.ends_with(".test.ts")
-            || path.ends_with(".test.php")
-            || path.ends_with("/testkit.ts")
-            || path.ends_with("/scenario-test-kit.php"))
+        && (is_scenario_test_file(path) || is_scenario_testkit_file(path))
     {
         return ArtifactKind::Test;
     }
@@ -1092,8 +1101,9 @@ fn source_map_binding_for(
 /// directory listing, so the mapping stays deterministic.
 fn module_path_of(fs: &Fs, sidecar_path: &str) -> String {
     /// Alternate-language module spellings probed before the TypeScript
-    /// default: each emitted by a shipped backend emitter.
-    const ALTERNATE_MODULE_EXTENSIONS: &[&str] = &["php"];
+    /// default: bounded, deterministic extension order across shipped backends.
+    const ALTERNATE_MODULE_EXTENSIONS: &[&str] =
+        &["php", "py", "go", "rs", "rb", "java", "mjs", "cjs"];
     let (dir, name) = match sidecar_path.rfind('/') {
         Some(at) => (&sidecar_path[..at], &sidecar_path[at + 1..]),
         None => (".", sidecar_path),

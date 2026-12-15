@@ -837,9 +837,14 @@ fn launch_command(
     // absolute staged path — the relative token alone would re-enter
     // ambient resolution. A missing staged script is a preflight miss,
     // never a child execution.
+    const STAGED_BIN_PREFIXES: [&str; 3] = ["vendor/bin/", "node_modules/.bin/", ".venv/bin/"];
     let mut cmd = Command::new(program);
     let mut args: Vec<String> = command.argv.clone();
-    if args.len() > 1 && args[1].starts_with("vendor/bin/") {
+    if args.len() > 1
+        && STAGED_BIN_PREFIXES
+            .iter()
+            .any(|prefix| args[1].starts_with(prefix))
+    {
         let script = stage_canonical.join(&args[1]);
         if !script.is_file() {
             return Err(LaunchFailure::Missing);

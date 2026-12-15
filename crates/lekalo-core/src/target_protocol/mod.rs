@@ -43,7 +43,7 @@ pub mod version;
 pub mod watch;
 pub mod wire;
 
-pub(crate) use native_host::NativeSandbox;
+pub(crate) use native_host::{NativeSandbox, RuntimeHostProfile};
 pub use verification_host::run_confined_ownership_verification;
 pub use verification_host::run_confined_verification;
 

@@ -146,6 +146,7 @@ fn entry(
             adapter: pin.id().as_str().to_owned(),
         }));
     }
+    let mut manifest_runtime_kind = None;
     if let Some(expected) = pin.manifest_digest() {
         let bytes = fs
             .read_file_opt(
@@ -162,21 +163,24 @@ fn entry(
                 adapter: pin.id().as_str().to_owned(),
             }));
         }
+        if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&manifest.canonical_bytes())
+        {
+            manifest_runtime_kind = value["executable"]["runtime"]["kind"]
+                .as_str()
+                .map(str::to_owned);
+        }
     }
     let path = root.join(path);
-    let (program, args) = match path.extension().and_then(|e| e.to_str()) {
-        Some("js" | "mjs") => (
-            PathBuf::from("node"),
-            vec![path.to_string_lossy().into_owned()],
-        ),
-        Some("php") => (
-            PathBuf::from("php"),
-            vec![path.to_string_lossy().into_owned()],
-        ),
-        _ => (path, Vec::new()),
-    };
+    let command = manifest_runtime_kind
+        .as_deref()
+        .and_then(|kind| {
+            crate::target_protocol::transport::AdapterCommand::for_runtime_kind(kind, &path)
+        })
+        .unwrap_or_else(|| {
+            crate::target_protocol::transport::AdapterCommand::for_script_path(&path)
+        });
     Ok(AdapterSupply {
-        command: crate::target_protocol::transport::AdapterCommand { program, args },
+        command,
         source_id: pin.source().id().to_owned(),
     })
 }

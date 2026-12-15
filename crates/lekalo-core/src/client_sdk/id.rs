@@ -14,8 +14,9 @@ use crate::diagnostics::DiagnosticSet;
 
 use super::diagnostic;
 
-/// The closed target-language vocabulary of the first SDK generation.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+/// Target-language identifier for client-SDK projections: built-in first-generation
+/// variants plus any validated lowercase ASCII language token (`[a-z][a-z0-9_-]{0,31}`).
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum Language {
     /// TypeScript (Vue/web consumers).
     Typescript,
@@ -23,28 +24,42 @@ pub enum Language {
     Go,
     /// PHP.
     Php,
+    /// Any additional validated lowercase target language token.
+    Other(String),
 }
 
 impl Language {
     /// The exact wire token.
-    pub const fn as_str(self) -> &'static str {
+    pub fn as_str(&self) -> &str {
         match self {
             Self::Typescript => "typescript",
             Self::Go => "go",
             Self::Php => "php",
+            Self::Other(token) => token.as_str(),
         }
     }
 
-    /// The language for one wire token, or nothing. Rust is
-    /// deliberately absent: its client is a later generation.
+    /// Parse one validated lowercase target language token.
     pub fn parse(text: &str) -> Option<Self> {
         Some(match text {
             "typescript" => Self::Typescript,
             "go" => Self::Go,
             "php" => Self::Php,
+            other if valid_language_token(other) => Self::Other(other.to_owned()),
             _ => return None,
         })
     }
+}
+
+fn valid_language_token(text: &str) -> bool {
+    if text.is_empty() || text.len() > 32 {
+        return false;
+    }
+    let bytes = text.as_bytes();
+    bytes[0].is_ascii_lowercase()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-' || *b == b'_')
 }
 
 /// One validated generated identifier: `snake_case` or `camelCase`
@@ -195,12 +210,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn languages_are_closed() {
+    fn languages_accept_builtin_and_valid_lowercase_tokens() {
         assert_eq!(Language::parse("typescript"), Some(Language::Typescript));
         assert_eq!(Language::parse("go"), Some(Language::Go));
         assert_eq!(Language::parse("php"), Some(Language::Php));
-        assert_eq!(Language::parse("rust"), None, "Rust is a later generation");
+        assert_eq!(
+            Language::parse("rust"),
+            Some(Language::Other("rust".to_owned()))
+        );
+        assert_eq!(
+            Language::parse("python"),
+            Some(Language::Other("python".to_owned()))
+        );
         assert_eq!(Language::parse("Ruby"), None);
+        assert_eq!(Language::parse(""), None);
+        assert_eq!(Language::parse("../escape"), None);
     }
 
     #[test]

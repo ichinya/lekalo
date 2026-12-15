@@ -470,7 +470,10 @@ impl Sandbox {
         if let Some(assets) = assets {
             crate::native_gate::copy_execution_tree(
                 assets,
-                &sandbox.owned.path().join("node_modules"),
+                &sandbox
+                    .owned
+                    .path()
+                    .join(super::native_host::RuntimeHostProfile::WINDOWS_NODE_V1.assets_dir),
             )
             .map_err(|_| refusal("native-assets"))?;
         }
@@ -879,7 +882,12 @@ impl Sandbox {
             let in_assets = self.policy.native_execution
                 && canonical
                     .as_ref()
-                    .zip(std::fs::canonicalize(self.owned.path().join("node_modules")).ok())
+                    .zip(
+                        std::fs::canonicalize(self.owned.path().join(
+                            super::native_host::RuntimeHostProfile::WINDOWS_NODE_V1.assets_dir,
+                        ))
+                        .ok(),
+                    )
                     .is_some_and(|(script, root)| script.starts_with(root));
             if script.is_file()
                 && (self.launch_pin.is_some() || (!in_project && !in_assets))
@@ -914,17 +922,9 @@ impl Sandbox {
                 return Err(refusal("evidence-producer"));
             }
         }
-        // Node otherwise walks every host ancestor of an absolute main
-        // script with lstat. The private runtime contains no links; preserving
-        // that spelling avoids granting access to C:\ or user-home ancestors.
-        if matches!(filename.to_str(), Some("node" | "node.exe")) {
-            args.splice(
-                0..0,
-                [
-                    "--preserve-symlinks".into(),
-                    "--preserve-symlinks-main".into(),
-                ],
-            );
+        let pre_args = interpreter_pre_args(&destination);
+        if !pre_args.is_empty() {
+            args.splice(0..0, pre_args.iter().map(|arg| (*arg).to_owned()));
         }
         Ok(transport::AdapterCommand {
             program: destination,
@@ -1312,29 +1312,61 @@ fn resolve_program(program: &Path) -> Option<PathBuf> {
     None
 }
 
-/// The fixed sibling-asset name bound per known dynamically linked
-/// interpreter (issue #106 review r6 #5): the closed, reviewed list of
-/// runtime files an interpreter image cannot start without. The bound
-/// is name-exact and bounded (no directories, no ini, nothing
-/// host-derived) — the sandbox copies only these from the interpreter's
-/// own directory beside the already-selected program. `php.exe` needs
-/// its core DLL and the ICU data tables the build links; every
-/// self-contained runtime (node, static rust/go binaries) needs none.
-fn runtime_assets(program: &Path) -> &'static [&'static str] {
-    let Some(name) = program.file_stem().and_then(|s| s.to_str()) else {
-        return &[];
-    };
-    if cfg!(windows) && name.eq_ignore_ascii_case("php") {
-        &[
+/// Declarative sandbox launch metadata per dynamically linked or symlink-walking
+/// interpreter image (issue #106 review r6 #5): keeps interpreter-specific
+/// pre-args and bounded Windows sibling DLL closures in one table.
+struct InterpreterRuntimeSpec {
+    stem: &'static str,
+    pre_args: &'static [&'static str],
+    windows_assets: &'static [&'static str],
+}
+
+const INTERPRETER_RUNTIME_SPECS: &[InterpreterRuntimeSpec] = &[
+    // Node otherwise walks every host ancestor of an absolute main script with
+    // lstat; preserving symlinks avoids granting access to C:\ or user-home ancestors.
+    InterpreterRuntimeSpec {
+        stem: "node",
+        pre_args: &["--preserve-symlinks", "--preserve-symlinks-main"],
+        windows_assets: &[],
+    },
+    // On Windows, `php.exe` requires its core DLL and ICU tables beside the image.
+    InterpreterRuntimeSpec {
+        stem: "php",
+        pre_args: &[],
+        windows_assets: &[
             "php8.dll",
             "icudt77.dll",
             "icuin77.dll",
             "icuio77.dll",
             "icuuc77.dll",
-        ]
-    } else {
-        &[]
+        ],
+    },
+];
+
+fn interpreter_spec(program: &Path) -> Option<&'static InterpreterRuntimeSpec> {
+    let name = program.file_name().and_then(|s| s.to_str())?;
+    let stem = name
+        .strip_suffix(".exe")
+        .or_else(|| name.strip_suffix(".EXE"))
+        .unwrap_or(name);
+    INTERPRETER_RUNTIME_SPECS
+        .iter()
+        .find(|spec| stem.eq_ignore_ascii_case(spec.stem))
+}
+
+fn interpreter_pre_args(program: &Path) -> &'static [&'static str] {
+    interpreter_spec(program)
+        .map(|spec| spec.pre_args)
+        .unwrap_or(&[])
+}
+
+fn runtime_assets(program: &Path) -> &'static [&'static str] {
+    if !cfg!(windows) {
+        return &[];
     }
+    interpreter_spec(program)
+        .map(|spec| spec.windows_assets)
+        .unwrap_or(&[])
 }
 
 #[cfg(test)]

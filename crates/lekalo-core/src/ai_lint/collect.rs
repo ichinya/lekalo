@@ -56,14 +56,9 @@ pub fn collect(
     let runtime = value["executable"]["runtime"]["kind"]
         .as_str()
         .unwrap_or("");
-    let (program, args) = match runtime {
-        "node" | "php" => (
-            runtime.to_owned(),
-            vec![entry.to_string_lossy().into_owned()],
-        ),
-        "native" => (entry.to_string_lossy().into_owned(), Vec::new()),
-        _ => return Err(failure("ai-lint.input-invalid", "runtime-unsupported")),
-    };
+    let command =
+        crate::target_protocol::transport::AdapterCommand::for_runtime_kind(runtime, &entry)
+            .ok_or_else(|| failure("ai-lint.input-invalid", "runtime-unsupported"))?;
     // AdapterSupply::new is for application-owned source paths; its #4
     // grammar deliberately excludes .lekalo. This supply comes from the
     // selected package inventory and still passes catalog's independent
@@ -76,10 +71,7 @@ pub fn collect(
         return Err(failure("ai-lint.input-invalid", "installed-entry-escape"));
     }
     let supply = AdapterSupply {
-        command: crate::target_protocol::transport::AdapterCommand {
-            program: program.into(),
-            args,
-        },
+        command,
         source_id: format!("{dir}/{}", manifest.entry()),
     };
     let mut client = TargetClient::default();

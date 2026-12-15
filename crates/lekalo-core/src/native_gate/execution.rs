@@ -16,13 +16,12 @@ use crate::target_protocol::{
     discovery::Discovery,
     scopes,
     transport::{AdapterCommand, TransportLimits},
-    wire, CallRequest, NativeSandbox, TargetClient,
+    wire, CallRequest, NativeSandbox, RuntimeHostProfile, TargetClient,
 };
 
 const PLAN_VERSION: &str = "lekalo/native-execution-plan/v0.9.1";
 const POLICY_VERSION: &str = "lekalo/native-execution-policy/v0.9.1";
 const CATALOG_VERSION: &str = "lekalo/native-tool-catalog/v0.9.1";
-const RUNTIME_PROFILE: &str = "windows-node-lpac-job-v1";
 const DOMAIN: &str = "lekalo.native-execution-plan.v0.9.1";
 const TOOLS_PLAN_VERSION: &str = "lekalo/native-execution-plan/v1.0.0";
 #[path = "execution_tools.rs"]
@@ -464,10 +463,10 @@ fn checked_policy(bytes: &[u8]) -> Result<(Policy, super::policy::ExecutionPolic
         return Err(invalid("execution-policy-schema"));
     }
     let policy: Policy = decode(bytes)?;
-    if policy.schema_version != POLICY_VERSION
-        || policy.runtime_profile != RUNTIME_PROFILE
-        || policy.platforms != ["windows"]
-    {
+    let Some(host_profile) = RuntimeHostProfile::lookup(&policy.runtime_profile) else {
+        return Err(invalid("execution-policy"));
+    };
+    if policy.schema_version != POLICY_VERSION || policy.platforms != [host_profile.platform] {
         return Err(invalid("execution-policy"));
     }
     let planning_bytes = canonical(&policy.planning_policy)?;
@@ -542,6 +541,8 @@ fn prepare(
         .as_ref()
         .map(|tools| tools.pin.runtime_version.clone())
         .unwrap_or_else(|| catalog.tools[0].version.clone());
+    let host_profile = RuntimeHostProfile::lookup(&policy.runtime_profile)
+        .ok_or_else(|| invalid("execution-policy"))?;
     let mut tools = Vec::new();
     let mut runner_catalog = super::RunnerCatalog::new();
     let mut tool_ids = BTreeSet::new();
@@ -550,8 +551,8 @@ fn prepare(
         if !scopes::is_token(&tool.id)
             || !tool_ids.insert(&tool.id)
             || !tool.program.is_absolute()
-            || tool.program.file_stem().and_then(|n| n.to_str()) != Some("node")
-            || !runtime_version.starts_with("24.")
+            || tool.program.file_stem().and_then(|n| n.to_str()) != Some(host_profile.program_stem)
+            || !runtime_version.starts_with(host_profile.version_prefix)
             || tool.version == "unknown"
             || tool.version.is_empty()
             || tool.version.len() > 32
@@ -699,7 +700,7 @@ fn prepare(
         }
     }
     let assets_root = if let Some(tools) = &captured_tools {
-        let root = stage.path().join("node_modules");
+        let root = stage.path().join(host_profile.assets_dir);
         tools.stage(&root)?;
         Some(root)
     } else {
@@ -1047,10 +1048,11 @@ fn prepare(
 }
 
 fn captured_package(files: &BTreeMap<String, Vec<u8>>, root: &str) -> Result<Value, Failure> {
+    let manifest = RuntimeHostProfile::WINDOWS_NODE_V1.package_manifest;
     let path = if root == "." {
-        "package.json".to_owned()
+        manifest.to_owned()
     } else {
-        format!("{root}/package.json")
+        format!("{root}/{manifest}")
     };
     decode(files.get(&path).ok_or(Failure::TrustInsufficient)?)
 }
@@ -1404,7 +1406,7 @@ mod tests {
                 .remove("entry_digest");
         }
         policy["env_recipe"] = json!({"allowed_names":[],"bindings":[]});
-        let policy_bytes = canonical(&json!({"schema_version":POLICY_VERSION,"allow_execution":allow_execution,"platforms":["windows"],"runtime_profile":RUNTIME_PROFILE,"planning_policy":policy})).unwrap();
+        let policy_bytes = canonical(&json!({"schema_version":POLICY_VERSION,"allow_execution":allow_execution,"platforms":["windows"],"runtime_profile":RuntimeHostProfile::WINDOWS_NODE_V1.id,"planning_policy":policy})).unwrap();
         let profile_bytes = canonical(&json!({"id":"standalone","mode":"observed","target":"node-typescript","readRoots":[{"path":"package.json","kind":"file"},{"path":"src","kind":"tree"}],"exclusions":[],"provenance":{"origin":"declared","revision":"test-1","disposition":"public-fixture"}})).unwrap();
         let program = temp
             .path()
