@@ -25,7 +25,7 @@ use super::projection::{
 };
 use super::relation::{DeleteBehavior, Relation, RelationKind, ScenarioRef};
 use super::version;
-use super::{ModelPin, StorageProjectionAttachment};
+use super::StorageProjectionAttachment;
 
 /// The parsed wire object type.
 type WireMap = Map<String, Json>;
@@ -94,17 +94,19 @@ pub(crate) fn from_value(json: &Json) -> Result<StorageProjectionAttachment, Dia
             .ok_or_else(|| diagnostic::input_invalid("project-id"))?,
     )
     .map_err(|_| diagnostic::input_invalid("project-id"))?;
-    let model_ref = model_pin(
+    let model_ref = crate::storage_projection::ModelPin::parse_reference(
         object
             .get("modelRef")
             .ok_or_else(|| diagnostic::input_invalid("model-ref"))?,
-    )?;
-    let ir_digest = digest_member(
+    )
+    .map_err(diagnostic::input_invalid)?;
+    let ir_digest = Sha256Digest::parse_reference(
         object
             .get("irRef")
             .ok_or_else(|| diagnostic::input_invalid("ir-ref"))?,
-        "dev.lekalo.ir@0.2.16",
-    )?;
+        crate::ir::IDENTITY,
+    )
+    .map_err(diagnostic::input_invalid)?;
     let source_map_ref = match object.get("sourceMapRef") {
         Some(value) => Some(
             NamespacedId::parse(
@@ -146,59 +148,6 @@ pub(crate) fn from_value(json: &Json) -> Result<StorageProjectionAttachment, Dia
     );
     attachment.semantic_self_check()?;
     Ok(attachment)
-}
-
-/// Parse the bound source Model pin.
-fn model_pin(json: &Json) -> Result<ModelPin, DiagnosticSet> {
-    let object = json
-        .as_object()
-        .ok_or_else(|| diagnostic::input_invalid("model-ref"))?;
-    for key in object.keys() {
-        if !matches!(key.as_str(), "modelVersion" | "digest") {
-            return Err(diagnostic::input_invalid("unknown-field"));
-        }
-    }
-    let pin_version = object
-        .get("modelVersion")
-        .and_then(Json::as_str)
-        .ok_or_else(|| diagnostic::input_invalid("model-version"))?;
-    let pin = match pin_version {
-        "0.2.16" => crate::scenario::ModelPin::Current,
-        _ => return Err(diagnostic::input_invalid("model-version")),
-    };
-    let digest = Sha256Digest::parse(
-        object
-            .get("digest")
-            .and_then(Json::as_str)
-            .ok_or_else(|| diagnostic::input_invalid("model-digest"))?,
-    )
-    .map_err(|_| diagnostic::input_invalid("model-digest"))?;
-    Ok(ModelPin {
-        version: pin,
-        digest,
-    })
-}
-
-/// Parse one `{identity, digest}` contract reference.
-fn digest_member(json: &Json, identity: &str) -> Result<Sha256Digest, DiagnosticSet> {
-    let object = json
-        .as_object()
-        .ok_or_else(|| diagnostic::input_invalid("ir-ref"))?;
-    for key in object.keys() {
-        if !matches!(key.as_str(), "identity" | "digest") {
-            return Err(diagnostic::input_invalid("unknown-field"));
-        }
-    }
-    if object.get("identity").and_then(Json::as_str) != Some(identity) {
-        return Err(diagnostic::input_invalid("contract-identity"));
-    }
-    Sha256Digest::parse(
-        object
-            .get("digest")
-            .and_then(Json::as_str)
-            .ok_or_else(|| diagnostic::input_invalid("ir-digest"))?,
-    )
-    .map_err(|_| diagnostic::input_invalid("ir-digest"))
 }
 
 /// One bounded string member.

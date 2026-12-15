@@ -90,11 +90,11 @@ pub fn validate_request(request: &RequestEnvelope) -> Result<(), super::TargetFa
             || request.plan_id.is_some()
             || lint.scope.is_empty()
             || lint.scope.len() > 10_000
-            || !crate::ai_lint::input::sorted(&lint.scope)
-            || lint.scope.iter().any(|s| !crate::ai_lint::input::token(s))
+            || !crate::lint_wire::sorted(&lint.scope)
+            || lint.scope.iter().any(|s| !crate::lint_wire::token(s))
             || lint.bindings.len() > 10_000
             || lint.files.len() > 4096
-            || !crate::ai_lint::input::sorted(&lint.files)
+            || !crate::lint_wire::sorted(&lint.files)
             || lint.files.iter().any(|p| !valid_path(p))
         {
             return invalid("lint-request");
@@ -110,8 +110,8 @@ pub fn validate_request(request: &RequestEnvelope) -> Result<(), super::TargetFa
                 || !binding_keys.insert((&binding.path, &binding.native_id, &binding.kind))
                 || !lint.files.contains(&binding.path)
                 || !is_sha256_digest(&binding.fingerprint)
-                || !crate::ai_lint::input::token(&binding.native_id)
-                || !crate::ai_lint::input::token(&binding.symbol)
+                || !crate::lint_wire::token(&binding.native_id)
+                || !crate::lint_wire::token(&binding.symbol)
                 || !["command", "entity"].contains(&binding.kind.as_str())
             {
                 return invalid("lint-binding");
@@ -130,7 +130,7 @@ pub fn validate_request(request: &RequestEnvelope) -> Result<(), super::TargetFa
             .pins
             .revision
             .known()
-            .is_some_and(|p| !crate::ai_lint::input::token(p))
+            .is_some_and(|p| !crate::lint_wire::token(p))
         {
             return invalid("lint-pin");
         }
@@ -197,7 +197,7 @@ pub fn validate_request(request: &RequestEnvelope) -> Result<(), super::TargetFa
     // Issue #48: `native_request` is required on plan-native and forbidden
     // on every other operation. plan-native is read-only: dry_run and
     // plan_id are forbidden there and it requires the current version.
-    if (request.operation == Operation::PlanNative) != request.native_request.is_some() {
+    if request.operation.carries_native_request() != request.native_request.is_some() {
         return invalid("native-request");
     }
     if request.operation == Operation::PlanNative {
@@ -816,7 +816,7 @@ pub struct LintBinding {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct LintRequest {
     pub scope: Vec<String>,
-    pub pins: crate::ai_lint::Pins,
+    pub pins: crate::lint_wire::Pins,
     pub bindings: Vec<LintBinding>,
     pub files: Vec<String>,
 }
@@ -1306,7 +1306,7 @@ pub struct OperationResult {
         deserialize_with = "present",
         skip_serializing_if = "Option::is_none"
     )]
-    pub lint_evidence: Option<crate::ai_lint::Evidence>,
+    pub lint_evidence: Option<crate::lint_wire::Evidence>,
     #[serde(
         default,
         deserialize_with = "present",

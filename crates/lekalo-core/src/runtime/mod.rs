@@ -478,8 +478,7 @@ fn verify_executables(files: &BTreeMap<String, String>) -> Result<()> {
     Ok(())
 }
 
-pub(crate) const INSPECTION_SOURCE_LIMIT: usize = 64 * 1024 * 1024;
-pub(crate) const INSPECTION_FILE: &str = "lekalo-source";
+pub(crate) use crate::target_protocol::version::{INSPECTION_FILE, INSPECTION_SOURCE_LIMIT};
 
 fn exchange(
     root: &Path,

@@ -94,7 +94,7 @@ pub type ProviderMetadata = BTreeMap<String, BTreeMap<String, OriginalCode>>;
 /// The stable machine-readable diagnostic (wire `lekalo/diagnostic/v0.2.16`).
 ///
 /// Fields are private by contract: producers construct diagnostics through
-/// [`build`], which resolves the registry entry and validates every field.
+/// the registry-backed builder, which resolves the registry entry and validates every field.
 /// The type is deliberately `Serialize` without a general-purpose
 /// `Deserialize`, so library callers cannot forge core diagnostics.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]

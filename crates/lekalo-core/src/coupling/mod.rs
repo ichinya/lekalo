@@ -1106,10 +1106,9 @@ mod tests {
     use super::*;
     #[test]
     fn source_map_relayout_does_not_change_semantic_measurements() {
-        let model = crate::loader::normalize_model(&crate::loader::LoadSelection {
-            project: Some("tests/fixtures/coupling/planner".into()),
-        })
-        .unwrap();
+        let fixture =
+            crate::loader::source::workspace_root().join("tests/fixtures/coupling/planner");
+        let model = crate::loader::normalize_captured_root(&fixture).unwrap();
         let mut compiled = crate::ir::compile(&model).unwrap();
         let request = Request {
             selection: Selection::Symbol("planner.task".into()),

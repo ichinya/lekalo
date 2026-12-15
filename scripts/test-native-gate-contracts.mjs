@@ -102,5 +102,5 @@ process.stdout.write(`${JSON.stringify({
   positive,
   negative,
   digest: computed,
-  runtimeGate: "cargo test -p lekalo-core native_gate",
+  runtimeGate: "cargo test -p lekalo-kernel --lib native_gate --locked",
 })}\n`);

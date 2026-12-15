@@ -67,7 +67,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
  }
  assert(!graph['rust-process'].steps.some(s=>s.run?.includes('cargo test')), 'Qualification must stay in core Rust lane');
  const coreSteps=graph.rust.steps;
- const prebuild=coreSteps.findIndex(s=>s.run==='cargo test -p lekalo-core --lib --no-run --locked');
+ const prebuild=coreSteps.findIndex(s=>s.run==='cargo test -p lekalo-kernel --lib --no-run --locked');
  const qualification=coreSteps.findIndex(s=>s.run?.includes('--lib unix_confined_'));
  assert(prebuild>=0&&prebuild<qualification&&!coreSteps[prebuild].condition,'Compile core tests before the bounded execution gate');
  for(const owner of consumers){
@@ -100,6 +100,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
  for(const gate of inventory.gates){
   assert(!seen.has(gate.id),'Duplicate inventory entry');seen.add(gate.id);
   let expected=externalize(gate.raw.replaceAll(expr('matrix.os'),expr('inputs.os')));
+  // Keep the historical gate inventory intact. The confinement unit tests
+  // now compile in the kernel, while integration tests still use the facade.
+  expected=expected.replace('cargo test -p lekalo-core --lib unix_confined_', 'cargo test -p lekalo-kernel --lib unix_confined_');
   if(gate.id==='native-execution-10')expected=expected.replace('          cargo build --release -p lekalo-cli --locked\n','');
   // The original test set is now partitioned between two mandatory jobs;
   // selectGroups/checkCoverage prove the union, and both commands are pinned above.

@@ -4,6 +4,17 @@ The workspace uses `debug = 0` and `incremental = false` for dev and test builds
 
 Use `cargo check -p lekalo-cli --locked` for type checking. Build only the binary or test target you need; avoid repeated `cargo test --workspace --all-targets` during small edits.
 
+Cargo builds `lekalo-kernel` before `lekalo-core`. A service-only edit can reuse the compiled kernel. An edit to the kernel can rebuild both libraries. Use the module declarations in `crates/lekalo-core/src/kernel.rs` and `crates/lekalo-core/src/lib.rs` to choose the unit test package. The integration tests remain in `lekalo-core`.
+
+```sh
+cargo test --locked -p lekalo-kernel --lib
+cargo test --locked -p lekalo-core --lib
+cargo test --locked -p lekalo-core --test kernel_boundary
+cargo build --locked -p lekalo-cli -j 1
+```
+
+On memory-constrained hosts, `-j 1` limits concurrent Cargo jobs. A single compiler process can still reach a memory limit. Check memory pressure and swap before starting another build on the same host.
+
 Keep the same toolchain, profile settings and target directory during one task. Mixing equivalent settings through different `RUSTFLAGS` values still creates distinct cached build variants. The repository profiles already disable debug information; do not additionally set `RUSTFLAGS=-Cdebuginfo=0` for routine builds.
 
 To recover space, stop active builds before running `cargo clean`. It deletes generated build output, so the next build is cold. Avoid scheduled cleanup while agents or CI jobs are compiling. Different checkout-local `target` directories have independent caches; `CARGO_TARGET_DIR` can explicitly share a cache, but concurrent Cargo operations then contend on its build lock.

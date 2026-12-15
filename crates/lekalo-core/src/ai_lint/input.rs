@@ -1,4 +1,5 @@
 //! Strict decoding, source custody and bounded input admission.
+pub use super::wire::{sorted, token};
 use super::{diagnostic::failure, wire::*};
 use crate::{project_fs::Fs, result::DomainResult};
 use serde::{de::DeserializeOwned, Serialize};
@@ -23,18 +24,8 @@ pub fn is_digest(s: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
-pub fn token(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 256
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_.:/#@\\-".contains(&b))
-        && s.as_bytes()[0].is_ascii_alphanumeric()
-}
 pub fn prose(s: &str) -> bool {
     !s.trim().is_empty() && s.chars().count() <= 2000 && !s.chars().any(char::is_control)
-}
-pub fn sorted<T: Ord>(items: &[T]) -> bool {
-    items.windows(2).all(|p| p[0] < p[1])
 }
 pub fn header(family: &str) -> (String, String) {
     (

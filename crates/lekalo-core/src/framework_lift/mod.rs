@@ -1,12 +1,9 @@
 //! Offline, harness-neutral recorded evaluation admission. Never launches an agent.
 //! Committed closed schemas are also checked by exact Draft 2020-12 Ajv gates.
 mod schema;
-use crate::diagnostics::{
-    normalize::build,
-    types::{token_value, DataObject},
-    DiagnosticSet,
-};
+use crate::diagnostics::{DataObject, DiagnosticSet};
 use crate::{DomainResult, Status};
+use lekalo_kernel::producer::{build, token_value};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -19,7 +16,9 @@ pub fn failure((id, detail): Failure) -> DomainResult {
         .ok()
         .and_then(|d| DiagnosticSet::try_from_unsorted(vec![d], Status::Invalid).ok());
     DomainResult::invalid(
-        set.unwrap_or_else(|| crate::result::singleton_set("diagnostics.registry-invalid")),
+        set.unwrap_or_else(|| {
+            lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid")
+        }),
     )
 }
 pub fn canonical(value: &Value) -> String {

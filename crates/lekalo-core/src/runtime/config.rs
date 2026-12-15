@@ -77,16 +77,7 @@ pub(super) fn service_id(id: &str) -> bool {
     token(id) && (!id.starts_with("sql/") || super::sql::is_sql_service(id))
 }
 
-pub fn relative(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 512
-        && !s.contains(['\\', ':', '\0'])
-        && !s.starts_with('/')
-        && s.split('/').all(|p| !p.is_empty() && p != "..")
-        && Path::new(s)
-            .components()
-            .all(|p| matches!(p, PathComponent::Normal(_) | PathComponent::CurDir))
-}
+pub use crate::project_fs::is_relative_package_path as relative;
 
 /// Use the existing strict YAML/JSON frontends (including duplicate-key and
 /// alias rejection), then deserialize the same closed data model.

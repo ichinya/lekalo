@@ -417,3 +417,15 @@ pub struct Report {
     pub waiver_audit: Vec<WaiverAudit>,
     pub comparison: State<Comparison>,
 }
+
+pub fn token(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 256
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.:/#@\\-".contains(&b))
+        && s.as_bytes()[0].is_ascii_alphanumeric()
+}
+
+pub fn sorted<T: Ord>(items: &[T]) -> bool {
+    items.windows(2).all(|p| p[0] < p[1])
+}

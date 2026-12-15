@@ -6,10 +6,10 @@
 //! constructor resolves the entry through the shared registry chain and
 //! every message, code, severity, and category comes from the registry.
 
-use crate::diagnostics::normalize::build;
-use crate::diagnostics::types::{token_value, DataObject};
+use crate::diagnostics::types::DataObject;
 use crate::diagnostics::{Diagnostic, DiagnosticSet};
 use crate::result::Status;
+use lekalo_kernel::producer::{build, token_value};
 
 /// Build one registered portability diagnostic with bounded tokens.
 pub fn diagnostic(
@@ -22,14 +22,15 @@ pub fn diagnostic(
         ("subject".to_owned(), token_value(subject)),
     ]);
     build(id, None, None, data)
-        .map_err(|_| crate::result::singleton_set("diagnostics.registry-invalid"))
+        .map_err(|_| lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid"))
 }
 
 /// Build one normalized set under one envelope status.
 pub fn set(id: &str, status: Status, subject: &str, detail: &'static str) -> DiagnosticSet {
     match diagnostic(id, subject, detail) {
-        Ok(d) => DiagnosticSet::try_from_unsorted(vec![d], status)
-            .unwrap_or_else(|_| crate::result::singleton_set("diagnostics.registry-invalid")),
+        Ok(d) => DiagnosticSet::try_from_unsorted(vec![d], status).unwrap_or_else(|_| {
+            lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid")
+        }),
         Err(set) => set,
     }
 }

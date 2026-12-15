@@ -672,12 +672,16 @@ pub fn parse_evidence(
 pub fn embedded_recipe() -> Result<Recipe, DiagnosticSet> {
     static RECIPE: std::sync::LazyLock<Result<Recipe, DiagnosticSet>> =
         std::sync::LazyLock::new(|| {
-            let document: RecipeDocument = wire::decode(super::version::RECIPE_BYTES)
-                .map_err(|_| crate::result::singleton_set("diagnostics.registry-invalid"))?;
+            let document: RecipeDocument =
+                wire::decode(super::version::RECIPE_BYTES).map_err(|_| {
+                    lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid")
+                })?;
             if document.schema_version != super::version::RECIPE_SCHEMA_VERSION
                 || document.identity != super::version::RECIPE_IDENTITY
             {
-                return Err(crate::result::singleton_set("diagnostics.registry-invalid"));
+                return Err(lekalo_kernel::producer::singleton_set(
+                    "diagnostics.registry-invalid",
+                ));
             }
             Ok(Recipe {
                 digest: format!(

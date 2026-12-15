@@ -626,11 +626,7 @@ fn indent_nested(fragment: &str, depth: usize) -> String {
     out
 }
 
-/// Build one registered singleton set; a registry failure collapses to an
-/// empty set rather than panicking (double developer fault).
-pub(crate) fn singleton_set(id: &str) -> DiagnosticSet {
-    from_ids(&[id], Status::Invalid).unwrap_or_else(|_| DiagnosticSet::empty())
-}
+pub(crate) use crate::producer::singleton_set;
 
 /// The last-resort set when even the fallback diagnostic cannot be built.
 pub(crate) fn fallback_set() -> DiagnosticSet {

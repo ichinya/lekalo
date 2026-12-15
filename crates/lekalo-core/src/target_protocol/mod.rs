@@ -1149,7 +1149,7 @@ impl TargetClient {
             // Issue #48: the native_plan member is forbidden on every
             // operation but plan-native; a plan-native result missing it
             // falls through to the completeness check below.
-            if result.native_plan.is_some() && request.operation != Operation::PlanNative {
+            if result.native_plan.is_some() && !request.operation.carries_native_plan() {
                 return invalid(ResponseInvalidity::UnexpectedMember);
             }
             if result.entries.is_some() && request.operation == Operation::PlanNative {
@@ -1332,19 +1332,17 @@ pub(crate) fn runtime_exchange_with_source(
     let sandbox =
         confinement::Sandbox::new(root, &[], &[], false, confinement::SandboxPolicy::strict())?;
     if let Some(bytes) = source {
-        if bytes.len() > crate::runtime::INSPECTION_SOURCE_LIMIT {
+        if bytes.len() > version::INSPECTION_SOURCE_LIMIT {
             return Err(TargetFailure::TransportFailed {
                 detail: "inspection-source-limit",
             });
         }
         // The sandbox owns this empty directory. Its process has read-only access.
-        std::fs::write(
-            sandbox.project_root().join(crate::runtime::INSPECTION_FILE),
-            bytes,
-        )
-        .map_err(|_| TargetFailure::TransportFailed {
-            detail: "inspection-source-stage",
-        })?;
+        std::fs::write(sandbox.project_root().join(version::INSPECTION_FILE), bytes).map_err(
+            |_| TargetFailure::TransportFailed {
+                detail: "inspection-source-stage",
+            },
+        )?;
     }
     let staged;
     let command = if let Some((root, files)) = package {

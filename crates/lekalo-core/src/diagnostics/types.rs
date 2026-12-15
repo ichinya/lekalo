@@ -272,26 +272,7 @@ pub(crate) fn clean_token(text: &str) -> String {
         .collect()
 }
 
-/// Bound a token to [`limits::TOKEN_BYTES`] bytes on a char boundary after
-/// cleaning; hostile input never scales the diagnostic envelope.
-pub(crate) fn bound_token(text: &str) -> String {
-    let cleaned = clean_token(text);
-    if cleaned.len() <= limits::TOKEN_BYTES {
-        return cleaned;
-    }
-    let mut bound = limits::TOKEN_BYTES;
-    while !cleaned.is_char_boundary(bound) {
-        bound -= 1;
-    }
-    cleaned[..bound].to_owned()
-}
-
-/// One `DataValue::Token` that honors the bounded-token invariant: `text`
-/// is cleaned and capped to [`limits::TOKEN_BYTES`] bytes before it may
-/// enter a wire item, whatever its (possibly attacker-controlled) origin.
-pub(crate) fn token_value(text: &str) -> DataValue {
-    DataValue::Token(bound_token(text))
-}
+pub(crate) use crate::producer::{bound_token, token_value};
 
 fn scalar_within_bound(value: &serde_json::Value, strict: bool) -> Option<Scalar> {
     match value {

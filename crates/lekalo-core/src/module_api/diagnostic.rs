@@ -4,10 +4,10 @@
 //! collapses to the registry-invariant set instead of panicking.
 
 use super::wire;
-use crate::diagnostics::normalize::build;
-use crate::diagnostics::types::{token_value, DataObject, DataValue, Scalar};
+use crate::diagnostics::types::{DataObject, DataValue, Scalar};
 use crate::diagnostics::{Diagnostic, DiagnosticSet};
 use crate::result::Status;
+use lekalo_kernel::producer::{build, token_value};
 
 /// One typed boundary finding, the report projection of a diagnostic.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -268,7 +268,7 @@ pub(crate) fn diagnostic(evidence: &Evidence) -> Result<Diagnostic, DiagnosticSe
         _ => {}
     }
     build(evidence.rule, None, None, data)
-        .map_err(|_| crate::result::singleton_set("diagnostics.registry-invalid"))
+        .map_err(|_| lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid"))
 }
 
 /// The registry-allowed statuses of one rule (mirrors
@@ -334,7 +334,11 @@ pub fn set(evidence: &[Evidence], status: Status) -> Result<DiagnosticSet, Diagn
                     taken = bound;
                 }
             }
-            Err(_) => return Err(crate::result::singleton_set("diagnostics.registry-invalid")),
+            Err(_) => {
+                return Err(lekalo_kernel::producer::singleton_set(
+                    "diagnostics.registry-invalid",
+                ))
+            }
         }
     }
 }

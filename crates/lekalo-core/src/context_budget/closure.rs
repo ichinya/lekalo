@@ -239,8 +239,6 @@ mod tests {
 mod graph_tests {
     use super::*;
     use crate::graph::build as graph_build;
-    use crate::ir::compile;
-    use crate::loader::{normalize_model, LoadSelection};
 
     /// M1 on the real fixture graph: direct ⊆ transitive, indirect-only
     /// is the set difference, and the diamond arithmetic holds. The
@@ -248,14 +246,7 @@ mod graph_tests {
     /// task and focus_task -> task directly through the accepts edge).
     #[test]
     fn dependency_counts_on_the_fixture_graph() {
-        use std::sync::Mutex;
-        static LOCK: Mutex<()> = Mutex::new(());
-        let _guard = LOCK.lock().unwrap();
-        let model = normalize_model(&LoadSelection {
-            project: Some("tests/fixtures/context-budget/planner".to_owned()),
-        })
-        .expect("fixture loads");
-        let compilation = compile(&model).expect("fixture compiles");
+        let compilation = crate::context_budget::tests::planner();
         let graph = graph_build(&compilation.project).expect("graph builds");
         let root = graph.resolve("planner.focus_task").expect("resolved");
         let filter = EdgeFilter::new();

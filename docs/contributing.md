@@ -153,15 +153,17 @@ Add `--offline` only after required dependencies are available. Record the sourc
 CI runs the root Rust workspace as non-overlapping groups. The dedicated Unix
 confinement, Unix transport and adapter containment steps retain their existing
 platform conditions, serial execution and time limits. The remaining groups are
-selected by `scripts/ci-rust-tests.mjs` from Cargo metadata: CLI defaults, core
-unit tests, the other integration targets, doctests and examples. New integration
+selected by `scripts/ci-rust-tests.mjs` from Cargo metadata. The historical
+`core-lib` group runs kernel unit tests. The `services-lib` group runs the
+public API and service unit tests. Each library has its own doctest group.
+The plan also covers CLI defaults, integration targets and examples. New integration
 targets are included automatically; unclassified workspace members, target kinds
 or conditional targets fail instead of silently losing coverage.
 
 On Windows, `rust-process` runs the CLI suite followed by three groups that
 start child processes. The watch and boundary groups use two test threads.
 The native verifier runs by its exact test name in a separate invocation, so
-the parallel core library suite cannot delay its Node startup on the same
+the parallel kernel library suite cannot delay its Node startup on the same
 runner. All three groups keep their existing deadlines and assertions.
 The coverage check requires the verifier to select exactly one case and
 compares the combined groups with the complete workspace test listing.

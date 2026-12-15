@@ -41,7 +41,8 @@ use super::version;
 
 use crate::diagnostics::DiagnosticSet;
 use crate::ir::{CompiledProject, Definition};
-use crate::result::{singleton_set, DomainResult, Status};
+use crate::result::{DomainResult, Status};
+use lekalo_kernel::producer::singleton_set;
 
 /// The closed admission profile.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1527,14 +1528,9 @@ fn singleton_set_evidence() -> DiagnosticSet {
     let mut data = crate::diagnostics::types::DataObject::new();
     data.insert(
         "detail".to_owned(),
-        crate::diagnostics::types::token_value("admission-refused"),
+        lekalo_kernel::producer::token_value("admission-refused"),
     );
-    match crate::diagnostics::normalize::build(
-        super::diagnostic::EVIDENCE_INCOMPLETE,
-        None,
-        None,
-        data,
-    ) {
+    match lekalo_kernel::producer::build(super::diagnostic::EVIDENCE_INCOMPLETE, None, None, data) {
         Ok(built) => DiagnosticSet::try_from_unsorted(vec![built], Status::Unsupported)
             .unwrap_or_else(|_| singleton_set("diagnostics.registry-invalid")),
         Err(_) => singleton_set("diagnostics.registry-invalid"),

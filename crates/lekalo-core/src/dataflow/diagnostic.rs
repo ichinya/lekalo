@@ -9,9 +9,9 @@
 //! registry-backed constructor; a registry failure collapses to the
 //! invariant set instead of panicking.
 
-use crate::diagnostics::normalize::{build, BuildError};
-use crate::diagnostics::types::{token_value, DataObject, DataValue};
+use crate::diagnostics::types::{DataObject, DataValue};
 use crate::diagnostics::DiagnosticSet;
+use lekalo_kernel::producer::{build, token_value, BuildError};
 
 /// The registered wire rule for a report document violation (the
 /// classification family owns the shared wire vocabulary of the #87
@@ -30,8 +30,10 @@ pub fn document_invalid(detail: &str, _subject: Option<&str>) -> DiagnosticSet {
     data.insert("detail".to_owned(), token(&format!("report-{detail}")));
     match one(data) {
         Ok(built) => DiagnosticSet::try_from_unsorted(vec![built], crate::result::Status::Invalid)
-            .unwrap_or_else(|_| crate::result::singleton_set("diagnostics.registry-invalid")),
-        Err(_) => crate::result::singleton_set("diagnostics.registry-invalid"),
+            .unwrap_or_else(|_| {
+                lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid")
+            }),
+        Err(_) => lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid"),
     }
 }
 

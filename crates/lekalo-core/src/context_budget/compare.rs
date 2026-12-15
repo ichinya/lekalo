@@ -319,17 +319,8 @@ pub fn regression_verdict(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::context_budget::tests::planner;
     use crate::context_budget::{plan, BudgetRequest, BudgetSelection, StateValue as _StateValue};
-    use crate::ir::compile;
-    use crate::loader::{normalize_model, LoadSelection};
-
-    fn planner() -> crate::ir::Compilation {
-        let model = normalize_model(&LoadSelection {
-            project: Some("tests/fixtures/context-budget/planner".to_owned()),
-        })
-        .expect("fixture loads");
-        compile(&model).expect("fixture compiles")
-    }
 
     fn symbol_request(symbol: &str) -> BudgetRequest {
         BudgetRequest::new(Some(symbol.to_owned()), None, false, false, false, false)

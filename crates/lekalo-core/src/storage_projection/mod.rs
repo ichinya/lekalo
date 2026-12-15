@@ -68,6 +68,36 @@ pub struct ModelPin {
 }
 
 impl ModelPin {
+    /// Decode the closed model reference shared by storage attachments.
+    /// Each caller maps the detail token to its own diagnostic family.
+    pub fn parse_reference(json: &serde_json::Value) -> Result<Self, &'static str> {
+        let object = json.as_object().ok_or("model-ref")?;
+        for key in object.keys() {
+            if !matches!(key.as_str(), "modelVersion" | "digest") {
+                return Err("unknown-field");
+            }
+        }
+        let pin_version = object
+            .get("modelVersion")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("model-version")?;
+        let pin = match pin_version {
+            "0.2.16" => crate::scenario::ModelPin::Current,
+            _ => return Err("model-version"),
+        };
+        let digest = Sha256Digest::parse(
+            object
+                .get("digest")
+                .and_then(serde_json::Value::as_str)
+                .ok_or("model-digest")?,
+        )
+        .map_err(|_| "model-digest")?;
+        Ok(Self {
+            version: pin,
+            digest,
+        })
+    }
+
     /// The accepted Model contract version.
     pub const fn version(&self) -> &crate::scenario::ModelPin {
         &self.version

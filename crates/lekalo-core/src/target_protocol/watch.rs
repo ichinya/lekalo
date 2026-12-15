@@ -58,11 +58,14 @@ impl WatchPins {
     /// Check captured IR before any adapter launch, including scan. A stale
     /// digest, mismatched discriminator or unknown Model is never downgraded.
     pub(super) fn matches_ir(&self, bytes: &[u8]) -> bool {
-        if !self.valid() || self.ir_digest != format!("sha256:{}", crate::digest::sha256_hex(bytes))
+        const MAX_WATCH_IR_BYTES: usize = 8 * 1024 * 1024;
+        if bytes.len() > MAX_WATCH_IR_BYTES
+            || !self.valid()
+            || self.ir_digest != format!("sha256:{}", crate::digest::sha256_hex(bytes))
         {
             return false;
         }
-        let Ok(value) = crate::adoption::wire::unique_json(bytes) else {
+        let Ok(value) = crate::unique_json::decode(bytes) else {
             return false;
         };
         value["modelVersion"].as_str() == Some(self.model_version.as_str())

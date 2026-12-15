@@ -10,10 +10,10 @@
 //! exact contract identity and digest expectations; it never selects a
 //! cache home and never widens an authority boundary.
 
+use lekalo_kernel::producer::{bound_token, build, token_value};
 use serde::{Deserialize, Serialize};
 
-use crate::diagnostics::normalize::build;
-use crate::diagnostics::types::{bound_token, token_value, DataObject};
+use crate::diagnostics::types::DataObject;
 use crate::diagnostics::DiagnosticSet;
 use crate::result::Status;
 
@@ -32,13 +32,13 @@ pub(crate) fn one(
     id: &str,
     symbol: Option<String>,
     data: DataObject,
-) -> Result<crate::diagnostics::Diagnostic, crate::diagnostics::normalize::BuildError> {
+) -> Result<crate::diagnostics::Diagnostic, lekalo_kernel::producer::BuildError> {
     build(id, symbol, None, data)
 }
 
 pub(crate) fn invalid_set(diagnostics: Vec<crate::diagnostics::Diagnostic>) -> DiagnosticSet {
     DiagnosticSet::try_from_unsorted(diagnostics, Status::Invalid)
-        .unwrap_or_else(|_| crate::result::singleton_set("diagnostics.registry-invalid"))
+        .unwrap_or_else(|_| lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid"))
 }
 
 /// The `search.input-invalid` rejection: malformed, duplicate-key, or
@@ -52,7 +52,7 @@ pub fn input_invalid(detail: &str, producer: Option<&str>) -> DiagnosticSet {
     }
     match one(INPUT_INVALID, None, data) {
         Ok(diagnostic) => invalid_set(vec![diagnostic]),
-        Err(_) => crate::result::singleton_set("diagnostics.registry-invalid"),
+        Err(_) => lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid"),
     }
 }
 
@@ -381,9 +381,11 @@ pub(crate) fn version_failure_with(detail: &'static str, contract: &str) -> Diag
     match one(VERSION_UNSUPPORTED, None, data) {
         Ok(diagnostic) => {
             DiagnosticSet::try_from_unsorted(vec![diagnostic], Status::UnsupportedVersion)
-                .unwrap_or_else(|_| crate::result::singleton_set("diagnostics.registry-invalid"))
+                .unwrap_or_else(|_| {
+                    lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid")
+                })
         }
-        Err(_) => crate::result::singleton_set("diagnostics.registry-invalid"),
+        Err(_) => lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid"),
     }
 }
 

@@ -19,7 +19,12 @@ flowchart LR
   Views --> Consumer["workflow-consumer / validation-consumer"]
 ```
 
-The CLI in `crates/lekalo-cli` selects inputs, delegates decisions and renders `DomainResult`. Pure semantic services live in `crates/lekalo-core`; core also contains bounded filesystem/process/storage services (`project_fs`, `target_protocol`, orchestration, package management and local history). Do not assume all core calls are free of I/O.
+The CLI in `crates/lekalo-cli` selects inputs, delegates decisions and renders `DomainResult`. It imports the public API from `lekalo-core`. Cargo builds two libraries in dependency order.
+
+1. `lekalo-kernel` compiles the shared model, validation, diagnostics and host code. Its bounded I/O includes `project_fs`, `target_protocol`, orchestration, package management and local history. This package has no dependency on `lekalo-core`.
+2. `lekalo-core` re-exports those types and adds architecture profiles, CI reports, dataflow, framework lift, MCP, module API, portability, provider, search, storage engine, storage engine profiles, storage introspection and worklog changelog. These services use the kernel's internal diagnostic constructors. Clients continue to use `lekalo_core` paths.
+
+Both library roots live in [the existing source directory](../crates/lekalo-core/src) so contract checks and external host tests keep their source paths. [kernel.rs](../crates/lekalo-core/src/kernel.rs) and [lib.rs](../crates/lekalo-core/src/lib.rs) assign each module to one compilation unit. See [local Rust builds](development-builds.md) for targeted commands.
 
 The loader validates physical structure, parses YAML/JSON, resolves imports and produces normalized Model. IR compilation resolves typed semantics. Dependency/effect graphs and projections use accepted IR plus explicitly supplied attachments/evidence; they do not infer domain meaning from arbitrary source names. [Model and glossary](model.md#glossary), [loader](loader.md), [IR](ir.md), [graph](graph.md), [effects](effect-graph.md).
 

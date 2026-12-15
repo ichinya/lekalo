@@ -6,22 +6,15 @@
 
 use crate::context_budget::{plan, BudgetRequest, BudgetSelection, ProfileDocument, StateValue};
 use crate::ir::compile;
-use crate::loader::{normalize_model, LoadSelection};
+use crate::loader::{normalize_captured_root, source::workspace_root};
 
 use std::collections::BTreeSet;
 
 const PLANNER_NAME: &str = "tests/fixtures/context-budget/planner";
 
 fn compile_fixture(name: &str) -> crate::ir::Compilation {
-    // Lib tests share one process with the cache/doctor suites, which
-    // address their temp cases relative to `current_dir()` without a
-    // shared lock; chdir'ing here raced those readers. The fixture is
-    // therefore addressed by the traversal-free relative selector from
-    // the crate directory (the lib-test harness cwd).
-    let selection = LoadSelection {
-        project: Some(name.to_owned()),
-    };
-    let model = match normalize_model(&selection) {
+    // The test runner's working directory depends on the owning Cargo package.
+    let model = match normalize_captured_root(&workspace_root().join(name)) {
         Ok(model) => model,
         Err(outcome) => panic!("{name}: load failed: {}", outcome.to_json_string()),
     };
@@ -39,7 +32,7 @@ fn compile_fixture(name: &str) -> crate::ir::Compilation {
     }
 }
 
-fn planner() -> crate::ir::Compilation {
+pub(super) fn planner() -> crate::ir::Compilation {
     static PLANNER: std::sync::OnceLock<crate::ir::Compilation> = std::sync::OnceLock::new();
     PLANNER
         .get_or_init(|| compile_fixture(PLANNER_NAME))
@@ -361,20 +354,8 @@ fn markdown_projection_is_deterministic_and_bounded() {
 #[test]
 fn planner_reference_is_narrower_than_integration_workload() {
     const INTEGRATION: &str = "tests/fixtures/context-budget/integration";
-    let planner_compilation = {
-        let model = normalize_model(&LoadSelection {
-            project: Some(crate::context_budget::tests::PLANNER_NAME.to_owned()),
-        })
-        .expect("planner loads");
-        compile(&model).expect("planner compiles")
-    };
-    let integration_compilation = {
-        let model = normalize_model(&LoadSelection {
-            project: Some(INTEGRATION.to_owned()),
-        })
-        .expect("integration loads");
-        compile(&model).expect("integration compiles")
-    };
+    let planner_compilation = planner();
+    let integration_compilation = compile_fixture(INTEGRATION);
     let selection = BudgetSelection::Generic(1_000_000);
     let planner_report = plan(
         &symbol_request("planner.focus_task"),

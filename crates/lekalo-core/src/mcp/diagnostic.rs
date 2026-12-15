@@ -7,10 +7,10 @@
 //! a domain failure keeps its own codes, a transport refusal carries the
 //! exact MCP pin.
 
-use crate::diagnostics::normalize::build;
-use crate::diagnostics::types::{token_value, DataObject, DataValue};
+use crate::diagnostics::types::{DataObject, DataValue};
 use crate::diagnostics::DiagnosticSet;
 use crate::result::Status;
+use lekalo_kernel::producer::{build, token_value};
 
 /// A known-tool request or server configuration violated a semantic
 /// invariant; bounded closed field/reason, no input echo.
@@ -40,7 +40,7 @@ pub(crate) fn one(
     id: &str,
     symbol: Option<String>,
     data: DataObject,
-) -> Result<crate::diagnostics::Diagnostic, crate::diagnostics::normalize::BuildError> {
+) -> Result<crate::diagnostics::Diagnostic, lekalo_kernel::producer::BuildError> {
     build(id, symbol, None, data)
 }
 
@@ -51,8 +51,10 @@ pub(crate) fn token(text: &str) -> DataValue {
 fn set(id: &str, status: Status, symbol: Option<String>, data: DataObject) -> DiagnosticSet {
     match one(id, symbol, data) {
         Ok(diagnostic) => DiagnosticSet::try_from_unsorted(vec![diagnostic], status)
-            .unwrap_or_else(|_| crate::result::singleton_set("diagnostics.registry-invalid")),
-        Err(_) => crate::result::singleton_set("diagnostics.registry-invalid"),
+            .unwrap_or_else(|_| {
+                lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid")
+            }),
+        Err(_) => lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid"),
     }
 }
 
@@ -210,9 +212,9 @@ mod tests {
         let set = scope_denied_set("project", "unregistered");
         let diagnostic = &set.as_slice()[0];
         assert_eq!(diagnostic.code(), "LEK-MCP-002");
-        assert_eq!(diagnostic.registry_version, "0.8.0");
-        assert_eq!(diagnostic.severity.as_str(), "error");
-        assert_eq!(diagnostic.category.as_str(), "security");
+        assert_eq!(diagnostic.registry_version(), "0.8.0");
+        assert_eq!(diagnostic.severity().as_str(), "error");
+        assert_eq!(diagnostic.category().as_str(), "security");
 
         let limit = output_limit_set(1024, 2048);
         assert_eq!(limit.as_slice()[0].code(), "LEK-MCP-005");

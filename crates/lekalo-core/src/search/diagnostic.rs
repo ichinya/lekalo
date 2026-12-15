@@ -6,10 +6,10 @@
 //! secret query, hidden path, description body, or candidate identity
 //! that policy withheld; every data field is a bounded token or count.
 
-use crate::diagnostics::normalize::build;
-use crate::diagnostics::types::{bound_token, token_value, DataObject, DataValue};
+use crate::diagnostics::types::{DataObject, DataValue};
 use crate::diagnostics::{Diagnostic, DiagnosticSet};
 use crate::result::Status;
+use lekalo_kernel::producer::{bound_token, build, token_value};
 
 /// `search.query-invalid` / `LEK-SRCH-001`.
 pub(crate) const QUERY_INVALID: &str = "search.query-invalid";
@@ -34,7 +34,7 @@ pub(crate) fn one(
     id: &str,
     symbol: Option<String>,
     data: DataObject,
-) -> Result<Diagnostic, crate::diagnostics::normalize::BuildError> {
+) -> Result<Diagnostic, lekalo_kernel::producer::BuildError> {
     build(id, symbol, None, data)
 }
 
@@ -47,8 +47,10 @@ pub(crate) fn set(
 ) -> DiagnosticSet {
     match one(id, symbol, data) {
         Ok(diagnostic) => DiagnosticSet::try_from_unsorted(vec![diagnostic], status)
-            .unwrap_or_else(|_| crate::result::singleton_set("diagnostics.registry-invalid")),
-        Err(_) => crate::result::singleton_set("diagnostics.registry-invalid"),
+            .unwrap_or_else(|_| {
+                lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid")
+            }),
+        Err(_) => lekalo_kernel::producer::singleton_set("diagnostics.registry-invalid"),
     }
 }
 

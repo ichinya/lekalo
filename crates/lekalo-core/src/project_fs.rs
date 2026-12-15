@@ -8,6 +8,19 @@
 
 use std::path::{Component, Path, PathBuf};
 
+/// Package paths may contain a current-directory component. Callers that
+/// require canonical paths must additionally reject it.
+pub fn is_relative_package_path(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 512
+        && !s.contains(['\\', ':', '\0'])
+        && !s.starts_with('/')
+        && s.split('/').all(|p| !p.is_empty() && p != "..")
+        && Path::new(s)
+            .components()
+            .all(|p| matches!(p, Component::Normal(_) | Component::CurDir))
+}
+
 /// Maximum directory depth accepted while scanning a governed tree.
 pub const MAX_WALK_DEPTH: usize = 64;
 
