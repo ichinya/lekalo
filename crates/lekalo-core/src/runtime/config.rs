@@ -96,9 +96,25 @@ pub fn value(bytes: &[u8]) -> Result<Value> {
         return Err(error("document-limit"));
     }
     let text = std::str::from_utf8(bytes).map_err(|_| error("document-encoding"))?;
-    match frontends::parse_document(text, &crate::loader::source::LineIndex::new(text))
-        .map_err(|_| error("document-invalid"))?
-    {
+    match frontends::parse_document(text, &crate::loader::source::LineIndex::new(text)).map_err(
+        |diagnostics| {
+            let mut err = error("document-invalid");
+            if let Some(first) = diagnostics.first() {
+                let reason = first
+                    .data
+                    .as_ref()
+                    .and_then(|d| {
+                        d.get("detail")
+                            .or_else(|| d.get("limit"))
+                            .or_else(|| d.get("reason"))
+                            .and_then(Value::as_str)
+                    })
+                    .unwrap_or(&first.code);
+                err = err.with_reason(reason);
+            }
+            err
+        },
+    )? {
         Parsed::Root(root) => value_from_node(*root),
         Parsed::Empty => Err(error("document-empty")),
     }

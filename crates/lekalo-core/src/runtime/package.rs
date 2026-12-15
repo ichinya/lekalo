@@ -4,6 +4,23 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeRequirement {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Compatibility {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runtimes: Vec<RuntimeRequirement>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bindings: Vec<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
@@ -19,6 +36,9 @@ pub struct Manifest {
     pub command: Vec<String>,
     #[serde(default)]
     pub rules: Option<String>,
+    /// Optional runtime and binding compatibility declared by rules packages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compatibility: Option<Compatibility>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -101,6 +121,27 @@ fn manifest(bytes: &[u8], kind: &str) -> Result<Manifest> {
             != m.files.len()
     {
         return Err(error("package-manifest-invalid"));
+    }
+    if let Some(compatibility) = &m.compatibility {
+        if kind != "rules"
+            || compatibility.runtimes.len() > 32
+            || compatibility.runtimes.iter().any(|req| {
+                !config::token(&req.id)
+                    || req.version.as_ref().is_some_and(|v| {
+                        v.is_empty() || v.len() > 128 || semver::VersionReq::parse(v).is_err()
+                    })
+            })
+            || compatibility.bindings.len() > 32
+            || compatibility.bindings.iter().any(|b| !config::token(b))
+            || compatibility
+                .bindings
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                != compatibility.bindings.len()
+        {
+            return Err(error("package-manifest-invalid"));
+        }
     }
     match kind {
         "runtime" if m.command.is_empty() || m.command.len() > 16 || m.rules.is_some() => {

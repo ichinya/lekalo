@@ -698,6 +698,9 @@ enum Commands {
         /// Source folder owned by the configured runtime.
         #[arg(long, default_value = ".", requires = "runtime")]
         component_path: String,
+        /// Component key recorded in lekalo.yaml (defaults to `app`).
+        #[arg(long, default_value = "app", requires = "runtime")]
+        component: String,
         /// Adopt the existing repository at the adoption root.
         #[arg(long)]
         adopt: bool,
@@ -2979,6 +2982,7 @@ fn runtime() -> u8 {
                 target_version,
                 rules,
                 component_path,
+                component,
                 adopt,
                 discovery_scope,
                 target,
@@ -2993,6 +2997,7 @@ fn runtime() -> u8 {
                 if let Some(runtime) = runtime {
                     return runtime_config::run(
                         runtime_config::Command::Init {
+                            component,
                             runtime: Some(runtime),
                             target_version,
                             rules,
@@ -5655,6 +5660,9 @@ fn doctor_git_facts(selection: &LoadSelection) -> lekalo_core::doctor::GitFacts 
 /// `lekalo doctor`: the full read-only readiness report. `--fix` only
 /// previews the closed safe-fix recipes; nothing is ever written.
 fn run_doctor(project: Option<String>, fix: bool, traces: Vec<String>) -> DomainResult {
+    if !fix && traces.is_empty() && runtime_config::is_runtime_only(project.as_deref()) {
+        return runtime_config::status_report("doctor", project.as_deref());
+    }
     let selection = selection_for(&project);
     let git = doctor_git_facts(&selection);
     let evidence = doctor_traces(&traces);
@@ -5686,6 +5694,9 @@ fn run_doctor_for_mcp(
 
 /// `lekalo status`: the freshness panel plus the exact revisions.
 fn run_status(project: Option<String>, adoption: Option<String>) -> DomainResult {
+    if adoption.is_none() && runtime_config::is_runtime_only(project.as_deref()) {
+        return runtime_config::status_report("status", project.as_deref());
+    }
     let base = run_status_envelope(project.clone());
     let Some(path) = adoption else {
         return base;
