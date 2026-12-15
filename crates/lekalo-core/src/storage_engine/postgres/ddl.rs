@@ -176,21 +176,6 @@ pub fn render(
             .collect(),
     })
 }
-pub(crate) fn create_table(
-    profile: &StorageEngineAttachment,
-    attachment: &StorageProjectionAttachment,
-    table: &crate::storage_projection::derivation::DerivedTable,
-) -> Result<String, DiagnosticSet> {
-    provider::text(
-        "storage.table",
-        json!({"profile":provider::profile(profile)?,"table":provider::table(attachment,table)}),
-    )
-}
-pub(crate) fn create_join_table(
-    join: &crate::storage_projection::derivation::DerivedJoin,
-) -> Result<String, DiagnosticSet> {
-    provider::text("storage.join", json!({"join":provider::join(join)}))
-}
 pub(crate) fn render_default(
     default: &FieldDefault,
     table: &StorageName,

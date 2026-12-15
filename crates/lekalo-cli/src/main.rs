@@ -10789,7 +10789,12 @@ fn storage_profile_portability(
     };
     let report = lekalo_core::storage_engine_profile::portability(&base, &target);
     let report = if postgres_divergences {
-        lekalo_core::storage_engine_profile::named_postgres_divergences(report)
+        match std::env::current_dir() {
+            Ok(root) => {
+                lekalo_core::storage_engine_profile::named_postgres_divergences_in(&root, report)
+            }
+            Err(_) => lekalo_core::storage_engine_profile::named_postgres_divergences(report),
+        }
     } else {
         report
     };

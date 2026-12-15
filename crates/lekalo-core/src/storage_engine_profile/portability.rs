@@ -76,11 +76,11 @@ pub struct PortabilityReport {
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize)]
 pub struct NamedDivergence {
     /// The closed divergence name.
-    pub name: &'static str,
+    pub name: String,
     /// The closed support state on the target engine.
     pub support: ReportSupport,
     /// The bounded substitute/notes declaration.
-    pub note: &'static str,
+    pub note: String,
 }
 
 /// Compare two profiles. Pure and read-only; byte-identical for
@@ -132,20 +132,87 @@ pub fn portability(
 }
 
 /// Attach the named PostgreSQL-specific semantics block to a report:
-/// every field is data, nothing is silently dropped. The caller names
-/// the direction (postgres → a mysql-family target).
-pub fn named_postgres_divergences(mut report: PortabilityReport) -> PortabilityReport {
+/// every field is data, nothing is silently dropped. When an active project
+/// locks a SQL service advertising `storage.divergences`, the provider supplies
+/// the catalog; otherwise the embedded v0.4.0 table serves offline callers.
+pub fn named_postgres_divergences(report: PortabilityReport) -> PortabilityReport {
+    match std::env::current_dir() {
+        Ok(root) => named_postgres_divergences_in(&root, report),
+        Err(_) => attach_fallback_divergences(report),
+    }
+}
+
+/// Project-rooted variant of [`named_postgres_divergences`] that consults the
+/// locked SQL service for `root` before falling back to the embedded v0.4.0 table.
+pub fn named_postgres_divergences_in(
+    root: &std::path::Path,
+    mut report: PortabilityReport,
+) -> PortabilityReport {
+    if let Some(divergences) = provider_divergences(root, &report.target) {
+        report.postgres_divergences = Some(divergences);
+        return report;
+    }
+    attach_fallback_divergences(report)
+}
+
+fn attach_fallback_divergences(mut report: PortabilityReport) -> PortabilityReport {
     report.postgres_divergences = Some(
         DIVERGENCES
             .iter()
             .map(|(name, support, note)| NamedDivergence {
-                name,
+                name: (*name).to_owned(),
                 support: *support,
-                note,
+                note: (*note).to_owned(),
             })
             .collect(),
     );
     report
+}
+
+fn provider_divergences(root: &std::path::Path, target: &str) -> Option<Vec<NamedDivergence>> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Row {
+        name: String,
+        support: String,
+        note: String,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Payload {
+        divergences: Vec<Row>,
+    }
+    let dialects = [target, "postgres"];
+    for dialect in dialects {
+        let Ok(Some(service)) = crate::runtime::sql::select(root, None, dialect) else {
+            continue;
+        };
+        if !service.supports("storage.divergences") {
+            continue;
+        }
+        let Ok(reply) = service.invoke("storage.divergences", serde_json::json!({})) else {
+            return None;
+        };
+        let value = reply.get("value")?.clone();
+        let payload: Payload = serde_json::from_value(value).ok()?;
+        let mut rows = Vec::with_capacity(payload.divergences.len());
+        for row in payload.divergences {
+            let support = match row.support.as_str() {
+                "full" => ReportSupport::Full,
+                "partial" => ReportSupport::Partial,
+                "unsupported" => ReportSupport::Unsupported,
+                "unknown" => ReportSupport::Unknown,
+                _ => return None,
+            };
+            rows.push(NamedDivergence {
+                name: row.name,
+                support,
+                note: row.note,
+            });
+        }
+        return Some(rows);
+    }
+    None
 }
 
 /// The closed id table, byte-sorted by wire spelling.

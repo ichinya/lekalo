@@ -132,12 +132,7 @@ pub fn introspect_check_in(
     let mut drifts = Vec::new();
     let mut columns = Vec::new();
     let observed_tables = evidence.tables();
-    // The engine echo is checked once per comparison: the observed
-    // engine token, release, and sql mode against the projected
-    // namespace and its closed expectations. Missing tables are
-    // collected below; a foreign engine/version/mode is drift on the
-    // evidence itself.
-    compare_engine(derived.namespace(), evidence.engine(), &mut drifts);
+    let mut matched = Vec::new();
     // Declared tables missing from the evidence are drift: the
     // declaration promises them, the evidence must observe them.
     for table in derived.tables() {
@@ -151,7 +146,61 @@ pub fn introspect_check_in(
             });
             continue;
         };
-        compare_table(table, observed, &mut drifts, &mut columns);
+        matched.push((table, observed));
+    }
+    let selected = if matches!(derived.namespace(), Namespace::Mysql | Namespace::Mariadb) {
+        crate::runtime::sql::select(root, None, derived.namespace().key())
+            .map_err(|error| super::diagnostic::diff_invalid(&error.detail))?
+    } else {
+        None
+    };
+    if let Some(service) = selected
+        .as_ref()
+        .filter(|service| service.supports("storage.introspect-dialect"))
+    {
+        let table_engines: Vec<&str> = matched
+            .iter()
+            .map(|(_, observed)| observed.engine())
+            .collect();
+        let dialect_result = introspect_dialect(service, evidence.engine(), &table_engines)?;
+        if dialect_result.engine_mismatch {
+            drifts.push(Drift {
+                kind: DriftKind::EngineMismatch,
+                path: "engine".to_owned(),
+            });
+        }
+        if dialect_result.sql_mode_mismatch {
+            drifts.push(Drift {
+                kind: DriftKind::SqlModeMismatch,
+                path: "engine/sqlMode".to_owned(),
+            });
+        }
+        if dialect_result.version_mismatch {
+            drifts.push(Drift {
+                kind: DriftKind::VersionMismatch,
+                path: "engine/engineVersion".to_owned(),
+            });
+        }
+        for ((table, observed), engine_mismatch) in matched
+            .into_iter()
+            .zip(dialect_result.table_engine_mismatches)
+        {
+            if engine_mismatch {
+                drifts.push(Drift {
+                    kind: DriftKind::EngineMismatch,
+                    path: format!("tables/{}", table.table().as_str()),
+                });
+                continue;
+            }
+            compare_table_members(table, observed, &mut drifts, &mut columns);
+        }
+    } else {
+        // Legacy v0.4.0 fallback for `storage-catalog/*`, providers without
+        // `storage.introspect-dialect`, or foreign projection namespaces.
+        compare_engine(derived.namespace(), evidence.engine(), &mut drifts);
+        for (table, observed) in matched {
+            compare_table(table, observed, &mut drifts, &mut columns);
+        }
     }
     // An evidence table the declaration never maps is missing-table
     // drift from the other direction.
@@ -167,11 +216,76 @@ pub fn introspect_check_in(
             });
         }
     }
-    compare_columns(root, evidence.engine().engine(), &columns, &mut drifts)?;
+    let reusable = selected
+        .as_ref()
+        .filter(|_| derived.namespace().key() == evidence.engine().engine().key());
+    compare_columns(
+        root,
+        reusable,
+        evidence.engine().engine(),
+        &columns,
+        &mut drifts,
+    )?;
     drifts.sort();
     Ok(DriftReport {
         equal: drifts.is_empty(),
         drifts,
+    })
+}
+
+struct DialectCheckResult {
+    engine_mismatch: bool,
+    sql_mode_mismatch: bool,
+    version_mismatch: bool,
+    table_engine_mismatches: Vec<bool>,
+}
+
+fn introspect_dialect(
+    service: &crate::runtime::sql::SqlService,
+    engine: &super::ObservedEngine,
+    table_engines: &[&str],
+) -> Result<DialectCheckResult, crate::diagnostics::DiagnosticSet> {
+    use super::diagnostic::diff_invalid;
+    let fail = |error: crate::runtime::Error| diff_invalid(&error.detail);
+    let sql_mode: Vec<&str> = engine.sql_mode().iter().map(|mode| mode.key()).collect();
+    let mut response = service
+        .invoke(
+            "storage.introspect-dialect",
+            serde_json::json!({
+                "engine": engine.engine().key(),
+                "version": engine.engine_version(),
+                "sqlMode": sql_mode,
+                "tableEngines": table_engines,
+            }),
+        )
+        .map_err(fail)?;
+    let value = if let Some(value) = response.get_mut("value") {
+        value.take()
+    } else {
+        return Err(diff_invalid(
+            response["error"]["detail"]
+                .as_str()
+                .unwrap_or("provider-response"),
+        ));
+    };
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields, rename_all = "camelCase")]
+    struct WireDialectCheck {
+        engine_mismatch: bool,
+        sql_mode_mismatch: bool,
+        version_mismatch: bool,
+        table_engine_mismatches: Vec<bool>,
+    }
+    let invalid = || diff_invalid("provider-response");
+    let decoded: WireDialectCheck = serde_json::from_value(value).map_err(|_| invalid())?;
+    if decoded.table_engine_mismatches.len() != table_engines.len() {
+        return Err(invalid());
+    }
+    Ok(DialectCheckResult {
+        engine_mismatch: decoded.engine_mismatch,
+        sql_mode_mismatch: decoded.sql_mode_mismatch,
+        version_mismatch: decoded.version_mismatch,
+        table_engine_mismatches: decoded.table_engine_mismatches,
     })
 }
 
@@ -200,6 +314,16 @@ fn compare_table<'a>(
         });
         return;
     }
+    compare_table_members(table, observed, drifts, columns);
+}
+
+fn compare_table_members<'a>(
+    table: &'a DerivedTable,
+    observed: &'a super::ObservedTable,
+    drifts: &mut Vec<Drift>,
+    columns: &mut Vec<ColumnComparison<'a>>,
+) {
+    let prefix = format!("tables/{}", table.table().as_str());
     // The declared unique indexes must be observed as unique with the
     // same key columns.
     for declared in table.indexes().iter().filter(|index| index.unique()) {
@@ -274,6 +398,7 @@ fn catalog_root(
 /// and records secondary discrepancies only when the types compare equal.
 fn compare_columns(
     root: &std::path::Path,
+    reusable: Option<&crate::runtime::sql::SqlService>,
     engine: super::EngineEcho,
     columns: &[ColumnComparison<'_>],
     drifts: &mut Vec<Drift>,
@@ -290,7 +415,11 @@ fn compare_columns(
             )
         })
         .collect();
-    let equal = compare_type_pairs(root, None, engine.key(), &pairs, true)?;
+    let equal = if let Some(service) = reusable {
+        compare_type_pairs_with_service(service, &pairs)?
+    } else {
+        compare_type_pairs(root, None, engine.key(), &pairs, true)?
+    };
     for (column, same_type) in columns.iter().zip(equal) {
         let path = &column.path;
         if !same_type {
@@ -318,6 +447,35 @@ fn compare_columns(
         }
     }
     Ok(())
+}
+
+fn compare_type_pairs_with_service(
+    service: &crate::runtime::sql::SqlService,
+    pairs: &[(&str, &str)],
+) -> Result<Vec<bool>, crate::diagnostics::DiagnosticSet> {
+    use super::diagnostic::diff_invalid;
+    let fail = |error: crate::runtime::Error| diff_invalid(&error.detail);
+    let inputs: Vec<_> = pairs
+        .iter()
+        .map(|(declared, observed)| {
+            serde_json::json!({
+                "declared":declared, "observed":observed
+            })
+        })
+        .collect();
+    let mut response = service
+        .invoke("storage.compare-types", serde_json::json!({"types":inputs}))
+        .map_err(fail)?;
+    let value = if let Some(value) = response.get_mut("value") {
+        value.take()
+    } else {
+        return Err(diff_invalid(
+            response["error"]["detail"]
+                .as_str()
+                .unwrap_or("provider-response"),
+        ));
+    };
+    type_results(value, pairs.len())
 }
 
 /// v0.4.0 retains its original catalog protocol when no SQL service is selected.
