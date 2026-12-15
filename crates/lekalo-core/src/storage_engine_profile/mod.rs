@@ -33,7 +33,8 @@ pub use capabilities::{to_snapshot, ProfileSupport};
 pub use diff::{compare, DiffClass, DiffLayer, DiffPath, DiffResult};
 pub use id::{EngineToken, ProfileCapabilityId, SqlModeToken, VariantToken};
 pub use portability::{
-    named_postgres_divergences, portability, NamedDivergence, PortabilityReport, ReportSupport,
+    named_postgres_divergences, named_postgres_divergences_in, portability, NamedDivergence,
+    PortabilityReport, ReportSupport,
 };
 pub use version::{FAMILY, IDENTITY, SCHEMA_VERSION, VERSION};
 

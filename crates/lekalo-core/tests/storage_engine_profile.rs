@@ -241,7 +241,10 @@ fn portability_carries_the_named_postgres_divergences() {
     let mariadb = parse(MARIADB_1011);
     let report = named_postgres_divergences(portability(&mysql, &mariadb));
     let divergences = report.postgres_divergences.as_ref().expect("named block");
-    let names: Vec<&str> = divergences.iter().map(|entry| entry.name).collect();
+    let names: Vec<&str> = divergences
+        .iter()
+        .map(|entry| entry.name.as_str())
+        .collect();
     // The named PostgreSQL-specific semantics the issue demands.
     for required in [
         "partialIndex",

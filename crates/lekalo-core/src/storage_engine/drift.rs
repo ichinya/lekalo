@@ -122,6 +122,20 @@ pub fn compare(
     attachment: &StorageProjectionAttachment,
     evidence: &IntrospectionEvidence,
 ) -> Result<DriftReport, DiagnosticSet> {
+    super::with_provider_session(|| compare_inner(profile, attachment, evidence))
+}
+
+struct PendingDefault {
+    path: String,
+    observed: Option<String>,
+    expected: Option<String>,
+}
+
+fn compare_inner(
+    profile: &StorageEngineAttachment,
+    attachment: &StorageProjectionAttachment,
+    evidence: &IntrospectionEvidence,
+) -> Result<DriftReport, DiagnosticSet> {
     if evidence.projection_ref().as_str() != profile.projection_ref().as_str() {
         return Err(diagnostic::rule_invalid(
             DRIFT_INVALID,
@@ -157,6 +171,7 @@ pub fn compare(
         crate::storage_projection::Namespace::Postgres,
     )?;
     let mut findings: Vec<Finding> = Vec::new();
+    let mut pending_defaults: Vec<PendingDefault> = Vec::new();
     // Extension allow-list first: an observed extension outside the
     // profile list is a reported finding, never a silent coercion.
     for extension in evidence.extensions() {
@@ -184,11 +199,19 @@ pub fn compare(
             });
             continue;
         };
-        compare_columns(profile, attachment, table, observed, &mut findings)?;
+        compare_columns(
+            profile,
+            attachment,
+            table,
+            observed,
+            &mut findings,
+            &mut pending_defaults,
+        )?;
         compare_primary_key(table, observed, &mut findings);
         compare_foreign_keys(table, observed, &mut findings);
         compare_indexes(table, observed, &mut findings);
     }
+    compare_defaults(&pending_defaults, &mut findings)?;
     // Join tables compare like tables: columns, the unique-pair
     // primary key, and absence. A join the server lost is drift.
     for join in projection.joins() {
@@ -261,6 +284,7 @@ fn compare_columns(
     declared: &crate::storage_projection::derivation::DerivedTable,
     observed: &super::introspection::ObservedTable,
     findings: &mut Vec<Finding>,
+    pending_defaults: &mut Vec<PendingDefault>,
 ) -> Result<(), DiagnosticSet> {
     for column in declared.columns() {
         let expected_type =
@@ -316,14 +340,11 @@ fn compare_columns(
                 .map(|default| super::postgres::ddl::render_default(default, declared.table()))
                 .transpose()?
         };
-        let observed_default = observed_column.default().map(normalized_default);
-        if observed_default != expected.as_deref().map(normalized_default) {
-            findings.push(Finding {
-                kind: FindingKind::Divergent,
-                path: format!("tables/{}/columns/{}", declared.table(), column.name()),
-                detail: "column-default".to_owned(),
-            });
-        }
+        pending_defaults.push(PendingDefault {
+            path: format!("tables/{}/columns/{}", declared.table(), column.name()),
+            observed: observed_column.default().map(str::to_owned),
+            expected,
+        });
     }
     for observed_column in observed.columns() {
         if !declared
@@ -345,10 +366,34 @@ fn compare_columns(
     Ok(())
 }
 
-/// One default spelling normalized for comparison: trimmed, with the
-/// server-side regclass cast stripped from sequence references.
-fn normalized_default(text: &str) -> String {
-    text.trim().replace("::regclass", "")
+/// Normalize all collected default expressions in one provider batch call and
+/// record a `column-default` finding wherever observed and expected disagree.
+fn compare_defaults(
+    pending: &[PendingDefault],
+    findings: &mut Vec<Finding>,
+) -> Result<(), DiagnosticSet> {
+    let mut expressions = Vec::new();
+    for entry in pending {
+        if let Some(observed) = &entry.observed {
+            expressions.push(observed.clone());
+        }
+        if let Some(expected) = &entry.expected {
+            expressions.push(expected.clone());
+        }
+    }
+    let mut normalized = super::provider::normalize_defaults(&expressions)?.into_iter();
+    for entry in pending {
+        let observed = entry.observed.as_ref().map(|_| normalized.next().unwrap());
+        let expected = entry.expected.as_ref().map(|_| normalized.next().unwrap());
+        if observed != expected {
+            findings.push(Finding {
+                kind: FindingKind::Divergent,
+                path: entry.path.clone(),
+                detail: "column-default".to_owned(),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Primary-key drift: the declared key must be observed as the one

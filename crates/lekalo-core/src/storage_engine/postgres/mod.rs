@@ -9,7 +9,6 @@
 //! answers.
 
 pub mod ddl;
-pub mod quoting;
 pub mod snapshot;
 pub mod types;
 pub mod version_matrix;

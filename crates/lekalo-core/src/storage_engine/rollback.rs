@@ -106,6 +106,18 @@ mod tests {
         StorageName::parse(id).unwrap()
     }
 
+    fn reversible(
+        object: Option<StorageName>,
+        forward: impl Into<String>,
+        inverse: impl Into<String>,
+    ) -> Statement {
+        Statement {
+            forward: forward.into(),
+            object,
+            inverse: Some(inverse.into()),
+        }
+    }
+
     fn step(kind: &'static str, statement: Statement, risk: DataRisk) -> Step {
         Step {
             id: 1,
@@ -134,9 +146,10 @@ mod tests {
     fn a_reversible_index_inverts_to_its_drop() {
         let add = step(
             "add_index",
-            Statement::index(
-                &name("idx_task_due"),
-                "CREATE INDEX \"idx_task_due\" ON \"task\" (\"due_date\");".to_owned(),
+            reversible(
+                Some(name("idx_task_due")),
+                "CREATE INDEX \"idx_task_due\" ON \"task\" (\"due_date\");",
+                "DROP INDEX \"idx_task_due\";",
             ),
             DataRisk::None,
         );
@@ -164,7 +177,11 @@ mod tests {
     fn a_rename_inverts_exactly() {
         let rename = step(
             "rename_table",
-            Statement::rename_relation("TABLE", &name("focus_session"), &name("session")),
+            reversible(
+                None,
+                "ALTER TABLE \"focus_session\" RENAME TO \"session\";",
+                "ALTER TABLE \"session\" RENAME TO \"focus_session\";",
+            ),
             DataRisk::Destructive,
         );
         assert_eq!(classify(&rename), RollbackClass::Reversible);
@@ -207,7 +224,11 @@ mod tests {
         // name back to the old one on the same table.
         let rename = step(
             "rename_column",
-            Statement::rename_member(&name("task"), "COLUMN", &name("title"), &name("summary")),
+            reversible(
+                None,
+                "ALTER TABLE \"task\" RENAME COLUMN \"title\" TO \"summary\";",
+                "ALTER TABLE \"task\" RENAME COLUMN \"summary\" TO \"title\";",
+            ),
             DataRisk::Destructive,
         );
         assert_eq!(classify(&rename), RollbackClass::Reversible);
@@ -224,7 +245,11 @@ mod tests {
         // the constraint the statement created.
         let add_fk = step(
             "add_foreign_key",
-            Statement::constraint(&name("session"), &name("fk_session_focus_task_id"), "ALTER TABLE \"session\" ADD CONSTRAINT \"fk_session_focus_task_id\" FOREIGN KEY (\"focus_task_id\") REFERENCES \"task\"(\"id\") ON DELETE RESTRICT;".to_owned()),
+            reversible(
+                Some(name("fk_session_focus_task_id")),
+                "ALTER TABLE \"session\" ADD CONSTRAINT \"fk_session_focus_task_id\" FOREIGN KEY (\"focus_task_id\") REFERENCES \"task\"(\"id\") ON DELETE RESTRICT;",
+                "ALTER TABLE \"session\" DROP CONSTRAINT \"fk_session_focus_task_id\";",
+            ),
             DataRisk::None,
         );
         assert_eq!(
@@ -233,7 +258,11 @@ mod tests {
         );
         let add_check = step(
             "add_check",
-            Statement::constraint(&name("task"), &name("chk_task_minutes"), "ALTER TABLE \"task\" ADD CONSTRAINT \"chk_task_minutes\" CHECK (\"minutes\" >= 0);".to_owned()),
+            reversible(
+                Some(name("chk_task_minutes")),
+                "ALTER TABLE \"task\" ADD CONSTRAINT \"chk_task_minutes\" CHECK (\"minutes\" >= 0);",
+                "ALTER TABLE \"task\" DROP CONSTRAINT \"chk_task_minutes\";",
+            ),
             DataRisk::None,
         );
         assert_eq!(
@@ -242,11 +271,10 @@ mod tests {
         );
         let add_pk = step(
             "add_primary_key",
-            Statement::constraint(
-                &name("session"),
-                &name("pk_session"),
-                "ALTER TABLE \"session\" ADD CONSTRAINT \"pk_session\" PRIMARY KEY (\"id\");"
-                    .to_owned(),
+            reversible(
+                Some(name("pk_session")),
+                "ALTER TABLE \"session\" ADD CONSTRAINT \"pk_session\" PRIMARY KEY (\"id\");",
+                "ALTER TABLE \"session\" DROP CONSTRAINT \"pk_session\";",
             ),
             DataRisk::Destructive,
         );
@@ -260,7 +288,11 @@ mod tests {
     fn inverse_is_independent_of_forward_text() {
         let create = step(
             "add_index",
-            Statement::index(&name("idx_task"), "opaque provider output".to_owned()),
+            reversible(
+                Some(name("idx_task")),
+                "opaque provider output",
+                "DROP INDEX \"idx_task\";",
+            ),
             DataRisk::None,
         );
         assert_eq!(
@@ -273,7 +305,11 @@ mod tests {
     fn a_policy_inverse_names_the_policy_on_its_table() {
         let create = step(
             "create_policy",
-            Statement::policy(&name("session"), &name("pol_session_tenant"), "CREATE POLICY \"pol_session_tenant\" ON \"session\" USING (\"tenant_id\" = current_setting('lekalo.tenant_id')::uuid);".to_owned()),
+            reversible(
+                None,
+                "CREATE POLICY \"pol_session_tenant\" ON \"session\" USING (\"tenant_id\" = current_setting('lekalo.tenant_id')::uuid);",
+                "DROP POLICY \"pol_session_tenant\" ON \"session\";",
+            ),
             DataRisk::None,
         );
         assert_eq!(
@@ -286,7 +322,11 @@ mod tests {
     fn dropping_not_null_inverts_to_setting_it() {
         let drop_not_null = step(
             "set_column_null",
-            Statement::nullable(&name("task"), &name("note"), true),
+            reversible(
+                None,
+                "ALTER TABLE \"task\" ALTER COLUMN \"note\" DROP NOT NULL;",
+                "ALTER TABLE \"task\" ALTER COLUMN \"note\" SET NOT NULL;",
+            ),
             DataRisk::None,
         );
         assert_eq!(
@@ -295,7 +335,11 @@ mod tests {
         );
         let set_not_null = step(
             "set_column_null",
-            Statement::nullable(&name("task"), &name("minutes"), false),
+            reversible(
+                None,
+                "ALTER TABLE \"task\" ALTER COLUMN \"minutes\" SET NOT NULL;",
+                "ALTER TABLE \"task\" ALTER COLUMN \"minutes\" DROP NOT NULL;",
+            ),
             DataRisk::BackfillRequired,
         );
         assert_eq!(
@@ -308,7 +352,11 @@ mod tests {
     fn forced_rls_inverts_to_no_force() {
         let force = step(
             "enable_rls",
-            Statement::row_security(&name("task"), "FORCE", "NO FORCE"),
+            reversible(
+                None,
+                "ALTER TABLE \"task\" FORCE ROW LEVEL SECURITY;",
+                "ALTER TABLE \"task\" NO FORCE ROW LEVEL SECURITY;",
+            ),
             DataRisk::None,
         );
         assert_eq!(
@@ -317,7 +365,11 @@ mod tests {
         );
         let enable = step(
             "enable_rls",
-            Statement::row_security(&name("task"), "ENABLE", "DISABLE"),
+            reversible(
+                None,
+                "ALTER TABLE \"task\" ENABLE ROW LEVEL SECURITY;",
+                "ALTER TABLE \"task\" DISABLE ROW LEVEL SECURITY;",
+            ),
             DataRisk::None,
         );
         assert_eq!(
@@ -326,7 +378,11 @@ mod tests {
         );
         let disable = step(
             "disable_rls",
-            Statement::row_security(&name("task"), "DISABLE", "ENABLE"),
+            reversible(
+                None,
+                "ALTER TABLE \"task\" DISABLE ROW LEVEL SECURITY;",
+                "ALTER TABLE \"task\" ENABLE ROW LEVEL SECURITY;",
+            ),
             DataRisk::None,
         );
         assert_eq!(
@@ -339,9 +395,10 @@ mod tests {
     fn the_reverse_plan_runs_in_reverse_order_and_refuses_unsafe_steps() {
         let add = step(
             "add_index",
-            Statement::index(
-                &name("idx_a"),
-                "CREATE INDEX \"idx_a\" ON \"task\" (\"x\");".to_owned(),
+            reversible(
+                Some(name("idx_a")),
+                "CREATE INDEX \"idx_a\" ON \"task\" (\"x\");",
+                "DROP INDEX \"idx_a\";",
             ),
             DataRisk::None,
         );

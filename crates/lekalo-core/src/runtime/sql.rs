@@ -76,16 +76,19 @@ pub struct SqlService {
 }
 
 impl SqlService {
-    /// Each operation in this protocol returns exactly one value or a provider
-    /// refusal with a machine-readable kind and detail.
-    pub fn invoke(&self, operation: &str, input: Value) -> Result<Value> {
-        if !self
-            .service
+    /// Whether this service advertises `operation` for its selected dialect.
+    pub fn supports(&self, operation: &str) -> bool {
+        self.service
             .capabilities()
             .iter()
             .filter_map(|cap| capability(cap))
             .any(|(dialect, op)| dialect == self.dialect && op == operation)
-        {
+    }
+
+    /// Each operation in this protocol returns exactly one value or a provider
+    /// refusal with a machine-readable kind and detail.
+    pub fn invoke(&self, operation: &str, input: Value) -> Result<Value> {
+        if !self.supports(operation) {
             return Err(Error::version("sql-operation-unsupported"));
         }
         let reply = self.service.invoke(

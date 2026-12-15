@@ -108,6 +108,70 @@ pub(crate) fn call(operation: &str, input: Value) -> Result<Value, DiagnosticSet
         .cloned()
         .ok_or_else(|| provider_error("provider-response"))
 }
+pub(crate) fn render_statements(
+    statements: &[Value],
+) -> Result<Vec<(String, Option<String>)>, DiagnosticSet> {
+    if statements.is_empty() {
+        return Ok(Vec::new());
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct RenderedStatement {
+        forward: String,
+        inverse: Option<String>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct RenderedBatch {
+        statements: Vec<RenderedStatement>,
+    }
+    let value = call(
+        "storage.render-statements",
+        json!({"statements": statements}),
+    )?;
+    let batch: RenderedBatch = serde_json::from_value(value).map_err(|_| {
+        diagnostic::rule_invalid(diagnostic::MAPPING_INVALID, "provider-response", None)
+    })?;
+    if batch.statements.len() != statements.len()
+        || batch.statements.iter().any(|s| s.forward.is_empty())
+    {
+        return Err(diagnostic::rule_invalid(
+            diagnostic::MAPPING_INVALID,
+            "provider-response",
+            None,
+        ));
+    }
+    Ok(batch
+        .statements
+        .into_iter()
+        .map(|s| (s.forward, s.inverse))
+        .collect())
+}
+pub(crate) fn normalize_defaults(expressions: &[String]) -> Result<Vec<String>, DiagnosticSet> {
+    if expressions.is_empty() {
+        return Ok(Vec::new());
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct NormalizedBatch {
+        expressions: Vec<String>,
+    }
+    let value = call(
+        "storage.normalize-default",
+        json!({"expressions": expressions}),
+    )?;
+    let batch: NormalizedBatch = serde_json::from_value(value).map_err(|_| {
+        diagnostic::rule_invalid(diagnostic::MAPPING_INVALID, "provider-response", None)
+    })?;
+    if batch.expressions.len() != expressions.len() {
+        return Err(diagnostic::rule_invalid(
+            diagnostic::MAPPING_INVALID,
+            "provider-response",
+            None,
+        ));
+    }
+    Ok(batch.expressions)
+}
 pub(crate) fn text(operation: &str, input: Value) -> Result<String, DiagnosticSet> {
     call(operation, input)?
         .as_str()
@@ -153,7 +217,7 @@ pub(crate) fn default(value: &FieldDefault) -> Value {
         FieldDefault::Sequence { column } => json!({"kind":"sequence","ref":column.as_str()}),
     }
 }
-fn predicates(rows: &[ColumnPredicate]) -> Value {
+pub(crate) fn predicates(rows: &[ColumnPredicate]) -> Value {
     json!(rows.iter().map(|p|json!({"column":p.column().as_str(),"op":p.op().key(),"value":p.value().map(literal)})).collect::<Vec<_>>())
 }
 pub(crate) fn index(value: &Index) -> Value {

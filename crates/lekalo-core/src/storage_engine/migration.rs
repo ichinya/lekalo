@@ -15,16 +15,15 @@
 //! and never executes.
 
 use crate::diagnostics::DiagnosticSet;
-use crate::storage_projection::derivation::{project, DerivedColumn, DerivedProjection};
-use crate::storage_projection::entity::{FieldDefault, Literal};
+use crate::storage_projection::derivation::{project, DerivedProjection};
 use crate::storage_projection::id::StorageName;
-use crate::storage_projection::projection::{DataRisk, GeneratedKind, PredicateOp};
+use crate::storage_projection::projection::{ColumnPredicate, DataRisk, GeneratedKind};
 use crate::storage_projection::{compare, StorageProjectionAttachment};
+use serde_json::{json, Value};
 
 use super::diagnostic::{self, MAPPING_INVALID, MIGRATION_INVALID, RENDER_UNSUPPORTED};
 use super::history::{validate_rename_history, StorageRenameKind, StorageRenameMap};
 use super::migration_statement::Statement;
-use super::postgres::quoting::quote;
 use super::StorageEngineAttachment;
 
 /// The closed custody status of one finished plan.
@@ -339,16 +338,17 @@ fn plan_inner(
     );
     let derived_base = project(base, crate::storage_projection::Namespace::Postgres)?;
     let derived_candidate = project(candidate, crate::storage_projection::Namespace::Postgres)?;
-    let mut steps: Vec<Step> = Vec::new();
+    let mut planned: Vec<PlannedStep> = Vec::new();
     // Extensions first.
     for extension in profile.extensions() {
         if extension.required() {
             let name = StorageName::parse(extension.name().as_str())
                 .map_err(|_| diagnostic::rule_invalid(MAPPING_INVALID, "extension-name", None))?;
             push_step(
-                &mut steps,
+                &mut planned,
                 "create_extension",
-                format!("CREATE EXTENSION IF NOT EXISTS {};", quote(&name)),
+                None,
+                json!({"op": "create-extension", "name": name.as_str()}),
                 DataRisk::None,
                 Vec::new(),
                 None,
@@ -356,7 +356,7 @@ fn plan_inner(
         }
     }
     let (table_ids, renamed_tables, pk_swapped) = plan_tables(
-        &mut steps,
+        &mut planned,
         &derived_base,
         &derived_candidate,
         profile,
@@ -371,11 +371,17 @@ fn plan_inner(
     // its fresh deterministic name, and a dropped sequence column
     // retires its sequence instead of orphaning it.
     let sequence_plan = plan_sequence_lifecycle(&derived_base, &derived_candidate)?;
-    for (sequence, owner) in &sequence_plan.owners {
+    for (sequence, table, column) in &sequence_plan.owners {
         push_step(
-            &mut steps,
+            &mut planned,
             "alter_sequence",
-            Statement::sequence_owner(sequence, owner),
+            None,
+            json!({
+                "op": "sequence-owner",
+                "name": sequence.as_str(),
+                "table": table.as_str(),
+                "column": column.as_str(),
+            }),
             DataRisk::None,
             Vec::new(),
             None,
@@ -383,9 +389,10 @@ fn plan_inner(
     }
     for (from, to) in &sequence_plan.renames {
         push_step(
-            &mut steps,
+            &mut planned,
             "rename_sequence",
-            Statement::rename_relation("SEQUENCE", from, to),
+            None,
+            spec_rename_relation("SEQUENCE", from, to),
             DataRisk::None,
             Vec::new(),
             None,
@@ -393,9 +400,10 @@ fn plan_inner(
     }
     for sequence in &sequence_plan.drops {
         push_step(
-            &mut steps,
+            &mut planned,
             "drop_sequence",
-            format!("DROP SEQUENCE {};", quote(sequence)),
+            None,
+            json!({"op": "drop-sequence", "name": sequence.as_str()}),
             DataRisk::Destructive,
             Vec::new(),
             None,
@@ -405,22 +413,40 @@ fn plan_inner(
     // tables: their create_table statements already carry every
     // declared and derived constraint inline.
     plan_foreign_keys(
-        &mut steps,
+        &mut planned,
         &derived_base,
         &derived_candidate,
         &table_ids,
         &renamed_tables,
         &pk_swapped,
     )?;
-    plan_checks(&mut steps, base, candidate)?;
-    plan_enum_checks(&mut steps, profile, base, candidate)?;
+    plan_checks(&mut planned, base, candidate)?;
+    plan_enum_checks(&mut planned, profile, base, candidate)?;
     plan_indexes(
-        &mut steps,
+        &mut planned,
         &derived_base,
         &derived_candidate,
         &table_ids,
         &renamed_tables,
     )?;
+    let specs: Vec<Value> = planned.iter().map(|step| step.spec.clone()).collect();
+    let rendered = super::provider::render_statements(&specs)?;
+    let mut steps: Vec<Step> = planned
+        .into_iter()
+        .zip(rendered)
+        .map(|(planned, (forward, inverse))| Step {
+            id: 0,
+            kind: planned.kind,
+            statement: Statement {
+                forward,
+                object: planned.object,
+                inverse,
+            },
+            risk: planned.risk,
+            requires: planned.requires,
+            explain: planned.explain,
+        })
+        .collect();
     // Drops last: the mechanical diff emits them, the ordering pass
     // moves every destructive drop behind the constructive steps.
     order_drops_last(&mut steps);
@@ -519,7 +545,7 @@ fn digest_of(attachment: &StorageProjectionAttachment) -> Result<String, Diagnos
 /// objects a fresh render would produce. All three lists are
 /// byte-sorted for determinism.
 struct SequencePlan {
-    owners: Vec<(StorageName, String)>,
+    owners: Vec<(StorageName, StorageName, StorageName)>,
     renames: Vec<(StorageName, StorageName)>,
     drops: Vec<StorageName>,
 }
@@ -534,7 +560,7 @@ fn plan_sequence_lifecycle(
         StorageName::parse(&format!("seq_{}_{}", table, column))
             .map_err(|_| diagnostic::rule_invalid(MAPPING_INVALID, "sequence-name", None))
     };
-    let mut owners: Vec<(StorageName, String)> = Vec::new();
+    let mut owners: Vec<(StorageName, StorageName, StorageName)> = Vec::new();
     let mut renames: Vec<(StorageName, StorageName)> = Vec::new();
     let mut drops: Vec<StorageName> = Vec::new();
     for table in candidate.tables() {
@@ -568,10 +594,7 @@ fn plan_sequence_lifecycle(
                 // created its sequence; plan the ownership binding.
                 None => {
                     let sequence = sequence_of(table.table(), column.name())?;
-                    owners.push((
-                        sequence,
-                        format!("{}.{}", quote(table.table()), quote(column.name())),
-                    ));
+                    owners.push((sequence, table.table().clone(), column.name().clone()));
                 }
             }
         }
@@ -596,23 +619,163 @@ fn plan_sequence_lifecycle(
     })
 }
 
-/// Push one step with deferred ordinal assignment.
-fn push_step(
-    steps: &mut Vec<Step>,
+struct PlannedStep {
     kind: &'static str,
-    statement: impl Into<Statement>,
+    object: Option<StorageName>,
+    spec: Value,
+    risk: DataRisk,
+    requires: Vec<usize>,
+    explain: Option<ExplainHook>,
+}
+
+/// Push one planned step with deferred ordinal assignment and batched SQL rendering.
+fn push_step(
+    steps: &mut Vec<PlannedStep>,
+    kind: &'static str,
+    object: Option<StorageName>,
+    spec: Value,
     risk: DataRisk,
     requires: Vec<usize>,
     explain: Option<ExplainHook>,
 ) {
-    steps.push(Step {
-        id: 0,
+    steps.push(PlannedStep {
         kind,
-        statement: statement.into(),
+        object,
+        spec,
         risk,
         requires,
         explain,
     });
+}
+
+fn spec_rename_relation(family: &str, from: &StorageName, to: &StorageName) -> Value {
+    json!({
+        "op": "rename-relation",
+        "family": family,
+        "from": from.as_str(),
+        "to": to.as_str(),
+    })
+}
+
+fn spec_rename_member(
+    table: &StorageName,
+    family: &str,
+    from: &StorageName,
+    to: &StorageName,
+) -> Value {
+    json!({
+        "op": "rename-member",
+        "table": table.as_str(),
+        "family": family,
+        "from": from.as_str(),
+        "to": to.as_str(),
+    })
+}
+
+fn spec_drop_table(table: &StorageName) -> Value {
+    json!({"op": "drop-table", "table": table.as_str()})
+}
+
+fn spec_drop_index(name: &StorageName) -> Value {
+    json!({"op": "drop-index", "name": name.as_str()})
+}
+
+fn spec_drop_constraint(table: &StorageName, name: &StorageName) -> Value {
+    json!({
+        "op": "drop-constraint",
+        "table": table.as_str(),
+        "name": name.as_str(),
+    })
+}
+
+fn spec_create_index(
+    table: &StorageName,
+    name: &StorageName,
+    unique: bool,
+    columns: &[StorageName],
+    where_clause: Option<&[ColumnPredicate]>,
+) -> Value {
+    let cols: Vec<&str> = columns.iter().map(StorageName::as_str).collect();
+    json!({
+        "op": "create-index",
+        "table": table.as_str(),
+        "name": name.as_str(),
+        "unique": unique,
+        "columns": cols,
+        "where": where_clause.map(super::provider::predicates),
+    })
+}
+
+fn spec_add_foreign_key(
+    owner: &StorageName,
+    name: &StorageName,
+    column: &StorageName,
+    target_table: &StorageName,
+    target_column: &StorageName,
+    on_delete: &str,
+) -> Value {
+    json!({
+        "op": "add-foreign-key",
+        "table": owner.as_str(),
+        "name": name.as_str(),
+        "column": column.as_str(),
+        "targetTable": target_table.as_str(),
+        "targetColumn": target_column.as_str(),
+        "onDelete": on_delete,
+    })
+}
+
+fn spec_add_primary_key(table: &StorageName, name: &StorageName, columns: &[StorageName]) -> Value {
+    let cols: Vec<&str> = columns.iter().map(StorageName::as_str).collect();
+    json!({
+        "op": "add-primary-key",
+        "table": table.as_str(),
+        "name": name.as_str(),
+        "columns": cols,
+    })
+}
+
+fn spec_create_policy(
+    table: &StorageName,
+    name: &StorageName,
+    column: &StorageName,
+    session_variable: &str,
+    cast_type: &str,
+) -> Value {
+    json!({
+        "op": "create-policy",
+        "table": table.as_str(),
+        "name": name.as_str(),
+        "column": column.as_str(),
+        "sessionVariable": session_variable,
+        "castType": cast_type,
+    })
+}
+
+fn spec_drop_policy(table: &StorageName, name: &StorageName) -> Value {
+    json!({
+        "op": "drop-policy",
+        "table": table.as_str(),
+        "name": name.as_str(),
+    })
+}
+
+fn spec_row_security(table: &StorageName, forward: &str, reverse: &str) -> Value {
+    json!({
+        "op": "row-security",
+        "table": table.as_str(),
+        "forward": forward,
+        "reverse": reverse,
+    })
+}
+
+fn spec_nullable(table: &StorageName, column: &StorageName, nullable: bool) -> Value {
+    json!({
+        "op": "alter-column-nullable",
+        "table": table.as_str(),
+        "column": column.as_str(),
+        "nullable": nullable,
+    })
 }
 
 /// Emit one table's validated column renames: the exact swap
@@ -621,7 +784,7 @@ fn push_step(
 /// and self-contained: a rename claims no dependency edge, it only
 /// ever precedes the statements that reference the fresh names.
 fn push_column_renames(
-    steps: &mut Vec<Step>,
+    steps: &mut Vec<PlannedStep>,
     table: &StorageName,
     renames: &[(&str, &str)],
 ) -> Result<(), DiagnosticSet> {
@@ -635,7 +798,8 @@ fn push_column_renames(
         push_step(
             steps,
             "rename_column",
-            Statement::rename_member(table, "COLUMN", &from_name, &to_name),
+            None,
+            spec_rename_member(table, "COLUMN", &from_name, &to_name),
             DataRisk::Destructive,
             Vec::new(),
             None,
@@ -678,7 +842,7 @@ struct DependentKey {
     name: StorageName,
     owner: StorageName,
     exists: bool,
-    add: Option<String>,
+    add: Option<Value>,
 }
 
 /// The foreign keys referencing `table`'s primary key across the whole
@@ -738,13 +902,12 @@ fn dependent_keys(
                     .any(|base_key| base_key.column() == foreign_key.column())
             });
             let add = referenced_pk.as_ref().map(|referenced| {
-                format!(
-                    "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {}({}) ON DELETE {};",
-                    quote(owner.table()),
-                    quote(&name),
-                    quote(foreign_key.column()),
-                    quote(foreign_key.references_table()),
-                    quote(referenced),
+                spec_add_foreign_key(
+                    owner.table(),
+                    &name,
+                    foreign_key.column(),
+                    foreign_key.references_table(),
+                    referenced,
                     foreign_key.on_delete().key(),
                 )
             });
@@ -801,13 +964,12 @@ fn dependent_keys(
                 .columns()
                 .iter()
                 .any(|base_column| base_column.name() == column.name());
-            let add = Some(format!(
-                "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {}({}) ON DELETE {};",
-                quote(join.table()),
-                quote(&name),
-                quote(column.name()),
-                quote(&ref_table),
-                quote(&ref_pk),
+            let add = Some(spec_add_foreign_key(
+                join.table(),
+                &name,
+                column.name(),
+                &ref_table,
+                &ref_pk,
                 action.key(),
             ));
             dependents.push(DependentKey {
@@ -938,7 +1100,7 @@ type TablePlan = (
 );
 
 fn plan_tables(
-    steps: &mut Vec<Step>,
+    steps: &mut Vec<PlannedStep>,
     base: &DerivedProjection,
     candidate: &DerivedProjection,
     profile: &StorageEngineAttachment,
@@ -1016,7 +1178,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "create_sequence",
-                    format!("CREATE SEQUENCE {};", quote(&sequence)),
+                    None,
+                    json!({"op": "create-sequence", "name": sequence.as_str()}),
                     DataRisk::None,
                     Vec::new(),
                     None,
@@ -1030,11 +1193,16 @@ fn plan_tables(
     // member CHECKs ride the create statement identically.
     for table in candidate.tables() {
         if base.table(table.entity()).is_none() {
-            let create = super::postgres::ddl::create_table(profile, candidate_attachment, table)?;
+            let create = json!({
+                "op": "create-table",
+                "profile": super::provider::profile(profile)?,
+                "table": super::provider::table(candidate_attachment, table),
+            });
             push_step(
                 steps,
                 "create_table",
-                Statement::named(table.table(), create),
+                Some(table.table().clone()),
+                create,
                 DataRisk::None,
                 Vec::new(),
                 None,
@@ -1058,7 +1226,8 @@ fn plan_tables(
                     push_step(
                         steps,
                         "enable_rls",
-                        Statement::row_security(table.table(), "ENABLE", "DISABLE"),
+                        None,
+                        spec_row_security(table.table(), "ENABLE", "DISABLE"),
                         DataRisk::None,
                         Vec::new(),
                         None,
@@ -1067,7 +1236,8 @@ fn plan_tables(
                         push_step(
                             steps,
                             "enable_rls",
-                            Statement::row_security(table.table(), "FORCE", "NO FORCE"),
+                            None,
+                            spec_row_security(table.table(), "FORCE", "NO FORCE"),
                             DataRisk::None,
                             Vec::new(),
                             None,
@@ -1080,17 +1250,13 @@ fn plan_tables(
                     push_step(
                         steps,
                         "create_policy",
-                        Statement::policy(
+                        None,
+                        spec_create_policy(
                             table.table(),
                             &policy,
-                            format!(
-                                "CREATE POLICY {} ON {} USING ({} = current_setting('{}')::{});",
-                                quote(&policy),
-                                quote(table.table()),
-                                quote(tenant.name()),
-                                rls.session_variable().as_str(),
-                                tenant.storage_type(),
-                            ),
+                            tenant.name(),
+                            rls.session_variable().as_str(),
+                            tenant.storage_type(),
                         ),
                         DataRisk::None,
                         Vec::new(),
@@ -1130,7 +1296,8 @@ fn plan_tables(
             push_step(
                 steps,
                 "rename_table",
-                Statement::rename_relation("TABLE", base_table.table(), table.table()),
+                None,
+                spec_rename_relation("TABLE", base_table.table(), table.table()),
                 DataRisk::Destructive,
                 Vec::new(),
                 None,
@@ -1183,14 +1350,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "drop_constraint",
-                    Statement::named(
-                        &old_name,
-                        format!(
-                            "ALTER TABLE {} DROP CONSTRAINT {};",
-                            quote(table.table()),
-                            quote(&old_name)
-                        ),
-                    ),
+                    Some(old_name.clone()),
+                    spec_drop_constraint(table.table(), &old_name),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -1224,7 +1385,8 @@ fn plan_tables(
                     push_step(
                         steps,
                         "drop_index",
-                        Statement::named(name, format!("DROP INDEX {};", quote(name))),
+                        Some(name.clone()),
+                        spec_drop_index(name),
                         DataRisk::Destructive,
                         Vec::new(),
                         None,
@@ -1234,28 +1396,16 @@ fn plan_tables(
                 } else {
                     None
                 };
-                let unique = if index.unique() { "UNIQUE " } else { "" };
-                let predicate = match index.where_() {
-                    Some(predicates) => format!(" WHERE {}", render_predicates(predicates)),
-                    None => String::new(),
-                };
-                let columns = index
-                    .columns()
-                    .iter()
-                    .map(quote)
-                    .collect::<Vec<String>>()
-                    .join(", ");
                 push_step(
                     steps,
                     "add_index",
-                    Statement::index(
+                    Some(name.clone()),
+                    spec_create_index(
+                        table.table(),
                         name,
-                        format!(
-                            "CREATE {unique}INDEX {} ON {} ({}){predicate};",
-                            quote(name),
-                            quote(table.table()),
-                            columns
-                        ),
+                        index.unique(),
+                        index.columns(),
+                        index.where_().map(Vec::as_slice),
                     ),
                     DataRisk::None,
                     drop_id.into_iter().collect::<Vec<usize>>(),
@@ -1268,7 +1418,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "drop_index",
-                    Statement::named(name, format!("DROP INDEX {};", quote(name))),
+                    Some(name.clone()),
+                    spec_drop_index(name),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -1288,7 +1439,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "drop_index",
-                    Statement::named(&old_name, format!("DROP INDEX {};", quote(&old_name))),
+                    Some(old_name.clone()),
+                    spec_drop_index(&old_name),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -1329,14 +1481,8 @@ fn plan_tables(
                     push_step(
                         steps,
                         "drop_constraint",
-                        Statement::named(
-                            &dependent.name,
-                            format!(
-                                "ALTER TABLE {} DROP CONSTRAINT {};",
-                                quote(&dependent.owner),
-                                quote(&dependent.name)
-                            ),
-                        ),
+                        Some(dependent.name.clone()),
+                        spec_drop_constraint(&dependent.owner, &dependent.name),
                         DataRisk::Destructive,
                         Vec::new(),
                         None,
@@ -1351,38 +1497,18 @@ fn plan_tables(
                 push_step(
                     steps,
                     "drop_constraint",
-                    Statement::named(
-                        &old_key_name,
-                        format!(
-                            "ALTER TABLE {} DROP CONSTRAINT {};",
-                            quote(table.table()),
-                            quote(&old_key_name)
-                        ),
-                    ),
+                    Some(old_key_name.clone()),
+                    spec_drop_constraint(table.table(), &old_key_name),
                     DataRisk::Destructive,
                     before_pk,
                     None,
                 );
-                let columns = table
-                    .primary_key()
-                    .iter()
-                    .map(quote)
-                    .collect::<Vec<String>>()
-                    .join(", ");
                 let add_id = steps.len();
                 push_step(
                     steps,
                     "add_primary_key",
-                    Statement::constraint(
-                        table.table(),
-                        &old_key_name,
-                        format!(
-                            "ALTER TABLE {} ADD CONSTRAINT {} PRIMARY KEY ({});",
-                            quote(table.table()),
-                            quote(&old_key_name),
-                            columns
-                        ),
-                    ),
+                    Some(old_key_name.clone()),
+                    spec_add_primary_key(table.table(), &old_key_name, table.primary_key()),
                     DataRisk::Destructive,
                     vec![drop_id + 1],
                     None,
@@ -1395,12 +1521,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "rename_constraint",
-                    Statement::rename_member(
-                        table.table(),
-                        "CONSTRAINT",
-                        &old_key_name,
-                        &new_key_name,
-                    ),
+                    None,
+                    spec_rename_member(table.table(), "CONSTRAINT", &old_key_name, &new_key_name),
                     DataRisk::None,
                     vec![add_id + 1],
                     None,
@@ -1428,12 +1550,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "rename_constraint",
-                    Statement::rename_member(
-                        table.table(),
-                        "CONSTRAINT",
-                        &old_key_name,
-                        &new_key_name,
-                    ),
+                    None,
+                    spec_rename_member(table.table(), "CONSTRAINT", &old_key_name, &new_key_name),
                     DataRisk::None,
                     Vec::new(),
                     None,
@@ -1467,11 +1585,8 @@ fn plan_tables(
                         push_step(
                             steps,
                             "drop_policy",
-                            format!(
-                                "DROP POLICY {} ON {};",
-                                quote(&old_policy),
-                                quote(table.table())
-                            ),
+                            None,
+                            spec_drop_policy(table.table(), &old_policy),
                             DataRisk::Destructive,
                             Vec::new(),
                             None,
@@ -1487,17 +1602,13 @@ fn plan_tables(
                         push_step(
                             steps,
                             "create_policy",
-                            Statement::policy(
+                            None,
+                            spec_create_policy(
                                 table.table(),
                                 &policy,
-                                format!(
-                                "CREATE POLICY {} ON {} USING ({} = current_setting('{}')::{});",
-                                quote(&policy),
-                                quote(table.table()),
-                                quote(tenant.name()),
+                                tenant.name(),
                                 rls.session_variable().as_str(),
                                 tenant.storage_type(),
-                            ),
                             ),
                             DataRisk::None,
                             Vec::new(),
@@ -1521,15 +1632,15 @@ fn plan_tables(
                 push_step(
                     steps,
                     "add_foreign_key",
-                    Statement::constraint(table.table(), &name, format!(
-                        "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {}({}) ON DELETE {};",
-                        quote(table.table()),
-                        quote(&name),
-                        quote(foreign_key.column()),
-                        quote(foreign_key.references_table()),
-                        quote(referenced),
+                    Some(name.clone()),
+                    spec_add_foreign_key(
+                        table.table(),
+                        &name,
+                        foreign_key.column(),
+                        foreign_key.references_table(),
+                        referenced,
                         foreign_key.on_delete().key(),
-                    )),
+                    ),
                     DataRisk::None,
                     // The re-derived keys reference this table's (possibly
                     // freshly swapped) primary key: they wait for the swap
@@ -1548,7 +1659,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "add_foreign_key",
-                    Statement::constraint(&dependent.owner, &dependent.name, add.clone()),
+                    Some(dependent.name.clone()),
+                    add.clone(),
                     DataRisk::None,
                     pk_binding_id.into_iter().collect::<Vec<usize>>(),
                     None,
@@ -1561,28 +1673,16 @@ fn plan_tables(
                     continue;
                 }
                 let name = super::postgres::ddl::derived_index_name(table.table(), index)?;
-                let unique = if index.unique() { "UNIQUE " } else { "" };
-                let predicate = match index.where_() {
-                    Some(predicates) => format!(" WHERE {}", render_predicates(predicates)),
-                    None => String::new(),
-                };
-                let columns = index
-                    .columns()
-                    .iter()
-                    .map(quote)
-                    .collect::<Vec<String>>()
-                    .join(", ");
                 push_step(
                     steps,
                     "add_index",
-                    Statement::index(
+                    Some(name.clone()),
+                    spec_create_index(
+                        table.table(),
                         &name,
-                        format!(
-                            "CREATE {unique}INDEX {} ON {} ({}){predicate};",
-                            quote(&name),
-                            quote(table.table()),
-                            columns
-                        ),
+                        index.unique(),
+                        index.columns(),
+                        index.where_().map(Vec::as_slice),
                     ),
                     DataRisk::None,
                     Vec::new(),
@@ -1640,14 +1740,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "drop_constraint",
-                    Statement::named(
-                        &dependent.name,
-                        format!(
-                            "ALTER TABLE {} DROP CONSTRAINT {};",
-                            quote(&dependent.owner),
-                            quote(&dependent.name)
-                        ),
-                    ),
+                    Some(dependent.name.clone()),
+                    spec_drop_constraint(&dependent.owner, &dependent.name),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -1662,38 +1756,18 @@ fn plan_tables(
             push_step(
                 steps,
                 "drop_constraint",
-                Statement::named(
-                    &old_key_name,
-                    format!(
-                        "ALTER TABLE {} DROP CONSTRAINT {};",
-                        quote(table.table()),
-                        quote(&old_key_name)
-                    ),
-                ),
+                Some(old_key_name.clone()),
+                spec_drop_constraint(table.table(), &old_key_name),
                 DataRisk::Destructive,
                 before_pk,
                 None,
             );
-            let columns = table
-                .primary_key()
-                .iter()
-                .map(quote)
-                .collect::<Vec<String>>()
-                .join(", ");
             let add_id = steps.len();
             push_step(
                 steps,
                 "add_primary_key",
-                Statement::constraint(
-                    table.table(),
-                    &new_key_name,
-                    format!(
-                        "ALTER TABLE {} ADD CONSTRAINT {} PRIMARY KEY ({});",
-                        quote(table.table()),
-                        quote(&new_key_name),
-                        columns
-                    ),
-                ),
+                Some(new_key_name.clone()),
+                spec_add_primary_key(table.table(), &new_key_name, table.primary_key()),
                 DataRisk::Destructive,
                 vec![drop_id + 1],
                 None,
@@ -1705,7 +1779,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "add_foreign_key",
-                    Statement::constraint(&dependent.owner, &dependent.name, add.clone()),
+                    Some(dependent.name.clone()),
+                    add.clone(),
                     DataRisk::None,
                     vec![add_id + 1],
                     None,
@@ -1774,28 +1849,28 @@ fn plan_tables(
                 // the candidate would produce, and no backfill is owed —
                 // a sequence default and an identity assignment both
                 // fill the existing rows at ADD time.
-                let generation = match column.generated_kind() {
-                    Some(GeneratedKind::Identity) => " GENERATED ALWAYS AS IDENTITY".to_owned(),
-                    Some(GeneratedKind::Sequence) => format!(
-                        " DEFAULT {}",
-                        super::postgres::ddl::sequence_default(table.table(), column.name())?
-                    ),
+                let generated = match column.generated_kind() {
+                    Some(GeneratedKind::Identity) => Some("identity"),
+                    Some(GeneratedKind::Sequence) => Some("sequence"),
                     // A computed generated column refused above; a
                     // plain column carries no generation and falls
                     // through to the declared-default paths.
-                    _ => String::new(),
+                    _ => None,
                 };
-                if !generation.is_empty() {
-                    let hold = if column.nullable() { "" } else { " NOT NULL" };
+                if let Some(generated_kind) = generated {
                     push_step(
                         steps,
                         "add_column",
-                        format!(
-                            "ALTER TABLE {} ADD COLUMN {} {}{generation}{hold};",
-                            quote(table.table()),
-                            quote(column.name()),
-                            storage_type
-                        ),
+                        None,
+                        json!({
+                            "op": "add-column",
+                            "table": table.table().as_str(),
+                            "column": column.name().as_str(),
+                            "storageType": storage_type,
+                            "generated": generated_kind,
+                            "default": Value::Null,
+                            "nullable": column.nullable(),
+                        }),
                         DataRisk::None,
                         add_requires,
                         None,
@@ -1808,13 +1883,16 @@ fn plan_tables(
                     push_step(
                         steps,
                         "add_column",
-                        format!(
-                            "ALTER TABLE {} ADD COLUMN {} {} DEFAULT {} NOT NULL;",
-                            quote(table.table()),
-                            quote(column.name()),
-                            storage_type,
-                            render_default(default, table.table())?,
-                        ),
+                        None,
+                        json!({
+                            "op": "add-column",
+                            "table": table.table().as_str(),
+                            "column": column.name().as_str(),
+                            "storageType": storage_type,
+                            "generated": Value::Null,
+                            "default": super::provider::default(default),
+                            "nullable": false,
+                        }),
                         DataRisk::None,
                         add_requires,
                         None,
@@ -1831,12 +1909,16 @@ fn plan_tables(
                     push_step(
                         steps,
                         "add_column",
-                        format!(
-                            "ALTER TABLE {} ADD COLUMN {} {};",
-                            quote(table.table()),
-                            quote(column.name()),
-                            storage_type
-                        ),
+                        None,
+                        json!({
+                            "op": "add-column",
+                            "table": table.table().as_str(),
+                            "column": column.name().as_str(),
+                            "storageType": storage_type,
+                            "generated": Value::Null,
+                            "default": Value::Null,
+                            "nullable": true,
+                        }),
                         DataRisk::None,
                         add_requires,
                         None,
@@ -1844,12 +1926,12 @@ fn plan_tables(
                     push_step(
                         steps,
                         "backfill",
-                        format!(
-                            "UPDATE {} SET {} = {} WHERE {} IS NULL;",
-                            quote(table.table()),
-                            quote(column.name()),
-                            backfill_literal(column, table.table())?,
-                            quote(column.name())
+                        None,
+                        spec_backfill_column(
+                            table.table(),
+                            column.name(),
+                            column.default(),
+                            column.storage_type(),
                         ),
                         DataRisk::BackfillRequired,
                         vec![add_id + 1],
@@ -1858,7 +1940,8 @@ fn plan_tables(
                     push_step(
                         steps,
                         "set_column_null",
-                        Statement::nullable(table.table(), column.name(), false),
+                        None,
+                        spec_nullable(table.table(), column.name(), false),
                         DataRisk::BackfillRequired,
                         vec![add_id + 2],
                         None,
@@ -1867,12 +1950,16 @@ fn plan_tables(
                     push_step(
                         steps,
                         "add_column",
-                        format!(
-                            "ALTER TABLE {} ADD COLUMN {} {};",
-                            quote(table.table()),
-                            quote(column.name()),
-                            storage_type
-                        ),
+                        None,
+                        json!({
+                            "op": "add-column",
+                            "table": table.table().as_str(),
+                            "column": column.name().as_str(),
+                            "storageType": storage_type,
+                            "generated": Value::Null,
+                            "default": Value::Null,
+                            "nullable": true,
+                        }),
                         DataRisk::None,
                         add_requires,
                         None,
@@ -1919,12 +2006,13 @@ fn plan_tables(
                 push_step(
                     steps,
                     "alter_column_type",
-                    format!(
-                        "ALTER TABLE {} ALTER COLUMN {} TYPE {};",
-                        quote(table.table()),
-                        quote(column.name()),
-                        storage_type
-                    ),
+                    None,
+                    json!({
+                        "op": "alter-column-type",
+                        "table": table.table().as_str(),
+                        "column": column.name().as_str(),
+                        "storageType": storage_type,
+                    }),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -1940,12 +2028,12 @@ fn plan_tables(
                 push_step(
                     steps,
                     "backfill",
-                    format!(
-                        "UPDATE {} SET {} = {} WHERE {} IS NULL;",
-                        quote(table.table()),
-                        quote(column.name()),
-                        backfill_literal(column, table.table())?,
-                        quote(column.name())
+                    None,
+                    spec_backfill_column(
+                        table.table(),
+                        column.name(),
+                        column.default(),
+                        column.storage_type(),
                     ),
                     DataRisk::BackfillRequired,
                     Vec::new(),
@@ -1954,7 +2042,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "set_column_null",
-                    Statement::nullable(table.table(), column.name(), false),
+                    None,
+                    spec_nullable(table.table(), column.name(), false),
                     DataRisk::BackfillRequired,
                     vec![backfill_id + 1],
                     None,
@@ -1963,40 +2052,28 @@ fn plan_tables(
                 push_step(
                     steps,
                     "set_column_null",
-                    Statement::nullable(table.table(), column.name(), true),
+                    None,
+                    spec_nullable(table.table(), column.name(), true),
                     DataRisk::None,
                     Vec::new(),
                     None,
                 );
             }
             if base_column.default() != column.default() {
-                match column.default() {
-                    Some(default) => push_step(
-                        steps,
-                        "set_column_default",
-                        format!(
-                            "ALTER TABLE {} ALTER COLUMN {} SET DEFAULT {};",
-                            quote(table.table()),
-                            quote(column.name()),
-                            render_default(default, table.table())?
-                        ),
-                        DataRisk::None,
-                        Vec::new(),
-                        None,
-                    ),
-                    None => push_step(
-                        steps,
-                        "set_column_default",
-                        format!(
-                            "ALTER TABLE {} ALTER COLUMN {} DROP DEFAULT;",
-                            quote(table.table()),
-                            quote(column.name())
-                        ),
-                        DataRisk::None,
-                        Vec::new(),
-                        None,
-                    ),
-                }
+                push_step(
+                    steps,
+                    "set_column_default",
+                    None,
+                    json!({
+                        "op": "alter-column-default",
+                        "table": table.table().as_str(),
+                        "column": column.name().as_str(),
+                        "default": column.default().map(super::provider::default),
+                    }),
+                    DataRisk::None,
+                    Vec::new(),
+                    None,
+                );
             }
         }
         for column in base_table.columns() {
@@ -2045,11 +2122,8 @@ fn plan_tables(
                             push_step(
                                 steps,
                                 "drop_policy",
-                                format!(
-                                    "DROP POLICY {} ON {};",
-                                    quote(&policy),
-                                    quote(table.table())
-                                ),
+                                None,
+                                spec_drop_policy(table.table(), &policy),
                                 DataRisk::Destructive,
                                 Vec::new(),
                                 None,
@@ -2057,7 +2131,8 @@ fn plan_tables(
                             push_step(
                                 steps,
                                 "disable_rls",
-                                Statement::row_security(table.table(), "DISABLE", "ENABLE"),
+                                None,
+                                spec_row_security(table.table(), "DISABLE", "ENABLE"),
                                 DataRisk::None,
                                 Vec::new(),
                                 None,
@@ -2068,11 +2143,12 @@ fn plan_tables(
                 push_step(
                     steps,
                     "drop_column",
-                    format!(
-                        "ALTER TABLE {} DROP COLUMN {};",
-                        quote(table.table()),
-                        quote(column.name())
-                    ),
+                    None,
+                    json!({
+                        "op": "drop-column",
+                        "table": table.table().as_str(),
+                        "column": column.name().as_str(),
+                    }),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -2086,10 +2162,8 @@ fn plan_tables(
             push_step(
                 steps,
                 "drop_table",
-                Statement::named(
-                    table.table(),
-                    format!("DROP TABLE {};", quote(table.table())),
-                ),
+                Some(table.table().clone()),
+                spec_drop_table(table.table()),
                 DataRisk::Destructive,
                 Vec::new(),
                 None,
@@ -2142,10 +2216,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "drop_table",
-                    Statement::named(
-                        existing.table(),
-                        format!("DROP TABLE {};", quote(existing.table())),
-                    ),
+                    Some(existing.table().clone()),
+                    spec_drop_table(existing.table()),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -2157,7 +2229,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "rename_table",
-                    Statement::rename_relation("TABLE", existing.table(), join.table()),
+                    None,
+                    spec_rename_relation("TABLE", existing.table(), join.table()),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -2186,22 +2259,15 @@ fn plan_tables(
                     // dependent-key net owns it here, and dropping the
                     // same constraint again would fail 42704.
                     if steps.iter().any(|step| {
-                        step.kind == "drop_constraint"
-                            && step.statement.object.as_ref() == Some(&old_name)
+                        step.kind == "drop_constraint" && step.object.as_ref() == Some(&old_name)
                     }) {
                         continue;
                     }
                     push_step(
                         steps,
                         "drop_constraint",
-                        Statement::named(
-                            &old_name,
-                            format!(
-                                "ALTER TABLE {} DROP CONSTRAINT {};",
-                                quote(join.table()),
-                                quote(&old_name)
-                            ),
-                        ),
+                        Some(old_name.clone()),
+                        spec_drop_constraint(join.table(), &old_name),
                         DataRisk::Destructive,
                         Vec::new(),
                         None,
@@ -2216,10 +2282,11 @@ fn plan_tables(
                 table_ids
                     .entry(join.table().as_str().to_owned())
                     .or_insert(usize::MAX);
-                for fk in statements {
+                for (object, fk) in statements {
                     push_step(
                         steps,
                         "add_foreign_key",
+                        object,
                         fk,
                         DataRisk::None,
                         Vec::new(),
@@ -2240,10 +2307,8 @@ fn plan_tables(
                 push_step(
                     steps,
                     "drop_table",
-                    Statement::named(
-                        existing.table(),
-                        format!("DROP TABLE {};", quote(existing.table())),
-                    ),
+                    Some(existing.table().clone()),
+                    spec_drop_table(existing.table()),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -2255,20 +2320,22 @@ fn plan_tables(
         // joined facts: they ride the join create step, not separate
         // add_foreign_key steps.
         let mut statements = create_join_and_fks(candidate_attachment, candidate, join)?;
-        let create = statements.remove(0);
+        let (create_object, create_spec) = statements.remove(0);
         push_step(
             steps,
             "create_table",
-            create,
+            create_object,
+            create_spec,
             DataRisk::None,
             rematerialize_requires.clone(),
             None,
         );
         table_ids.insert(join.table().as_str().to_owned(), steps.len() - 1);
-        for fk in statements {
+        for (object, fk) in statements {
             push_step(
                 steps,
                 "add_foreign_key",
+                object,
                 fk,
                 DataRisk::None,
                 Vec::new(),
@@ -2285,7 +2352,8 @@ fn plan_tables(
             push_step(
                 steps,
                 "drop_table",
-                Statement::named(join.table(), format!("DROP TABLE {};", quote(join.table()))),
+                Some(join.table().clone()),
+                spec_drop_table(join.table()),
                 DataRisk::Destructive,
                 Vec::new(),
                 None,
@@ -2295,17 +2363,17 @@ fn plan_tables(
     Ok((table_ids, renamed_tables, pk_swapped))
 }
 
-/// Render one join table's create plus its two join foreign keys —
+/// Build one join table's create spec plus its two join foreign keys —
 /// the exact statements the DDL renderer emits for the same relation,
 /// so a planned join create and the DDL document agree byte for byte.
 fn create_join_and_fks(
     attachment: &StorageProjectionAttachment,
     projection: &DerivedProjection,
     join: &crate::storage_projection::derivation::DerivedJoin,
-) -> Result<Vec<Statement>, DiagnosticSet> {
-    let mut statements = vec![Statement::named(
-        join.table(),
-        super::postgres::ddl::create_join_table(join)?,
+) -> Result<Vec<(Option<StorageName>, Value)>, DiagnosticSet> {
+    let mut statements = vec![(
+        Some(join.table().clone()),
+        json!({"op": "create-join", "join": super::provider::join(join)}),
     )];
     for (index, action) in [
         (0usize, join.on_owner_delete()),
@@ -2324,71 +2392,38 @@ fn create_join_and_fks(
         };
         let name = StorageName::parse(&format!("fk_{}_{}", join.table(), column.name()))
             .map_err(|_| diagnostic::rule_invalid(MAPPING_INVALID, "foreign-key-name", None))?;
-        statements.push(Statement::constraint(
+        let spec = spec_add_foreign_key(
             join.table(),
             &name,
-            format!(
-                "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {}({}) ON DELETE {};",
-                quote(join.table()),
-                quote(&name),
-                quote(column.name()),
-                quote(&table_name),
-                quote(&pk),
-                action.key(),
-            ),
-        ));
+            column.name(),
+            &table_name,
+            &pk,
+            action.key(),
+        );
+        statements.push((Some(name), spec));
     }
     Ok(statements)
 }
 
-/// One deterministic placeholder backfill literal for a tightened
-/// column: the zero value of its declared default kind, never
-/// invented row data. A sequence default consumes the owning table's
-/// deterministic sequence.
-fn backfill_literal(column: &DerivedColumn, table: &StorageName) -> Result<String, DiagnosticSet> {
-    match column.default() {
-        Some(default) => render_default(default, table),
-        None => match column.storage_type() {
-            "boolean" => Ok("FALSE".to_owned()),
-            "bigint" | "smallint" | "integer" | "real" | "numeric" | "double precision" => {
-                Ok("0".to_owned())
-            }
-            "text" | "varchar" | "json" | "jsonb" => Ok("''".to_owned()),
-            _ => Err(diagnostic::rule_invalid(
-                RENDER_UNSUPPORTED,
-                "backfill-literal",
-                None,
-            )),
-        },
-    }
-}
-
-/// Render one column default. A sequence default consumes the owning
-/// table's deterministic sequence (`seq_<table>_<column>`), the exact
-/// object the planner creates — never the bare referenced column
-/// name, which names no sequence.
-fn render_default(default: &FieldDefault, table: &StorageName) -> Result<String, DiagnosticSet> {
-    let rendered = match default {
-        FieldDefault::Literal(literal) => render_literal(literal),
-        FieldDefault::Now => "now()".to_owned(),
-        FieldDefault::UuidGenerate => "gen_random_uuid()".to_owned(),
-        FieldDefault::Sequence { column } => {
-            let sequence = StorageName::parse(&format!("seq_{}_{}", table, column.as_str()))
-                .map_err(|_| diagnostic::rule_invalid(MAPPING_INVALID, "sequence-name", None))?;
-            format!("nextval('{}')", sequence)
-        }
-    };
-    Ok(rendered)
-}
-
-/// Render one typed literal.
-fn render_literal(value: &Literal) -> String {
-    match value {
-        Literal::Boolean(true) => "TRUE".to_owned(),
-        Literal::Boolean(false) => "FALSE".to_owned(),
-        Literal::Integer(value) => value.to_string(),
-        Literal::Decimal(text) => text.clone(),
-        Literal::Text(text) => format!("'{}'", text.replace('\'', "''")),
+fn spec_backfill_column(
+    table: &StorageName,
+    column: &StorageName,
+    default: Option<&crate::storage_projection::entity::FieldDefault>,
+    storage_type: &str,
+) -> Value {
+    match default {
+        Some(def) => json!({
+            "op": "backfill-column",
+            "table": table.as_str(),
+            "column": column.as_str(),
+            "default": super::provider::default(def),
+        }),
+        None => json!({
+            "op": "backfill-column",
+            "table": table.as_str(),
+            "column": column.as_str(),
+            "storageType": storage_type,
+        }),
     }
 }
 
@@ -2403,7 +2438,7 @@ fn assignment_castable(from: &str, to: &str) -> Result<bool, DiagnosticSet> {
 
 /// The CHECK-constraint plan from the declared storage tables.
 fn plan_checks(
-    steps: &mut Vec<Step>,
+    steps: &mut Vec<PlannedStep>,
     base: &StorageProjectionAttachment,
     candidate: &StorageProjectionAttachment,
 ) -> Result<(), DiagnosticSet> {
@@ -2434,9 +2469,7 @@ fn plan_checks(
                     .iter()
                     .find(|candidate| candidate.name() == check.name())
             });
-            let unchanged = base_check.is_some_and(|base| {
-                render_predicates(base.predicates()) == render_predicates(check.predicates())
-            });
+            let unchanged = base_check.is_some_and(|base| base.predicates() == check.predicates());
             if unchanged {
                 continue;
             }
@@ -2448,14 +2481,8 @@ fn plan_checks(
                 push_step(
                     steps,
                     "drop_check",
-                    Statement::named(
-                        check.name(),
-                        format!(
-                            "ALTER TABLE {} DROP CONSTRAINT {};",
-                            quote(table.table()),
-                            quote(check.name())
-                        ),
-                    ),
+                    Some(check.name().clone()),
+                    spec_drop_constraint(table.table(), check.name()),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -2465,16 +2492,13 @@ fn plan_checks(
             push_step(
                 steps,
                 "add_check",
-                Statement::constraint(
-                    table.table(),
-                    check.name(),
-                    format!(
-                        "ALTER TABLE {} ADD CONSTRAINT {} CHECK ({});",
-                        quote(table.table()),
-                        quote(check.name()),
-                        render_predicates(check.predicates())
-                    ),
-                ),
+                Some(check.name().clone()),
+                json!({
+                    "op": "add-check",
+                    "table": table.table().as_str(),
+                    "name": check.name().as_str(),
+                    "predicates": super::provider::predicates(check.predicates()),
+                }),
                 DataRisk::None,
                 requires,
                 None,
@@ -2500,14 +2524,8 @@ fn plan_checks(
                 push_step(
                     steps,
                     "drop_check",
-                    Statement::named(
-                        check.name(),
-                        format!(
-                            "ALTER TABLE {} DROP CONSTRAINT {};",
-                            quote(table.table()),
-                            quote(check.name())
-                        ),
-                    ),
+                    Some(check.name().clone()),
+                    spec_drop_constraint(table.table(), check.name()),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -2546,7 +2564,7 @@ fn declared_tables(
 /// execute — and a table the candidate drops carries its derived
 /// checks with it: the `DROP TABLE` owns them.
 fn plan_enum_checks(
-    steps: &mut Vec<Step>,
+    steps: &mut Vec<PlannedStep>,
     profile: &StorageEngineAttachment,
     base: &StorageProjectionAttachment,
     candidate: &StorageProjectionAttachment,
@@ -2556,7 +2574,7 @@ fn plan_enum_checks(
     }
     let expected = |attachment: &StorageProjectionAttachment| {
         let tables = declared_tables(attachment);
-        let mut expected: Vec<(String, StorageName, String)> = Vec::new();
+        let mut expected: Vec<(String, StorageName, String, Vec<String>)> = Vec::new();
         for (entity, table) in &tables {
             let Some(domain) = attachment.entity(table.entity()) else {
                 continue;
@@ -2568,7 +2586,8 @@ fn plan_enum_checks(
                     expected.push((
                         entity.clone(),
                         enum_check_name(table.table(), field.name().as_str())?,
-                        render_enum_predicate(field.name().as_str(), members),
+                        field.name().as_str().to_owned(),
+                        members.clone(),
                     ));
                 }
             }
@@ -2579,7 +2598,7 @@ fn plan_enum_checks(
     let candidate_checks = expected(candidate)?;
     let candidate_tables = declared_tables(candidate);
     let base_declared = declared_tables(base);
-    for (entity, name, predicate) in &candidate_checks {
+    for (entity, name, column, members) in &candidate_checks {
         // A new table's enum CHECKs ride its create_table statement;
         // planning them again would duplicate the DDL.
         if !base_declared.contains_key(entity) {
@@ -2587,10 +2606,12 @@ fn plan_enum_checks(
         }
         let base_check = base_checks
             .iter()
-            .find(|(base_entity, base_name, _)| base_entity == entity && base_name == name);
+            .find(|(base_entity, base_name, _, _)| base_entity == entity && base_name == name);
         // Unchanged: the same derived name carries the same member
         // list.
-        if base_check.is_some_and(|(_, _, base_predicate)| base_predicate == predicate) {
+        if base_check.is_some_and(|(_, _, base_column, base_members)| {
+            base_column == column && base_members == members
+        }) {
             continue;
         }
         let Some(table) = candidate_tables.get(entity) else {
@@ -2606,13 +2627,8 @@ fn plan_enum_checks(
             push_step(
                 steps,
                 "drop_check",
-                Statement::named(
-                    name,
-                    format!(
-                        "ALTER TABLE {} DROP CONSTRAINT \"{name}\";",
-                        quote(table.table())
-                    ),
-                ),
+                Some(name.clone()),
+                spec_drop_constraint(table.table(), name),
                 DataRisk::Destructive,
                 Vec::new(),
                 None,
@@ -2622,20 +2638,20 @@ fn plan_enum_checks(
         push_step(
             steps,
             "add_check",
-            Statement::constraint(
-                table.table(),
-                name,
-                format!(
-                    "ALTER TABLE {} ADD CONSTRAINT \"{name}\" CHECK ({predicate});",
-                    quote(table.table()),
-                ),
-            ),
+            Some(name.clone()),
+            json!({
+                "op": "add-enum-check",
+                "table": table.table().as_str(),
+                "name": name.as_str(),
+                "column": column.as_str(),
+                "members": members,
+            }),
             DataRisk::None,
             requires,
             None,
         );
     }
-    for (entity, name, _) in &base_checks {
+    for (entity, name, _, _) in &base_checks {
         // A table being dropped carries its derived checks with it:
         // no member drops, the DROP TABLE owns them.
         let Some(table) = candidate_tables.get(entity) else {
@@ -2643,7 +2659,7 @@ fn plan_enum_checks(
         };
         let removed = !candidate_checks
             .iter()
-            .any(|(candidate_entity, candidate_name, _)| {
+            .any(|(candidate_entity, candidate_name, _, _)| {
                 candidate_entity == entity && candidate_name == name
             });
         if removed {
@@ -2652,13 +2668,8 @@ fn plan_enum_checks(
             push_step(
                 steps,
                 "drop_check",
-                Statement::named(
-                    name,
-                    format!(
-                        "ALTER TABLE {} DROP CONSTRAINT \"{name}\";",
-                        quote(table.table())
-                    ),
-                ),
+                Some(name.clone()),
+                spec_drop_constraint(table.table(), name),
                 DataRisk::Destructive,
                 Vec::new(),
                 None,
@@ -2674,48 +2685,13 @@ fn enum_check_name(table: &StorageName, column: &str) -> Result<StorageName, Dia
         .map_err(|_| diagnostic::rule_invalid(MAPPING_INVALID, "check-name", None))
 }
 
-/// The bounded member-list predicate of one enum column, identical in
-/// shape to the DDL renderer's inline constraint. Names are validated
-/// storage-grammar tokens, so plain quoting is exact.
-fn render_enum_predicate(column: &str, members: &[String]) -> String {
-    let values = members
-        .iter()
-        .map(|member| format!("'{}'", member.replace('\'', "''")))
-        .collect::<Vec<String>>()
-        .join(", ");
-    format!("\"{column}\" IN ({values})")
-}
-
-/// Render one bounded predicate conjunction.
-fn render_predicates(
-    predicates: &[crate::storage_projection::projection::ColumnPredicate],
-) -> String {
-    use crate::storage_projection::projection::ColumnPredicate;
-    predicates
-        .iter()
-        .map(|predicate: &ColumnPredicate| {
-            let column = quote(predicate.column());
-            match (predicate.op(), predicate.value()) {
-                (PredicateOp::IsNull, _) => format!("{column} IS NULL"),
-                (PredicateOp::IsNotNull, _) => format!("{column} IS NOT NULL"),
-                (PredicateOp::Eq, Some(value)) => format!("{column} = {}", render_literal(value)),
-                (PredicateOp::Ne, Some(value)) => format!("{column} <> {}", render_literal(value)),
-                (PredicateOp::Eq, None) | (PredicateOp::Ne, None) => {
-                    format!("{column} IS NOT NULL")
-                }
-            }
-        })
-        .collect::<Vec<String>>()
-        .join(" AND ")
-}
-
 /// The foreign-key plan: added and removed constraints, dependency
 /// ordered behind their tables. An over-long derived constraint name
 /// and an unresolvable referenced key refuse with the typed mapping
 /// rule — never a colliding fallback name and never an invented `id`
 /// target (the DDL renderer answers the same inputs identically).
 fn plan_foreign_keys(
-    steps: &mut Vec<Step>,
+    steps: &mut Vec<PlannedStep>,
     base: &DerivedProjection,
     candidate: &DerivedProjection,
     table_ids: &std::collections::BTreeMap<String, usize>,
@@ -2789,14 +2765,8 @@ fn plan_foreign_keys(
                 push_step(
                     steps,
                     "drop_constraint",
-                    Statement::named(
-                        &name,
-                        format!(
-                            "ALTER TABLE {} DROP CONSTRAINT {};",
-                            quote(table.table()),
-                            quote(&name)
-                        ),
-                    ),
+                    Some(name.clone()),
+                    spec_drop_constraint(table.table(), &name),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -2806,15 +2776,15 @@ fn plan_foreign_keys(
             push_step(
                 steps,
                 "add_foreign_key",
-                Statement::constraint(table.table(), &name, format!(
-                    "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {}({}) ON DELETE {};",
-                    quote(table.table()),
-                    quote(&name),
-                    quote(foreign_key.column()),
-                    quote(foreign_key.references_table()),
-                    quote(referenced),
+                Some(name.clone()),
+                spec_add_foreign_key(
+                    table.table(),
+                    &name,
+                    foreign_key.column(),
+                    foreign_key.references_table(),
+                    referenced,
                     foreign_key.on_delete().key(),
-                )),
+                ),
                 DataRisk::None,
                 requires,
                 None,
@@ -2852,14 +2822,8 @@ fn plan_foreign_keys(
                 push_step(
                     steps,
                     "drop_constraint",
-                    Statement::named(
-                        &name,
-                        format!(
-                            "ALTER TABLE {} DROP CONSTRAINT {};",
-                            quote(table.table()),
-                            quote(&name)
-                        ),
-                    ),
+                    Some(name.clone()),
+                    spec_drop_constraint(table.table(), &name),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
@@ -2874,7 +2838,7 @@ fn plan_foreign_keys(
 /// the unnamed ones. An over-long derived index name refuses with the
 /// typed mapping rule instead of collapsing to a colliding fallback.
 fn plan_indexes(
-    steps: &mut Vec<Step>,
+    steps: &mut Vec<PlannedStep>,
     base: &DerivedProjection,
     candidate: &DerivedProjection,
     table_ids: &std::collections::BTreeMap<String, usize>,
@@ -2913,34 +2877,22 @@ fn plan_indexes(
                         })?
                 }
             };
-            let unique = if index.unique() { "UNIQUE " } else { "" };
             let mut requires = Vec::new();
             if let Some(create_id) = table_ids.get(table.table().as_str()) {
                 if *create_id < steps.len() {
                     requires.push(create_id + 1);
                 }
             }
-            let predicate = match index.where_() {
-                Some(predicates) => format!(" WHERE {}", render_predicates(predicates)),
-                None => String::new(),
-            };
-            let columns = index
-                .columns()
-                .iter()
-                .map(quote)
-                .collect::<Vec<String>>()
-                .join(", ");
             push_step(
                 steps,
                 "add_index",
-                Statement::index(
+                Some(name.clone()),
+                spec_create_index(
+                    table.table(),
                     &name,
-                    format!(
-                        "CREATE {unique}INDEX {} ON {} ({}){predicate};",
-                        quote(&name),
-                        quote(table.table()),
-                        columns
-                    ),
+                    index.unique(),
+                    index.columns(),
+                    index.where_().map(Vec::as_slice),
                 ),
                 DataRisk::None,
                 requires,
@@ -2984,7 +2936,8 @@ fn plan_indexes(
                 push_step(
                     steps,
                     "drop_index",
-                    Statement::named(&name, format!("DROP INDEX {};", quote(&name))),
+                    Some(name.clone()),
+                    spec_drop_index(&name),
                     DataRisk::Destructive,
                     Vec::new(),
                     None,
