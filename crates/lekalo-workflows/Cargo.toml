@@ -1,0 +1,34 @@
+[package]
+name = "lekalo-workflows"
+description = "Domain analysis, governance, and workflow engines built on lekalo-kernel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Keep the paths used by contract checks, runtime rules and external host tests.
+[lib]
+path = "../lekalo-core/src/workflows.rs"
+
+[dependencies]
+lekalo-kernel.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+unicode-normalization.workspace = true
+semver.workspace = true
+sha2.workspace = true
+rusqlite.workspace = true
+jsonschema.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+lekalo-kernel = { path = "../lekalo-kernel", features = ["test-hooks"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["process"] }
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Isolation", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_System_Memory", "Win32_System_Com", "Win32_System_Environment", "Win32_System_SystemInformation", "Win32_System_Console", "Win32_UI_Shell"] }

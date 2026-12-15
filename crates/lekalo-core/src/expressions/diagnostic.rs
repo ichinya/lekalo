@@ -55,7 +55,7 @@ fn one_spanned(
     span: Option<&SourceLocation>,
 ) -> Result<Diagnostic, BuildError> {
     let mut result = build(id, None, None, data)?;
-    result.source = span.cloned();
+    result.set_source(span.cloned());
     Ok(result)
 }
 

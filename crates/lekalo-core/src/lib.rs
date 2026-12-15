@@ -3,18 +3,21 @@
 //! Public API for Lekalo. The kernel owns the shared model and host.
 //! The services below depend on it without introducing a reverse dependency.
 
-// Keep the kernel's producer-only API out of the public facade.
+// Keep internal workspace-only helpers out of the public facade.
 pub use lekalo_kernel::{
-    adapter_conformance, adapter_package, adoption, ai_lint, artifacts, authorization, cache,
-    change, classification, client_sdk, context, context_budget, contracted, coupling, diagnostics,
-    diff, digest, doctor, effects, error_contract, explain, explain_refusal, expressions,
-    extended_effects, fix, format, graph, http_routes, impact, implementation, init, inspect,
-    invariant_transition, ir, loader, lockfile, managed, metrics_export, native_gate,
-    native_symbols, nfr, observed, openapi, orchestration, ownership, privacy, project_fs,
-    project_schema, query_model, reference_evaluation, requirements, result, run_history, runtime,
-    scenario, scenario_evidence, storage_projection, target_profile, target_protocol, task_links,
-    trace, transaction_concurrency, transport_http, validator, versioning, waivers, watch,
-    Capability, DataObject, DomainResult, ReasonCode, Status, CAPABILITY_UNAVAILABLE, CLI_USAGE,
+    adapter_package, adoption, artifacts, change, classification, contracted, diagnostics, diff,
+    digest, error_contract, format, graph, http_routes, init, ir, loader, lockfile, managed,
+    native_gate, native_symbols, observed, ownership, privacy, project_fs, project_schema, result,
+    runtime, scenario, target_protocol, trace, validator, versioning, Capability, DataObject,
+    DomainResult, ReasonCode, Status, CAPABILITY_UNAVAILABLE, CLI_USAGE,
+};
+pub use lekalo_workflows::{
+    adapter_conformance, ai_lint, authorization, cache, client_sdk, context, context_budget,
+    coupling, doctor, effects, explain, explain_refusal, expressions, extended_effects, fix,
+    impact, implementation, inspect, invariant_transition, metrics_export, nfr, openapi,
+    orchestration, query_model, reference_evaluation, requirements, run_history, scenario_evidence,
+    storage_projection, target_profile, task_links, transaction_concurrency, transport_http,
+    waivers, watch,
 };
 
 pub mod architecture_profile;

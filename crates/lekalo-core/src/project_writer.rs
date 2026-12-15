@@ -29,7 +29,8 @@ pub(crate) const LOCK_PATH: &str = ".lekalo/cache/writer.lock";
 /// held, so the sibling-barrier check skips it (a family never refuses
 /// to recover its own interruption).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum MutationFamily {
+#[doc(hidden)]
+pub enum MutationFamily {
     Change,
     Migration,
     Format,
@@ -43,7 +44,8 @@ pub(crate) enum MutationFamily {
 /// sibling service's durable recovery barrier checked under it. Each
 /// writer family projects these onto its own registered rules.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum MutationRefusal {
+#[doc(hidden)]
+pub enum MutationRefusal {
     /// A live writer holds the shared project-wide mutation lock.
     LockHeld,
     /// A change transaction awaits recovery (the change family's durable
@@ -56,7 +58,8 @@ pub(crate) enum MutationRefusal {
 
 /// The kernel releases exclusivity on drop or process death. Directory
 /// handles keep the Windows lock home from being renamed during ownership.
-pub(crate) struct WriterLock {
+#[doc(hidden)]
+pub struct WriterLock {
     _file: std::fs::File,
     #[cfg(windows)]
     _directories: Vec<std::fs::File>,
@@ -72,7 +75,8 @@ impl Drop for WriterLock {
 }
 
 impl WriterLock {
-    pub(crate) fn acquire(root: &Path) -> Result<Self, crate::change::ChangeError> {
+    #[doc(hidden)]
+    pub fn acquire(root: &Path) -> Result<Self, crate::change::ChangeError> {
         Self::open(root).map_err(|_| crate::change::ChangeError::PreconditionFailed {
             subject: "writer-lock".to_owned(),
             detail: "held",
@@ -85,7 +89,8 @@ impl WriterLock {
     /// overwritten by another service's writer, so the durable-barrier
     /// check runs only AFTER exclusivity is held (a writer that passed its
     /// own load barrier before the journal was published still stops here).
-    pub(crate) fn mutation(root: &Path, family: MutationFamily) -> Result<Self, MutationRefusal> {
+    #[doc(hidden)]
+    pub fn mutation(root: &Path, family: MutationFamily) -> Result<Self, MutationRefusal> {
         let guard = Self::acquire(root).map_err(|_| MutationRefusal::LockHeld)?;
         if family != MutationFamily::Change {
             if let Err(ChangeError::RecoveryRequired { transaction }) =

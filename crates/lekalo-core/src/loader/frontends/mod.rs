@@ -162,7 +162,8 @@ pub fn parse_document(
 
 /// Check for duplicate mapping keys before conversion can discard them.
 /// Keep the original key hint used by authorization diagnostics.
-pub(crate) fn unique_document(node: &Node) -> Result<serde_json::Value, &str> {
+#[doc(hidden)]
+pub fn unique_document(node: &Node) -> Result<serde_json::Value, &str> {
     if let Some(key) = duplicate_key_hint(node) {
         return Err(key);
     }

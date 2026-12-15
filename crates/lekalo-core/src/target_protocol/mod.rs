@@ -198,7 +198,8 @@ pub enum TargetFailure {
 }
 
 impl TargetFailure {
-    pub(crate) fn plan_mismatch(path: Option<String>, detail: &'static str) -> Self {
+    #[doc(hidden)]
+    pub fn plan_mismatch(path: Option<String>, detail: &'static str) -> Self {
         Self::PlanMismatch { path, detail }
     }
 
@@ -270,7 +271,8 @@ impl TargetClient {
     /// Watch requires both admitted resource controls and process
     /// containment. This is availability, not successful execution or
     /// a claim that macOS sampling is a hard memory allocation ceiling.
-    pub(crate) fn bounded_read_only_available() -> bool {
+    #[doc(hidden)]
+    pub fn bounded_read_only_available() -> bool {
         let report = confinement::ConfinementReport::compute(
             confinement::SandboxPolicy::strict().with_bounded_resources(true),
         );
@@ -297,7 +299,8 @@ impl TargetClient {
         self.launch_pin = Some(pin);
     }
 
-    pub(crate) fn require_bounded_read_only(&mut self) {
+    #[doc(hidden)]
+    pub fn require_bounded_read_only(&mut self) {
         self.bounded_read_only = true;
     }
 
@@ -467,7 +470,8 @@ impl TargetClient {
 
     /// Read-only partition exchange; legacy sessions are refused before
     /// selection bytes are serialized or any process is launched.
-    pub(crate) fn call_watch(
+    #[doc(hidden)]
+    pub fn call_watch(
         &mut self,
         command: &AdapterCommand,
         request: CallRequest<'_>,

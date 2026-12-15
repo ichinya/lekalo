@@ -43,14 +43,16 @@ pub fn build_with_registry(
 /// Session-only outgoing-edge fragments, keyed by kind-qualified source.
 /// Reuse never skips endpoint integrity, canonical indexes, caps or cycles.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct GraphReuse {
+#[doc(hidden)]
+pub struct GraphReuse {
     units: HashMap<NodeId, SourceUnit>,
     edges: HashMap<NodeId, Vec<PendingEdge>>,
     ir_charge: usize,
 }
 
 impl GraphReuse {
-    pub(crate) fn charged_bytes(&self) -> usize {
+    #[doc(hidden)]
+    pub fn charged_bytes(&self) -> usize {
         let keys: usize = self
             .units
             .keys()
@@ -100,12 +102,14 @@ enum SourceUnit {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct GraphWork {
+#[doc(hidden)]
+pub struct GraphWork {
     pub emitted_units: usize,
     pub reused_units: usize,
 }
 
-pub(crate) fn build_reusing(
+#[doc(hidden)]
+pub fn build_reusing(
     project: &CompiledProject,
     previous: &GraphReuse,
 ) -> Result<(DependencyGraph, GraphReuse, GraphWork), DiagnosticSet> {

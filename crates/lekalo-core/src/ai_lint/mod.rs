@@ -5,12 +5,12 @@ pub(crate) mod compare;
 mod depth;
 pub mod diagnostic;
 pub mod input;
-pub use crate::lint_wire as wire;
 use crate::{
     ir::{Compilation, Definition},
     result::{DomainResult, Status},
 };
 use input::{hash, header};
+pub use lekalo_kernel::lint_wire as wire;
 use std::collections::{BTreeMap, BTreeSet};
 pub use wire::*;
 pub const RULES: [&str; 11] = [

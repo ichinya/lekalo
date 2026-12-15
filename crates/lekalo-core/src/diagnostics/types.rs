@@ -272,7 +272,8 @@ pub(crate) fn clean_token(text: &str) -> String {
         .collect()
 }
 
-pub(crate) use crate::producer::{bound_token, token_value};
+#[doc(hidden)]
+pub use crate::producer::{bound_token, token_value};
 
 fn scalar_within_bound(value: &serde_json::Value, strict: bool) -> Option<Scalar> {
     match value {

@@ -60,7 +60,8 @@ pub(crate) fn to_wire(diagnostics: &[Diagnostic]) -> Vec<Wire> {
 ///
 /// A path policy denial inside a failing phase outranks generic invalidity
 /// (exit 3 stdout), exactly as the accepted #4/#7 protocol fixed it.
-pub(crate) fn failure(status: Status, diagnostics: Vec<Diagnostic>) -> DomainResult {
+#[doc(hidden)]
+pub fn failure(status: Status, diagnostics: Vec<Diagnostic>) -> DomainResult {
     let status = if diagnostics
         .iter()
         .any(|diagnostic| diagnostic.code == "loader.path-escape")

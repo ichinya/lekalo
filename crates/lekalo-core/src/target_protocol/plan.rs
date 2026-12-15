@@ -18,7 +18,8 @@ use super::scopes;
 use super::wire::{plan_id, WriteAction, WriteEntry};
 
 /// SHA-256 of arbitrary bytes as lowercase hex (no prefix).
-pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+#[doc(hidden)]
+pub fn sha256_hex(bytes: &[u8]) -> String {
     crate::digest::sha256_hex(bytes)
 }
 

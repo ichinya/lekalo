@@ -204,6 +204,6 @@ validly, and a recorder failure never rewrites the operation outcome.
   adversarial vectors);
 - `node scripts/test-run-history-cli.mjs` (offline end-to-end over the real
   binary);
-- `cargo test -p lekalo-kernel --lib run_history` (validation, store,
+- `cargo test -p lekalo-workflows --lib run_history` (validation, store,
   retention, recovery, dependents, isolation);
 - `cargo test -p lekalo-cli --test history` (CLI surface).

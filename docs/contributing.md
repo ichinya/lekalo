@@ -154,8 +154,9 @@ CI runs the root Rust workspace as non-overlapping groups. The dedicated Unix
 confinement, Unix transport and adapter containment steps retain their existing
 platform conditions, serial execution and time limits. The remaining groups are
 selected by `scripts/ci-rust-tests.mjs` from Cargo metadata. The historical
-`core-lib` group runs kernel unit tests. The `services-lib` group runs the
-public API and service unit tests. Each library has its own doctest group.
+`core-lib` group runs kernel unit tests, `workflows-lib` runs workflow and
+analysis unit tests, and `services-lib` runs the public API and service unit
+tests. Each library has its own doctest group.
 The plan also covers CLI defaults, integration targets and examples. New integration
 targets are included automatically; unclassified workspace members, target kinds
 or conditional targets fail instead of silently losing coverage.

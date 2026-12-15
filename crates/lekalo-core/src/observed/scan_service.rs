@@ -495,7 +495,8 @@ pub fn run(
 
 /// Pure watch seam: validate the inventory through the accepted observed
 /// decoder, without loading/updating an index or publishing any receipt.
-pub(crate) fn validate_ephemeral(
+#[doc(hidden)]
+pub fn validate_ephemeral(
     ctx: &super::ObservedContext,
     response: &wire::ResponseEnvelope,
     target: &str,
@@ -533,7 +534,8 @@ pub(crate) fn validate_ephemeral(
 }
 
 /// Check the native inventory and evidence envelope from a live conformance exchange.
-pub(crate) fn validate_conformance_envelope(
+#[doc(hidden)]
+pub fn validate_conformance_envelope(
     root: &std::path::Path,
     exchange: &crate::target_protocol::CallOutcome,
     project: &str,

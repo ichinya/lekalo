@@ -2,7 +2,8 @@
 //! Each document owner applies its own size limits and diagnostic rules.
 
 /// Whether one text is a canonical decimal literal.
-pub(crate) fn is_canonical_decimal(text: &str) -> bool {
+#[doc(hidden)]
+pub fn is_canonical_decimal(text: &str) -> bool {
     let bytes = text.as_bytes();
     let mut index = 0;
     if index < bytes.len() && bytes[index] == b'-' {
@@ -37,7 +38,8 @@ pub(crate) fn is_canonical_decimal(text: &str) -> bool {
 
 /// Whether one text is a calendar date (`YYYY-MM-DD`, months 01-12,
 /// days 01-31; month-length nuance stays with the declaring owner).
-pub(crate) fn is_date(text: &str) -> bool {
+#[doc(hidden)]
+pub fn is_date(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return false;
@@ -67,7 +69,8 @@ pub(crate) fn is_date(text: &str) -> bool {
 
 /// Whether one text is an offset timestamp
 /// (`YYYY-MM-DDTHH:MM:SS[.f..](Z|+HH:MM|-HH:MM)`).
-pub(crate) fn is_datetime(text: &str) -> bool {
+#[doc(hidden)]
+pub fn is_datetime(text: &str) -> bool {
     if text.len() < 20 || !text.is_ascii() {
         return false;
     }
@@ -122,7 +125,8 @@ fn is_offset(text: &str) -> bool {
 }
 
 /// Whether one text is a lowercase UUID.
-pub(crate) fn is_uuid(text: &str) -> bool {
+#[doc(hidden)]
+pub fn is_uuid(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.len() != 36 {
         return false;
@@ -145,7 +149,8 @@ pub(crate) fn is_uuid(text: &str) -> bool {
 }
 
 /// Whether one text is a bounded absolute URI.
-pub(crate) fn is_uri(text: &str) -> bool {
+#[doc(hidden)]
+pub fn is_uri(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.is_empty() || !bytes[0].is_ascii_lowercase() {
         return false;

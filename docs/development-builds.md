@@ -4,10 +4,11 @@ The workspace uses `debug = 0` and `incremental = false` for dev and test builds
 
 Use `cargo check -p lekalo-cli --locked` for type checking. Build only the binary or test target you need; avoid repeated `cargo test --workspace --all-targets` during small edits.
 
-Cargo builds `lekalo-kernel` before `lekalo-core`. A service-only edit can reuse the compiled kernel. An edit to the kernel can rebuild both libraries. Use the module declarations in `crates/lekalo-core/src/kernel.rs` and `crates/lekalo-core/src/lib.rs` to choose the unit test package. The integration tests remain in `lekalo-core`.
+Cargo builds `lekalo-kernel`, then `lekalo-workflows`, then `lekalo-core`. A service-only edit reuses both lower crates; a workflow/analysis edit reuses the compiled kernel. Use the module declarations in `crates/lekalo-core/src/kernel.rs`, `crates/lekalo-core/src/workflows.rs` and `crates/lekalo-core/src/lib.rs` to choose the unit test package. The integration tests remain in `lekalo-core`.
 
 ```sh
 cargo test --locked -p lekalo-kernel --lib
+cargo test --locked -p lekalo-workflows --lib
 cargo test --locked -p lekalo-core --lib
 cargo test --locked -p lekalo-core --test kernel_boundary
 cargo build --locked -p lekalo-cli -j 1

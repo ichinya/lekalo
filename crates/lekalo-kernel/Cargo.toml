@@ -12,6 +12,10 @@ publish.workspace = true
 [lib]
 path = "../lekalo-core/src/kernel.rs"
 
+[features]
+# Workspace-internal test hooks enabled only by dev-dependencies in sibling crates.
+test-hooks = []
+
 [dependencies]
 ignore.workspace = true
 serde.workspace = true

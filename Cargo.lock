@@ -593,6 +593,7 @@ version = "1.3.2"
 dependencies = [
  "jsonschema",
  "lekalo-kernel",
+ "lekalo-workflows",
  "rusqlite",
  "semver",
  "serde",
@@ -611,6 +612,24 @@ dependencies = [
  "rusqlite",
  "rustix",
  "saphyr-parser",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "unicode-normalization",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "lekalo-workflows"
+version = "1.3.2"
+dependencies = [
+ "jsonschema",
+ "lekalo-kernel",
+ "libc",
+ "rusqlite",
+ "rustix",
  "semver",
  "serde",
  "serde_json",

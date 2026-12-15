@@ -203,7 +203,8 @@ pub(crate) fn canonical_decimal(text: &str) -> bool {
 }
 
 /// The canonical calendar date with real month and day values.
-pub(crate) fn canonical_date(text: &str) -> bool {
+#[doc(hidden)]
+pub fn canonical_date(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return false;

@@ -160,7 +160,8 @@ fn framed_manifest_part(canonical_manifest: Vec<u8>) -> Vec<u8> {
 }
 
 /// The package digest over the canonical byte set.
-pub(crate) fn package_digest_hex(parts: &[Vec<u8>]) -> String {
+#[doc(hidden)]
+pub fn package_digest_hex(parts: &[Vec<u8>]) -> String {
     use sha2::Digest;
     let mut hasher = sha2::Sha256::new();
     for part in parts {

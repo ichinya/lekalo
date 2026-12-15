@@ -314,7 +314,8 @@ impl EntityDef {
 }
 
 impl RelationDef {
-    pub(crate) fn write_json(&self) -> String {
+    #[doc(hidden)]
+    pub fn write_json(&self) -> String {
         let mut fields: Vec<(&'static str, String)> = Vec::new();
         fields.extend(optional(
             "description",
@@ -349,7 +350,8 @@ impl RelationDef {
 }
 
 impl UniqueConstraintDef {
-    pub(crate) fn write_json(&self) -> String {
+    #[doc(hidden)]
+    pub fn write_json(&self) -> String {
         let mut fields: Vec<(&'static str, String)> = Vec::new();
         fields.push(pair("comparison", literal(self.comparison.as_str())));
         fields.extend(optional(

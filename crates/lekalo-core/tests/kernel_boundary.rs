@@ -27,7 +27,7 @@ fn producers_return_the_public_diagnostic_types_and_reject_unknown_rules() {
 fn storage_references_keep_the_closed_schema_and_error_details() {
     let digest = format!("sha256:{}", "a".repeat(64));
     let model = json!({"modelVersion":"0.2.16","digest":digest});
-    let pin: lekalo_kernel::storage_projection::ModelPin =
+    let pin: lekalo_workflows::storage_projection::ModelPin =
         ModelPin::parse_reference(&model).unwrap();
     let ir_ref = json!({"identity":ir::IDENTITY,"digest":digest});
     assert_eq!(

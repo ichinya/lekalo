@@ -16,7 +16,8 @@ use super::types::Severity;
 use super::{Diagnostic, DiagnosticCause, RelatedLocation, SourceLocation, SuggestedFix};
 use crate::result::Status;
 
-pub(crate) use crate::producer::{build, source_location, BuildError};
+#[doc(hidden)]
+pub use crate::producer::{build, source_location, BuildError};
 
 /// Why a diagnostic set could not be normalized.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -68,7 +69,8 @@ pub(crate) fn with_causes(mut diagnostic: Diagnostic, causes: Vec<DiagnosticCaus
 
 /// Attach validated fixes (sorted by id, applicability rank, then target).
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn with_fixes(mut diagnostic: Diagnostic, fixes: Vec<SuggestedFix>) -> Diagnostic {
+#[doc(hidden)]
+pub fn with_fixes(mut diagnostic: Diagnostic, fixes: Vec<SuggestedFix>) -> Diagnostic {
     let mut fixes = fixes;
     fixes.sort_by(|left, right| {
         (
@@ -147,7 +149,8 @@ impl DiagnosticSet {
     /// admitted component sets. No component's status admission is
     /// weakened, and a mixed watch replacement is not misrepresented as
     /// a single-command set under one aggregate status.
-    pub(crate) fn try_union(sets: Vec<Self>) -> Result<Self, SetError> {
+    #[doc(hidden)]
+    pub fn try_union(sets: Vec<Self>) -> Result<Self, SetError> {
         Self::from_registered_rows(sets.into_iter().flat_map(|set| set.diagnostics).collect())
     }
 

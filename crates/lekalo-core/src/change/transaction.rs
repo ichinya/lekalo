@@ -164,7 +164,8 @@ pub(crate) fn recovery_barrier_code(fs: &crate::project_fs::Fs) -> Option<&'stat
 /// Round 5, finding 4: the listing walks the cache home through the
 /// no-follow `Fs` entry types — the same reader the barrier uses — so a
 /// link-backed directory can never be listed as pending.
-pub(crate) fn pending_transactions(root: &Path) -> Vec<String> {
+#[doc(hidden)]
+pub fn pending_transactions(root: &Path) -> Vec<String> {
     let home = super::version::TRANSACTION_CACHE_ROOT;
     let Ok(fs) = Fs::open(root) else {
         return Vec::new();

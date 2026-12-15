@@ -12,9 +12,7 @@ use crate::diagnostics::Diagnostic;
 /// machine identity and registry-owned classification stay `cli.usage`.
 pub fn json_usage_error() -> crate::DomainResult {
     let mut diagnostic = assembled(build("cli.usage", None, None, DataObject::new()));
-    diagnostic
-        .message
-        .push_str(" Use --json-lines instead of --json with watch.");
+    diagnostic.append_message(" Use --json-lines instead of --json with watch.");
     crate::DomainResult::invalid(
         crate::diagnostics::DiagnosticSet::try_from_unsorted(
             vec![diagnostic],

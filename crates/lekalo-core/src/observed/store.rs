@@ -53,7 +53,8 @@ pub(crate) fn is_confined_segment(segment: &str) -> bool {
 /// first — `.`/`..`/absolute/separator-bearing segments never become
 /// filesystem components at all, so an untrusted journal or document
 /// path cannot walk outside the project root through this primitive.
-pub(crate) fn write_confined(
+#[doc(hidden)]
+pub fn write_confined(
     root: &Path,
     relative_dir: &str,
     name: &str,

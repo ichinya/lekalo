@@ -81,7 +81,8 @@ pub mod reasons {
 /// The shared support gate behind load phase 6b: `Some` when the loaded
 /// Model version must fail closed (retired or unregistered), `None` when it
 /// is supported or deprecated (still fully usable).
-pub(crate) fn gate_loaded_model_version(version: ModelVersion) -> Option<DomainResult> {
+#[doc(hidden)]
+pub fn gate_loaded_model_version(version: ModelVersion) -> Option<DomainResult> {
     let registry = match VersionRegistry::embedded() {
         Ok(registry) => registry,
         Err(_) => {
@@ -117,7 +118,8 @@ pub(crate) fn gate_loaded_model_version(version: ModelVersion) -> Option<DomainR
 /// `Some("versioning.recovery-required")` while a durable migration journal
 /// or runtime migration lock exists under `.lekalo/cache/migrations`; every
 /// reader fails closed until the next explicit migrate operation recovers.
-pub(crate) fn migration_recovery_code(fs: &Fs) -> Option<&'static str> {
+#[doc(hidden)]
+pub fn migration_recovery_code(fs: &Fs) -> Option<&'static str> {
     const HOME: &str = ".lekalo/cache/migrations";
     if let Ok(crate::project_fs::EntryType::File) = fs.entry_type(HOME, "active.lock") {
         return Some(reasons::RECOVERY_REQUIRED);

@@ -383,17 +383,7 @@ pub(crate) fn is_provider_contract(text: &str) -> bool {
 
 /// One lowercase name segment: letter first, letters/digits/hyphens after.
 pub(crate) fn is_lower_name(name: &str) -> bool {
-    let mut bytes = name.bytes();
-    match bytes.next() {
-        Some(first) => {
-            first.is_ascii_lowercase() && name.len() <= 32 && bytes.all(is_lower_name_byte)
-        }
-        None => false,
-    }
-}
-
-fn is_lower_name_byte(byte: u8) -> bool {
-    byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
+    crate::classification::types::is_lower_name(name)
 }
 
 fn is_name_byte(byte: u8) -> bool {

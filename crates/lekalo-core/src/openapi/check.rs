@@ -234,7 +234,7 @@ mod tests {
         );
         assert!(!report.is_conformant());
         let set = report.diagnostics();
-        let ids: Vec<&str> = set.as_slice().iter().map(|d| d.id.as_str()).collect();
+        let ids: Vec<&str> = set.as_slice().iter().map(|d| d.id()).collect();
         assert!(ids.contains(&"openapi.drift"));
         assert!(ids.contains(&"openapi.merge-conflict"));
         assert!(ids.contains(&"openapi.binding-unresolved"));

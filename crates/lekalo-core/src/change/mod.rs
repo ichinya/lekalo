@@ -25,7 +25,8 @@ mod planning;
 pub mod policy;
 pub mod receipt;
 pub mod request;
-pub(crate) mod source_fix;
+#[doc(hidden)]
+pub mod source_fix;
 mod symbol_move;
 pub mod transaction;
 pub mod version;
@@ -762,7 +763,8 @@ pub fn apply_prepared(
 
 /// The fix service adds its originating-diagnostic oracle inside the same
 /// journal/custody commit window. Only in-crate owners can supply this hook.
-pub(crate) fn apply_with_validation(
+#[doc(hidden)]
+pub fn apply_with_validation(
     prepared: &PreparedChange,
     options: &ApplyOptions,
     validate: &dyn Fn(&crate::loader::ProjectLoad) -> Result<(), ChangeError>,
@@ -3916,7 +3918,8 @@ fn change_mutation_refusal(refusal: crate::project_writer::MutationRefusal) -> C
 
 /// The loader-facing barrier: `Some("change.recovery-required")` while a
 /// change journal exists under the project cache.
-pub(crate) fn recovery_barrier_code(fs: &crate::project_fs::Fs) -> Option<&'static str> {
+#[doc(hidden)]
+pub fn recovery_barrier_code(fs: &crate::project_fs::Fs) -> Option<&'static str> {
     transaction::recovery_barrier_code(fs)
 }
 

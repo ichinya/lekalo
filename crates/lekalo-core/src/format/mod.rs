@@ -12,7 +12,8 @@ pub(crate) mod policy;
 pub(crate) mod render;
 pub(crate) mod semantic;
 pub(crate) mod syntax;
-pub(crate) mod transaction;
+#[doc(hidden)]
+pub mod transaction;
 pub(crate) mod trivia;
 pub mod wire;
 
@@ -616,7 +617,8 @@ fn dispatch(request: &FormatRequest, planned: Planned) -> DomainResult {
 /// Pure safe-fix lowering over the caller's exact snapshot. Reuses the
 /// formatter's structured syntax/trivia renderer and full semantic oracle;
 /// lossy comments are never authorized by a safe recipe.
-pub(crate) fn fix_candidates(
+#[doc(hidden)]
+pub fn fix_candidates(
     load: &crate::loader::ProjectLoad,
 ) -> Result<Vec<(String, Vec<u8>)>, DomainResult> {
     let policy = Policy::embedded().map_err(|_| policy_failure())?;

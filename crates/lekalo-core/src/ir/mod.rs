@@ -803,7 +803,8 @@ pub struct SourceMap {
 impl SourceMap {
     /// Assemble from decoded `(pointer, path, semantic id, span)` records,
     /// sorted by `(path, pointer, startByte)`.
-    pub(crate) fn new(mut entries: Vec<SourceMapEntry>) -> Self {
+    #[doc(hidden)]
+    pub fn new(mut entries: Vec<SourceMapEntry>) -> Self {
         entries.sort_by(|left, right| {
             (left.path.clone(), left.pointer.clone(), left.start.byte).cmp(&(
                 right.path.clone(),
@@ -828,22 +829,26 @@ impl SourceMap {
 /// Test-only constructors for the closed newtype surface. Compiled
 /// exclusively under `cargo test`; never part of the IR contract and
 /// never reachable from release builds.
-#[cfg(test)]
-pub(crate) mod test_support {
+#[cfg(any(test, feature = "test-hooks"))]
+#[doc(hidden)]
+pub mod test_support {
     impl super::SymbolId {
-        pub(crate) fn of(text: &str) -> Self {
+        #[doc(hidden)]
+        pub fn of(text: &str) -> Self {
             Self(text.to_owned())
         }
     }
 
     impl super::FieldName {
-        pub(crate) fn of(text: &str) -> Self {
+        #[doc(hidden)]
+        pub fn of(text: &str) -> Self {
             Self(text.to_owned())
         }
     }
 
     impl super::EndpointPath {
-        pub(crate) fn of(text: &str) -> Self {
+        #[doc(hidden)]
+        pub fn of(text: &str) -> Self {
             Self(text.to_owned())
         }
     }

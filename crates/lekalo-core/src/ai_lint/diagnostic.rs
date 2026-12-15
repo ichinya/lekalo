@@ -57,7 +57,7 @@ pub fn finding(f: &Finding) -> Diagnostic {
     let mut d = build(&f.rule_id, f.semantic_symbol.known().cloned(), None, data)
         .expect("embedded AI lint rule");
     if f.severity == "info" {
-        d.severity = crate::diagnostics::types::Severity::Info;
+        d.set_severity(crate::diagnostics::types::Severity::Info);
     }
     d
 }

@@ -47,7 +47,8 @@ fn registry_failure() -> LockFailure {
     ))
 }
 
-pub(crate) fn embedded_registry() -> Result<&'static VersionRegistry, LockFailure> {
+#[doc(hidden)]
+pub fn embedded_registry() -> Result<&'static VersionRegistry, LockFailure> {
     VersionRegistry::embedded().map_err(|_| registry_failure())
 }
 
@@ -297,7 +298,8 @@ impl LockService {
         result
     }
 
-    pub(crate) fn request_at(root: &Path) -> Result<ResolutionRequest, LockFailure> {
+    #[doc(hidden)]
+    pub fn request_at(root: &Path) -> Result<ResolutionRequest, LockFailure> {
         let registry = embedded_registry()?;
         let model =
             crate::loader::load_validated_root(root.to_path_buf()).map_err(LockFailure::Loader)?;
@@ -307,7 +309,8 @@ impl LockService {
     /// The caller request extended with every component identity the
     /// lock itself pins, in canonical id order. Verification against a
     /// present lock is request-currency of the lock's own resolution.
-    pub(crate) fn merge_locked_identities(
+    #[doc(hidden)]
+    pub fn merge_locked_identities(
         request: &ResolutionRequest,
         lock: &Lockfile,
     ) -> ResolutionRequest {

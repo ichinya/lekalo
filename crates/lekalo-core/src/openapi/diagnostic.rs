@@ -202,7 +202,7 @@ mod tests {
             symbol: "planner.focus_task".to_owned(),
         }]);
         assert_eq!(set.as_slice().len(), 1);
-        assert_eq!(set.as_slice()[0].id.as_str(), "openapi.projection-partial");
+        assert_eq!(set.as_slice()[0].id(), "openapi.projection-partial");
         assert_eq!(set.reason_ids(), vec!["openapi.projection-partial"]);
     }
 

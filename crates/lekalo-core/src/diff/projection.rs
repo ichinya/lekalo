@@ -22,7 +22,8 @@ use std::collections::BTreeMap;
 
 /// One projected field: name, canonical type expression, presence.
 #[derive(Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
-pub(crate) struct FieldProjection {
+#[doc(hidden)]
+pub struct FieldProjection {
     pub name: String,
     pub field_type: String,
     pub required: bool,
@@ -32,7 +33,8 @@ pub(crate) struct FieldProjection {
 /// One projected typed relation: the exact declared cardinality and
 /// semantics between the declaring entity and its target.
 #[derive(Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
-pub(crate) struct RelationProjection {
+#[doc(hidden)]
+pub struct RelationProjection {
     pub id: String,
     pub target: String,
     pub local_fields: Vec<String>,
@@ -47,7 +49,8 @@ pub(crate) struct RelationProjection {
 
 /// One projected secondary-uniqueness declaration.
 #[derive(Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
-pub(crate) struct ConstraintProjection {
+#[doc(hidden)]
+pub struct ConstraintProjection {
     pub id: String,
     pub fields: Vec<String>,
     pub comparison: String,
@@ -57,7 +60,8 @@ pub(crate) struct ConstraintProjection {
 
 /// The semantic payload of one projected definition, per family.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Payload {
+#[doc(hidden)]
+pub enum Payload {
     Project,
     Module {
         imports: Vec<String>,
@@ -118,7 +122,8 @@ pub(crate) enum Payload {
 
 /// The semantic content of one subject: shared members plus the payload.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct SubjectNode {
+#[doc(hidden)]
+pub struct SubjectNode {
     pub family: SubjectFamily,
     pub version: u64,
     pub derived_from: Vec<String>,
@@ -131,13 +136,15 @@ pub(crate) struct SubjectNode {
 /// The whole projection of one side: subjects keyed by their stable
 /// identity, in canonical order.
 #[derive(Clone, Debug, Eq, PartialEq, Default)]
-pub(crate) struct Projection {
+#[doc(hidden)]
+pub struct Projection {
     pub subjects: BTreeMap<Subject, SubjectNode>,
 }
 
 /// The canonical type-expression rendering of a [`TypeRef`]:
 /// `id`, `list<T>`, `optional<T>`.
-pub(crate) fn type_expression(type_ref: &TypeRef) -> String {
+#[doc(hidden)]
+pub fn type_expression(type_ref: &TypeRef) -> String {
     match type_ref {
         TypeRef::Ref(symbol) => symbol.as_str().to_owned(),
         TypeRef::List(inner) => format!("list<{}>", type_expression(inner)),
@@ -193,7 +200,8 @@ fn fields(fields: &[crate::ir::Field]) -> Vec<FieldProjection> {
 
 /// Build the projection of one compiled project, or reject beyond the
 /// subject bound before any comparison runs.
-pub(crate) fn project(compiled: &CompiledProject) -> Result<Projection, usize> {
+#[doc(hidden)]
+pub fn project(compiled: &CompiledProject) -> Result<Projection, usize> {
     let mut subjects = BTreeMap::new();
     if compiled.project.is_some() as usize + compiled.modules.len() + compiled.definitions.len()
         > MAX_COMPARE_SUBJECTS
@@ -376,7 +384,8 @@ pub(crate) fn project(compiled: &CompiledProject) -> Result<Projection, usize> {
 /// The canonical semantic bytes of one projection: every subject in
 /// canonical order, descriptions and provenance absent. This is the
 /// preimage of the semantic digest.
-pub(crate) fn canonical_bytes(projection: &Projection) -> String {
+#[doc(hidden)]
+pub fn canonical_bytes(projection: &Projection) -> String {
     let mut json = String::from("{\"subjects\":[");
     let mut first = true;
     for (subject, node) in &projection.subjects {
