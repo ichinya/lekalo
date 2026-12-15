@@ -31,7 +31,7 @@ version = "1"
 features = ["fs"]
 
 [workspace.dependencies.windows-sys]
-version = "0.61"
+version = "0.101"
 features = ["Win32_Foundation", "Win32_Storage_FileSystem"]
 
 # Keep local builds aligned with CI on disk-limited development hosts.
