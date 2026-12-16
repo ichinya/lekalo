@@ -477,12 +477,12 @@ mod imp {
             Ok(collected)
         }
 
-        pub fn read_file_opt(
+        fn open_regular_file(
             &self,
             logical_dir: &str,
             name: &str,
             max: usize,
-        ) -> Result<Option<Vec<u8>>, FsErrorKind> {
+        ) -> Result<std::fs::File, FsErrorKind> {
             let dir = self.dir_handle(logical_dir)?;
             let before = statat(&dir, name, AtFlags::SYMLINK_NOFOLLOW).map_err(error_of)?;
             if !FileType::from_raw_mode(before.st_mode).is_file() {
@@ -519,23 +519,26 @@ mod imp {
                     found: after.st_size as u64,
                 });
             }
-            read_limited(std::fs::File::from(file), max).map(Some)
+            Ok(std::fs::File::from(file))
         }
-    }
 
-    fn read_limited(file: std::fs::File, max: usize) -> Result<Vec<u8>, FsErrorKind> {
-        use std::io::Read;
-        let mut buffer = Vec::new();
-        file.take((max as u64) + 1)
-            .read_to_end(&mut buffer)
-            .map_err(|_| FsErrorKind::Io)?;
-        if buffer.len() > max {
-            return Err(FsErrorKind::Limit {
-                max,
-                found: buffer.len() as u64,
-            });
+        pub fn read_file_opt(
+            &self,
+            logical_dir: &str,
+            name: &str,
+            max: usize,
+        ) -> Result<Option<Vec<u8>>, FsErrorKind> {
+            super::read_limited(self.open_regular_file(logical_dir, name, max)?, max).map(Some)
         }
-        Ok(buffer)
+
+        pub fn sha256_file_opt(
+            &self,
+            logical_dir: &str,
+            name: &str,
+            max: usize,
+        ) -> Result<Option<String>, FsErrorKind> {
+            super::sha256_limited(self.open_regular_file(logical_dir, name, max)?, max).map(Some)
+        }
     }
 }
 
@@ -543,7 +546,6 @@ mod imp {
 mod imp {
     use super::{metadata_is_link, EntryType, FsErrorKind};
     use std::fs;
-    use std::io::Read;
     use std::path::{Path, PathBuf};
 
     pub struct FsInner {
@@ -682,12 +684,12 @@ mod imp {
             Ok(collected)
         }
 
-        pub fn read_file_opt(
+        fn open_regular_file(
             &self,
             logical_dir: &str,
             name: &str,
             max: usize,
-        ) -> Result<Option<Vec<u8>>, FsErrorKind> {
+        ) -> Result<fs::File, FsErrorKind> {
             let mut component_path = self.inner.directory(logical_dir)?;
             component_path.push(name);
             let before = fs::symlink_metadata(&component_path).map_err(|error| error_of(&error))?;
@@ -717,19 +719,71 @@ mod imp {
                     found: after.len(),
                 });
             }
-            let mut buffer = Vec::new();
-            file.take((max as u64) + 1)
-                .read_to_end(&mut buffer)
-                .map_err(|_| FsErrorKind::Io)?;
-            if buffer.len() > max {
-                return Err(FsErrorKind::Limit {
-                    max,
-                    found: buffer.len() as u64,
-                });
-            }
-            Ok(Some(buffer))
+            Ok(file)
+        }
+
+        pub fn read_file_opt(
+            &self,
+            logical_dir: &str,
+            name: &str,
+            max: usize,
+        ) -> Result<Option<Vec<u8>>, FsErrorKind> {
+            super::read_limited(self.open_regular_file(logical_dir, name, max)?, max).map(Some)
+        }
+
+        pub fn sha256_file_opt(
+            &self,
+            logical_dir: &str,
+            name: &str,
+            max: usize,
+        ) -> Result<Option<String>, FsErrorKind> {
+            super::sha256_limited(self.open_regular_file(logical_dir, name, max)?, max).map(Some)
         }
     }
+}
+
+fn read_limited(file: std::fs::File, max: usize) -> Result<Vec<u8>, FsErrorKind> {
+    use std::io::Read;
+    let hint = file
+        .metadata()
+        .ok()
+        .map(|meta| meta.len().min(max as u64).min(1024 * 1024) as usize)
+        .unwrap_or(0);
+    let mut buffer = Vec::with_capacity(hint);
+    file.take((max as u64) + 1)
+        .read_to_end(&mut buffer)
+        .map_err(|_| FsErrorKind::Io)?;
+    if buffer.len() > max {
+        return Err(FsErrorKind::Limit {
+            max,
+            found: buffer.len() as u64,
+        });
+    }
+    Ok(buffer)
+}
+
+fn sha256_limited(mut file: std::fs::File, max: usize) -> Result<String, FsErrorKind> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut total: u64 = 0;
+    let limit = max as u64;
+    loop {
+        let read = match file.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return Err(FsErrorKind::Io),
+        };
+        total = total.saturating_add(read as u64);
+        if total > limit {
+            return Err(FsErrorKind::Limit { max, found: total });
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(crate::digest::hex(&hasher.finalize()))
 }
 
 use imp::FsInner;
@@ -1748,5 +1802,22 @@ mod grammar_tests {
             path_violation("CACHE.SQLITE-SHM.tmp"),
             Some("structure.path-case")
         );
+    }
+
+    #[test]
+    fn streaming_sha256_matches_in_memory_digest_and_enforces_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let payload: Vec<u8> = (0..(150 * 1024)).map(|i| (i % 251) as u8).collect();
+        std::fs::write(dir.path().join("blob.bin"), &payload).unwrap();
+        let fs = Fs::open(dir.path()).unwrap();
+        let streamed = fs
+            .sha256_file_opt("", "blob.bin", payload.len())
+            .unwrap()
+            .unwrap();
+        assert_eq!(streamed, crate::digest::sha256_hex(&payload));
+        assert!(matches!(
+            fs.sha256_file_opt("", "blob.bin", payload.len() - 1),
+            Err(FsErrorKind::Limit { .. })
+        ));
     }
 }

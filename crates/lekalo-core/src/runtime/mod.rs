@@ -430,13 +430,19 @@ fn executable(project: &Path, name: &str) -> Result<PathBuf> {
 
 fn executable_digest(path: &Path) -> Result<String> {
     let parent = path.parent().ok_or_else(|| error("executable-invalid"))?;
-    Ok(digest(&read(
-        parent,
-        path.file_name()
-            .and_then(|s| s.to_str())
-            .ok_or_else(|| error("executable-invalid"))?,
-        256 * 1024 * 1024,
-    )?))
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| error("executable-invalid"))?;
+    if !config::relative(name) {
+        return Err(error("path-invalid"));
+    }
+    let hex = crate::project_fs::Fs::open(parent)
+        .map_err(|_| error("directory-unreadable"))?
+        .sha256_file_opt("", name, 256 * 1024 * 1024)
+        .map_err(|_| error("file-unreadable"))?
+        .ok_or_else(|| error("file-missing"))?;
+    Ok(format!("sha256:{hex}"))
 }
 
 fn pin_command(
@@ -480,13 +486,18 @@ fn pin_command(
     Ok((command, files))
 }
 
-fn verify_runtime(pin: &RuntimePin) -> Result<()> {
+fn verify_pin_package(pin: &RuntimePin) -> Result<()> {
     if pin.command.is_empty() || !pin.files.contains_key(&pin.command[0]) || pin.files.len() > 2 {
         return Err(error("runtime-lock-invalid"));
     }
     if let Some(package) = &pin.package {
         package::verify(package)?;
     }
+    Ok(())
+}
+
+fn verify_runtime(pin: &RuntimePin) -> Result<()> {
+    verify_pin_package(pin)?;
     verify_executables(&pin.files)
 }
 
@@ -607,6 +618,71 @@ fn describe_service(
     Ok(d)
 }
 
+const PURE_RPC_CACHE_LIMIT: usize = 512;
+
+fn is_cacheable_service_operation(operation: &str) -> bool {
+    matches!(
+        operation,
+        "managed.layout"
+            | "managed.nativeSymbol"
+            | "managed.render"
+            | "managed.inspectAdapter"
+            | "managed.inspectBinding"
+            | "discovery.describe"
+    )
+}
+
+fn pure_rpc_cache_key(
+    command: &[String],
+    files: &BTreeMap<String, String>,
+    package: Option<&package::Package>,
+    operation: &str,
+    input: &Value,
+    source: Option<&[u8]>,
+) -> String {
+    let payload = json!({
+        "command": command,
+        "files": files,
+        "package": package.map(|p| p.digest.as_str()),
+        "operation": operation,
+        "input": input,
+        "source": source.map(digest),
+    });
+    digest(&serde_json::to_vec(&payload).unwrap())
+}
+
+fn pure_rpc_cache() -> &'static Mutex<HashMap<String, Value>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Value>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn describe_service_cached(
+    root: &Path,
+    command: &[String],
+    files: &BTreeMap<String, String>,
+    package: Option<&package::Package>,
+) -> Result<Description> {
+    let key = pure_rpc_cache_key(command, files, package, "describe", &json!({}), None);
+    if let Ok(guard) = pure_rpc_cache().lock() {
+        if let Some(hit) = guard.get(&key) {
+            if let Ok(description) = serde_json::from_value::<Description>(hit.clone()) {
+                return Ok(description);
+            }
+        }
+    }
+    let description = describe_service(root, command, package)?;
+    verify_executables(files)?;
+    if let Ok(serialized) = serde_json::to_value(&description) {
+        if let Ok(mut guard) = pure_rpc_cache().lock() {
+            if guard.len() >= PURE_RPC_CACHE_LIMIT {
+                guard.clear();
+            }
+            guard.insert(key, serialized);
+        }
+    }
+    Ok(description)
+}
+
 fn describe(
     root: &Path,
     command: &[String],
@@ -620,8 +696,7 @@ fn describe(
 }
 fn service_pin(root: &Path, id: &str, source: &config::Source) -> Result<RuntimePin> {
     let session = Session::new(root, source)?;
-    let (command, files) = pin_command(root, &session.command, session.package.as_ref())?;
-    let description = describe_service(root, &command, session.package.as_ref())?;
+    let description = describe_service(root, &session.command, session.package.as_ref())?;
     services::check_role(id, &description)?;
     if session.package.as_ref().is_some_and(|p| {
         p.manifest.id != description.id || p.manifest.version != description.version
@@ -629,8 +704,8 @@ fn service_pin(root: &Path, id: &str, source: &config::Source) -> Result<Runtime
         return Err(error("runtime-identity-mismatch"));
     }
     let pin = RuntimePin {
-        command,
-        files,
+        command: session.command,
+        files: session.files,
         description,
         package: session.package,
     };
@@ -1373,11 +1448,12 @@ impl Session {
     }
     /// Perform a bounded exchange in an empty strict sandbox.
     pub fn invoke(&self, operation: &str, input: Value) -> Result<Value> {
-        self.invoke_with_source(operation, input, None)
+        self.invoke_checked(None, operation, input, None)
     }
 
-    fn invoke_with_source(
+    fn invoke_checked(
         &self,
+        pin: Option<&RuntimePin>,
         operation: &str,
         input: Value,
         source: Option<&[u8]>,
@@ -1385,7 +1461,27 @@ impl Session {
         if !config::token(operation) {
             return Err(error("operation-invalid"));
         }
+        if let Some(pin) = pin {
+            verify_pin_package(pin)?;
+        }
         verify_executables(&self.files)?;
+        let cache_key = is_cacheable_service_operation(operation).then(|| {
+            pure_rpc_cache_key(
+                &self.command,
+                &self.files,
+                self.package.as_ref(),
+                operation,
+                &input,
+                source,
+            )
+        });
+        if let Some(key) = &cache_key {
+            if let Ok(guard) = pure_rpc_cache().lock() {
+                if let Some(hit) = guard.get(key) {
+                    return Ok(hit.clone());
+                }
+            }
+        }
         let result = exchange(
             &self.root,
             &self.command,
@@ -1395,7 +1491,18 @@ impl Session {
             source,
         )?;
         // Do not accept a response across a concurrent provider replacement.
+        if let Some(pin) = pin {
+            verify_pin_package(pin)?;
+        }
         verify_executables(&self.files)?;
+        if let Some(key) = cache_key {
+            if let Ok(mut guard) = pure_rpc_cache().lock() {
+                if guard.len() >= PURE_RPC_CACHE_LIMIT {
+                    guard.clear();
+                }
+                guard.insert(key, result.clone());
+            }
+        }
         Ok(result)
     }
 }
@@ -1504,6 +1611,91 @@ mod review_regressions {
         assert_eq!(
             std::fs::read(root.path().join(config::LOCK)).unwrap(),
             bytes
+        );
+    }
+
+    #[test]
+    fn pure_rpc_cache_key_binds_verified_files_input_and_source() {
+        let cmd = vec!["node".to_owned(), "render.cjs".to_owned()];
+        let files_a = BTreeMap::from([
+            ("node".to_owned(), digest(b"node-v1")),
+            ("render.cjs".to_owned(), digest(b"script-v1")),
+        ]);
+        let files_b = BTreeMap::from([
+            ("node".to_owned(), digest(b"node-v1")),
+            ("render.cjs".to_owned(), digest(b"script-v2")),
+        ]);
+        let k1 = pure_rpc_cache_key(&cmd, &files_a, None, "managed.layout", &json!({}), None);
+        let k2 = pure_rpc_cache_key(&cmd, &files_a, None, "managed.layout", &json!({}), None);
+        assert_eq!(k1, k2);
+        assert_ne!(
+            k1,
+            pure_rpc_cache_key(&cmd, &files_b, None, "managed.layout", &json!({}), None)
+        );
+        assert_ne!(
+            pure_rpc_cache_key(
+                &cmd,
+                &files_a,
+                None,
+                "managed.inspectBinding",
+                &json!({"path":"a.ts"}),
+                Some(b"export function a() {}"),
+            ),
+            pure_rpc_cache_key(
+                &cmd,
+                &files_a,
+                None,
+                "managed.inspectBinding",
+                &json!({"path":"a.ts"}),
+                Some(b"export function b() {}"),
+            )
+        );
+        assert!(is_cacheable_service_operation("managed.render"));
+        assert!(is_cacheable_service_operation("managed.inspectAdapter"));
+        assert!(is_cacheable_service_operation("discovery.describe"));
+        assert!(!is_cacheable_service_operation("discovery.inspect"));
+        assert!(!is_cacheable_service_operation("check"));
+    }
+
+    #[test]
+    fn executable_digest_matches_streamed_bytes_and_refuses_tampered_cached_call() {
+        let root = tempfile::tempdir().unwrap();
+        let entry = root.path().join("entry.bin");
+        let payload: Vec<u8> = (0..(96 * 1024)).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&entry, &payload).unwrap();
+        assert_eq!(executable_digest(&entry).unwrap(), digest(&payload));
+
+        // Even if an entry exists in the pure RPC cache for a session's original
+        // digests, replacing the executable on disk must still refuse before cache hit.
+        let program = root.path().join("provider");
+        std::fs::write(&program, b"original-bin").unwrap();
+        let source = config::Source::Executable(config::Executable {
+            command: vec![program.to_string_lossy().into_owned(), "entry.bin".into()],
+        });
+        let session = Session::new(root.path(), &source).unwrap();
+        let key = pure_rpc_cache_key(
+            &session.command,
+            &session.files,
+            None,
+            "managed.layout",
+            &json!({}),
+            None,
+        );
+        pure_rpc_cache()
+            .lock()
+            .unwrap()
+            .insert(key, json!({"cached": true}));
+        assert_eq!(
+            session.invoke("managed.layout", json!({})).unwrap(),
+            json!({"cached": true})
+        );
+        std::fs::write(&program, b"tampered-bin").unwrap();
+        assert_eq!(
+            session
+                .invoke("managed.layout", json!({}))
+                .unwrap_err()
+                .detail,
+            "runtime-changed"
         );
     }
 }

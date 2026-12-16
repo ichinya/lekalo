@@ -752,29 +752,52 @@ impl DiscoveryProviders {
         }
         Ok(Self(Vec::new()))
     }
-    fn load_inner(root: &Path) -> runtime::Result<Self> {
-        let mut providers = Vec::new();
-        for provider in runtime::services::selected(root, "discovery")? {
-            let descriptor: DiscoveryDescriptor = serde_json::from_value(provider.invoke(
-                "discovery.describe",
-                json!({"schema":"lekalo/discovery/v1"}),
-            )?)
-            .map_err(|_| runtime::error("discovery-descriptor"))?;
-            if descriptor.schema != "lekalo/discovery/v1"
-                || descriptor.files.len() > 64
-                || descriptor.reads.len() > 64
-                || descriptor.files.iter().any(|p| {
-                    p.contains('/') || scope::protected(p) || scope::path_violation(p).is_some()
-                })
-                || descriptor
-                    .reads
-                    .iter()
-                    .any(|p| !descriptor.files.contains(p))
-            {
-                return Err(runtime::error("discovery-descriptor"));
-            }
-            providers.push((provider, descriptor));
+    fn describe_provider(
+        provider: runtime::services::Service,
+    ) -> runtime::Result<(runtime::services::Service, DiscoveryDescriptor)> {
+        let descriptor: DiscoveryDescriptor = serde_json::from_value(provider.invoke(
+            "discovery.describe",
+            json!({"schema":"lekalo/discovery/v1"}),
+        )?)
+        .map_err(|_| runtime::error("discovery-descriptor"))?;
+        if descriptor.schema != "lekalo/discovery/v1"
+            || descriptor.files.len() > 64
+            || descriptor.reads.len() > 64
+            || descriptor.files.iter().any(|p| {
+                p.contains('/') || scope::protected(p) || scope::path_violation(p).is_some()
+            })
+            || descriptor
+                .reads
+                .iter()
+                .any(|p| !descriptor.files.contains(p))
+        {
+            return Err(runtime::error("discovery-descriptor"));
         }
+        Ok((provider, descriptor))
+    }
+    fn load_inner(root: &Path) -> runtime::Result<Self> {
+        let selected = runtime::services::selected(root, "discovery")?;
+        if selected.len() <= 1 {
+            let providers = selected
+                .into_iter()
+                .map(Self::describe_provider)
+                .collect::<runtime::Result<Vec<_>>>()?;
+            return Ok(Self(providers));
+        }
+        let providers = std::thread::scope(|scope| {
+            let handles: Vec<_> = selected
+                .into_iter()
+                .map(|provider| scope.spawn(move || Self::describe_provider(provider)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|handle| {
+                    handle
+                        .join()
+                        .unwrap_or_else(|_| Err(runtime::error("runtime-execution-failed")))
+                })
+                .collect::<runtime::Result<Vec<_>>>()
+        })?;
         Ok(Self(providers))
     }
     fn filenames(&self) -> BTreeSet<String> {
@@ -793,9 +816,9 @@ impl DiscoveryProviders {
         paths: &[String],
         read: impl Fn(&str) -> Option<Vec<u8>>,
     ) -> runtime::Result<DiscoveryData> {
-        let mut combined = DiscoveryData::default();
+        let mut jobs = Vec::new();
         for (provider, descriptor) in &self.0 {
-            let selected: Vec<_> = paths
+            let selected: Vec<&String> = paths
                 .iter()
                 .filter(|p| {
                     p.rsplit('/')
@@ -827,11 +850,44 @@ impl DiscoveryProviders {
                     .and_then(|b| runtime::config::value(b).ok());
                 files.push(json!({"path":path,"content":bytes.and_then(|b|String::from_utf8(b).ok()),"value":parsed}));
             }
-            let data: DiscoveryData = serde_json::from_value(provider.invoke(
-                "discovery.inspect",
+            jobs.push((
+                provider,
+                selected,
                 json!({"schema":"lekalo/discovery/v1","files":files}),
-            )?)
-            .map_err(|_| runtime::error("discovery-response"))?;
+            ));
+        }
+        let responses: Vec<(Vec<&String>, runtime::Result<serde_json::Value>)> = if jobs.len() <= 1
+        {
+            jobs.into_iter()
+                .map(|(provider, selected, payload)| {
+                    (selected, provider.invoke("discovery.inspect", payload))
+                })
+                .collect()
+        } else {
+            std::thread::scope(|scope| {
+                let handles: Vec<_> = jobs
+                    .into_iter()
+                    .map(|(provider, selected, payload)| {
+                        let handle =
+                            scope.spawn(move || provider.invoke("discovery.inspect", payload));
+                        (selected, handle)
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|(selected, handle)| {
+                        let response = handle
+                            .join()
+                            .unwrap_or_else(|_| Err(runtime::error("runtime-execution-failed")));
+                        (selected, response)
+                    })
+                    .collect()
+            })
+        };
+        let mut combined = DiscoveryData::default();
+        for (selected, response) in responses {
+            let data: DiscoveryData = serde_json::from_value(response?)
+                .map_err(|_| runtime::error("discovery-response"))?;
             if !data.admitted(&selected) {
                 return Err(runtime::error("discovery-response"));
             }
