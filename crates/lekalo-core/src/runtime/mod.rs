@@ -7,8 +7,9 @@ pub mod sql;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
 pub const PROTOCOL: &str = "lekalo/runtime/v1";
 pub const RULES_API: &str = "lekalo/contract-rules/v1";
@@ -283,7 +284,7 @@ fn rules(package: &package::Package) -> Result<Rules> {
     Ok(rules)
 }
 
-pub(crate) fn schema(value: &Value) -> Result<jsonschema::Validator> {
+pub(crate) fn schema(value: &Value) -> Result<Arc<jsonschema::Validator>> {
     compile_schema(value).map_err(|reason| match reason {
         SchemaError::Invalid => error("rules-schema-invalid"),
         _ => error("rules-schema-reference"),
@@ -299,9 +300,11 @@ pub(crate) enum SchemaError {
     Invalid,
 }
 
+const SCHEMA_CACHE_LIMIT: usize = 256;
+
 pub(crate) fn compile_schema(
     value: &Value,
-) -> std::result::Result<jsonschema::Validator, SchemaError> {
+) -> std::result::Result<Arc<jsonschema::Validator>, SchemaError> {
     use std::result::Result;
     fn admit(value: &Value) -> Result<(), SchemaError> {
         match value {
@@ -374,10 +377,28 @@ pub(crate) fn compile_schema(
     }
 
     admit(value)?;
-    jsonschema::draft202012::options()
-        .with_retriever(ProjectOnly)
-        .build(value)
-        .map_err(|_| SchemaError::Invalid)
+    let key =
+        crate::digest::sha256_hex(&serde_json::to_vec(value).map_err(|_| SchemaError::Invalid)?);
+    static CACHE: OnceLock<Mutex<HashMap<String, Arc<jsonschema::Validator>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some(hit) = guard.get(&key) {
+            return Ok(Arc::clone(hit));
+        }
+    }
+    let compiled = Arc::new(
+        jsonschema::draft202012::options()
+            .with_retriever(ProjectOnly)
+            .build(value)
+            .map_err(|_| SchemaError::Invalid)?,
+    );
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= SCHEMA_CACHE_LIMIT {
+            guard.clear();
+        }
+        guard.insert(key, Arc::clone(&compiled));
+    }
+    Ok(compiled)
 }
 
 fn executable(project: &Path, name: &str) -> Result<PathBuf> {
@@ -1436,6 +1457,11 @@ mod review_regressions {
         ] {
             assert!(schema(&value).is_err());
         }
+        let sample =
+            json!({"type":"object","required":["ok"],"properties":{"ok":{"type":"boolean"}}});
+        let first = schema(&sample).unwrap();
+        let second = schema(&sample).unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
     }
 
     #[test]

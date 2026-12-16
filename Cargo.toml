@@ -58,3 +58,8 @@ opt-level = 3
 
 [profile.test.package.sha2]
 opt-level = 3
+
+# Keep release binaries compact and fast across all five publication targets.
+[profile.release]
+strip = "symbols"
+lto = "thin"

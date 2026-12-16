@@ -1,6 +1,7 @@
 //! Project admission and persistence of provider-defined scan facts.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -51,7 +52,7 @@ struct Pin {
 struct Provider {
     id: String,
     pin: Pin,
-    validator: jsonschema::Validator,
+    validator: Arc<jsonschema::Validator>,
     binding: Option<Rule>,
 }
 

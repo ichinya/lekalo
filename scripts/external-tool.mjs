@@ -2,7 +2,7 @@
 // Development/test tools live in their own repositories. No source snapshots
 // are written into the host repository or compiled into its production binary.
 import {execFileSync, spawnSync} from 'node:child_process';
-import {appendFileSync, constants, copyFileSync, chmodSync, existsSync, mkdirSync, lstatSync, readFileSync, realpathSync, symlinkSync} from 'node:fs';
+import {appendFileSync, constants, copyFileSync, chmodSync, existsSync, mkdirSync, lstatSync, readFileSync, realpathSync, rmSync, symlinkSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
@@ -18,18 +18,34 @@ export function externalRoot(name) {
   const cache = process.env.LEKALO_EXTERNAL_TOOL_CACHE ?? join(homedir(), '.cache/lekalo/development');
   const root = join(cache, name, pin.commit);
   const git = args => execFileSync('git', ['-c', `core.hooksPath=${join(cache,'.disabled-hooks')}`, ...args], {encoding:'utf8', stdio:['ignore','pipe','pipe']}).trim();
+  const sleepMs = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
   if (!existsSync(join(root, '.git'))) {
     mkdirSync(dirname(root), {recursive:true});
+    const remote = /^https?:\/\//.test(pin.repository);
+    const maxAttempts = remote ? 3 : 1;
     // Artifact and source locks hash repository bytes on every host. Persist
     // this on the clone so Windows user settings cannot rewrite LF as CRLF.
-    git(['clone','--no-checkout','--config','core.autocrlf=false','--config','core.eol=lf','--',pin.repository,root]);
-    // A cross-repository PR pin can outlive its branch after a squash merge.
-    try {
-      git(['-C', root, 'cat-file', '-e', pin.commit + '^{commit}']);
-    } catch {
-      git(['-C', root, 'fetch', '--no-tags', 'origin', pin.commit]);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        rmSync(root, {recursive:true, force:true});
+        const cloneArgs = ['clone','--no-checkout','--config','core.autocrlf=false','--config','core.eol=lf'];
+        if (remote) cloneArgs.push('--filter=blob:none');
+        cloneArgs.push('--', pin.repository, root);
+        git(cloneArgs);
+        // A cross-repository PR pin can outlive its branch after a squash merge.
+        try {
+          git(['-C', root, 'cat-file', '-e', pin.commit + '^{commit}']);
+        } catch {
+          git(['-C', root, 'fetch', '--no-tags', 'origin', pin.commit]);
+        }
+        git(['-C', root, 'checkout', '--detach', pin.commit]);
+        break;
+      } catch (err) {
+        rmSync(root, {recursive:true, force:true});
+        if (attempt >= maxAttempts) throw err;
+        sleepMs(attempt * 2000);
+      }
     }
-    git(['-C',root,'checkout','--detach',pin.commit]);
   }
   if (git(['-C',root,'rev-parse','HEAD']) !== pin.commit || git(['-C',root,'status','--porcelain','--untracked-files=no'])) throw new Error(`Tool cache is not the pinned clean checkout: ${name}`);
   return root;

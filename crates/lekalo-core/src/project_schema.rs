@@ -1,6 +1,7 @@
 //! Confined, offline project-owned JSON Schema registry.
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::Value;
 
@@ -84,7 +85,7 @@ pub struct Registry {
 #[derive(Debug)]
 struct Schema {
     digest: Sha256Digest,
-    validator: jsonschema::Validator,
+    validator: Arc<jsonschema::Validator>,
 }
 
 impl Registry {
@@ -174,7 +175,7 @@ impl Registry {
     }
 }
 
-fn compile(bytes: &[u8]) -> Result<jsonschema::Validator> {
+fn compile(bytes: &[u8]) -> Result<Arc<jsonschema::Validator>> {
     let text = std::str::from_utf8(bytes).map_err(|_| RegistryError::Invalid)?;
     let document = frontends::json::parse(text, &LineIndex::new(text)).map_err(|diagnostics| {
         if diagnostics
