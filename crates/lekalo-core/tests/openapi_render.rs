@@ -6,7 +6,6 @@
 //! and nothing outside the committed fixtures is read.
 
 use std::path::Path;
-use std::sync::Mutex;
 
 use lekalo_core::error_contract::ErrorRegistry;
 use lekalo_core::ir::{compile, CompiledProject};
@@ -15,7 +14,7 @@ use lekalo_core::openapi::{render, DocumentVersion, RenderConfig};
 use lekalo_core::query_model::QueryModelAttachment;
 use lekalo_core::transport_http::{validate, CapabilityMap, TransportDocument, ValidationContext};
 
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

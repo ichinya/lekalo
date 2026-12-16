@@ -5,7 +5,6 @@
 //! variant, contribution facts, and the #23 scenario-assertion seam.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use lekalo_core::authorization::{
     ActorType, Decision, DenyReason, Document, Evaluation, FieldAccess, Literal, Principal,
@@ -15,7 +14,7 @@ use lekalo_core::loader::{normalize_model, LoadSelection};
 use serde_json::{json, Value as Json};
 
 /// Serializes every test that changes the process working directory.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 const FIXTURE_ROOT: &str = "tests/fixtures/authorization";
 const GOLDEN: &str = "tests/fixtures/authorization/golden/planner.canonical.json";

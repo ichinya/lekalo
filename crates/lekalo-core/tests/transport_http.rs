@@ -7,7 +7,6 @@
 //! fixtures is read.
 
 use std::path::Path;
-use std::sync::Mutex;
 
 use lekalo_core::error_contract::ErrorRegistry;
 use lekalo_core::ir::{compile, CompiledProject};
@@ -17,7 +16,7 @@ use lekalo_core::transport_http::{
     compare, validate, CapabilityMap, TransportDocument, ValidationContext,
 };
 
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

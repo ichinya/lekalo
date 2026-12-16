@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+autotests = false
 
 [dependencies]
 lekalo-kernel.workspace = true
@@ -20,3 +21,47 @@ semver.workspace = true
 jsonschema.workspace = true
 rusqlite.workspace = true
 tempfile.workspace = true
+
+[[test]]
+name = "client_sdk"
+path = "tests/client_sdk.rs"
+
+[[test]]
+name = "init_adopt_boundary"
+path = "tests/init_adopt_boundary.rs"
+
+[[test]]
+name = "kernel_boundary"
+path = "tests/kernel_boundary.rs"
+
+[[test]]
+name = "mcp"
+path = "tests/mcp.rs"
+
+[[test]]
+name = "requirements"
+path = "tests/requirements.rs"
+
+[[test]]
+name = "target_protocol_boundaries"
+path = "tests/target_protocol_boundaries.rs"
+
+[[test]]
+name = "target_protocol_security"
+path = "tests/target_protocol_security.rs"
+
+[[test]]
+name = "target_transport_unix"
+path = "tests/target_transport_unix.rs"
+
+[[test]]
+name = "trace_assessment"
+path = "tests/trace_assessment.rs"
+
+[[test]]
+name = "core_suite"
+path = "tests/core_suite.rs"
+
+[[test]]
+name = "core_cwd_suite"
+path = "tests/core_cwd_suite.rs"

@@ -6,7 +6,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use lekalo_core::loader::LoadSelection;
 use lekalo_core::nfr::{
@@ -20,7 +19,7 @@ const ATTACHMENT: &str = "nfr.attachment.json";
 const EVIDENCE_EU: &str = "nfr-evidence.staging-eu.json";
 const EVIDENCE_US: &str = "nfr-evidence.staging-us.json";
 
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

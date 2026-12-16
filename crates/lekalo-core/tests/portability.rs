@@ -17,13 +17,12 @@ use lekalo_core::portability::{
 use lekalo_core::target_profile::{document as profile_document, resolution as profile_resolution};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 const FIXTURE: &str = "tests/fixtures/portability/planner";
 const EVIDENCE: &str = "tests/fixtures/portability/planner/reports/portability-evidence.json";
 
 /// Serializes every test that changes the process working directory.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

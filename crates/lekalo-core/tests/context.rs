@@ -12,7 +12,6 @@ use lekalo_core::context::{plan, Capsule, CapsuleScope};
 use lekalo_core::ir::compile;
 use lekalo_core::loader::{normalize_model, LoadSelection};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 const FIXTURE: &str = "tests/fixtures/context/planner";
 
@@ -20,7 +19,7 @@ const FIXTURE: &str = "tests/fixtures/context/planner";
 const MAX_BUDGET: u64 = lekalo_core::context::version::MAX_BUDGET_TOKENS;
 
 /// Serializes every test that changes the process working directory.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

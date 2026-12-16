@@ -15,13 +15,12 @@ use lekalo_core::effects::{
 use lekalo_core::ir::{compile, CompiledProject};
 use lekalo_core::loader::{normalize_model, LoadSelection};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 const FIXTURE: &str = "tests/fixtures/effects/planner";
 const GOLDEN: &str = "tests/fixtures/effects/golden/planner.effects.json";
 
 /// Serializes every test that changes the process working directory.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

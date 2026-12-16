@@ -10,12 +10,11 @@ use lekalo_core::loader::{normalize_model, LoadSelection};
 use lekalo_core::lockfile::types::Sha256Digest;
 use lekalo_core::scenario::id::SemanticId;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 const FIXTURE: &str = "tests/fixtures/effects/planner";
 
 /// Serializes every test that changes the process working directory.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -9,7 +9,6 @@ use lekalo_core::loader::{normalize_model, LoadSelection};
 use lekalo_core::observed;
 use lekalo_core::observed::types::{BindingState, BindingStatus};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 const TASK_DOMAIN: &str = "tests/fixtures/observed/task-domain";
 const INITIAL_SCAN: &str = "tests/fixtures/observed/task-domain/scans/initial.json";
@@ -18,7 +17,7 @@ const SIGNATURE_DRIFT_SCAN: &str = "tests/fixtures/observed/task-domain/scans/si
 const SIGNATURE_RESCAN: &str = "tests/fixtures/observed/task-domain/scans/signature-rescan.json";
 
 /// Serializes tests that change the process working directory.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

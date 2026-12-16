@@ -9,14 +9,13 @@ use lekalo_core::observed;
 use lekalo_core::observed::bindings;
 use lekalo_core::observed::types::{BindingState, BindingStatus};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 const APP: &str = "tests/fixtures/bindings/app";
 const APP_SCAN: &str = "tests/fixtures/bindings/scans/app.scan.v1_1_0.json";
 const AMBIGUOUS_SCAN: &str = "tests/fixtures/bindings/scans/app-ambiguous.scan.v1_1_0.json";
 
 /// Serializes tests that change the process working directory.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

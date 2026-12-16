@@ -211,9 +211,8 @@ fn graph_cross_validation_accepts_real_edges_and_rejects_foreign_ones() {
     use lekalo_core::ir::compile;
     use lekalo_core::loader::{normalize_model, LoadSelection};
     use std::path::Path;
-    use std::sync::Mutex;
 
-    static CWD_LOCK: Mutex<()> = Mutex::new(());
+    use crate::CWD_LOCK;
     const FIXTURE: &str = "tests/fixtures/effects/planner";
 
     fn compile_planner(successor: bool) -> (EffectGraph, Vec<String>) {

@@ -3,7 +3,6 @@
 //! normalization.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use lekalo_core::loader::LoadSelection;
 use lekalo_core::worklog_changelog::{
@@ -24,7 +23,7 @@ fn workspace_root() -> PathBuf {
 
 /// The process cwd is shared state; composition joins run one at a
 /// time with the workspace root as the project-relative base.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn with_workspace_cwd<T>(step: impl FnOnce() -> T) -> T {
     let guard = CWD_LOCK.lock().expect("cwd lock");
