@@ -280,13 +280,13 @@ fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
 
     let metadata: Value = serde_json::from_slice(&output.stdout).expect("cargo metadata JSON");
     let packages = metadata["packages"].as_array().expect("packages array");
-    assert_eq!(packages.len(), 4);
+    assert_eq!(packages.len(), 5);
     assert_eq!(
         metadata["workspace_members"]
             .as_array()
             .expect("workspace members")
             .len(),
-        4
+        5
     );
 
     let mut package_names = packages
@@ -297,6 +297,7 @@ fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
     assert_eq!(
         package_names,
         [
+            "lekalo-analysis",
             "lekalo-cli",
             "lekalo-core",
             "lekalo-kernel",
@@ -378,6 +379,36 @@ fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
         .any(|dependency| {
             matches!(
                 dependency["name"].as_str(),
+                Some(
+                    "clap" | "lekalo-analysis" | "lekalo-workflows" | "lekalo-core" | "lekalo-cli"
+                )
+            )
+        }));
+
+    let analysis = packages
+        .iter()
+        .find(|package| package["name"] == "lekalo-analysis")
+        .expect("analysis package");
+    assert_eq!(
+        normal_dependencies(analysis),
+        [
+            "jsonschema",
+            "lekalo-kernel",
+            "rusqlite",
+            "semver",
+            "serde",
+            "serde_json",
+            "sha2"
+        ]
+    );
+    assert_eq!(target_dependencies(analysis), ["rustix", "windows-sys"]);
+    assert!(!analysis["dependencies"]
+        .as_array()
+        .expect("analysis dependencies")
+        .iter()
+        .any(|dependency| {
+            matches!(
+                dependency["name"].as_str(),
                 Some("clap" | "lekalo-workflows" | "lekalo-core" | "lekalo-cli")
             )
         }));
@@ -390,8 +421,8 @@ fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
         normal_dependencies(workflows),
         [
             "jsonschema",
+            "lekalo-analysis",
             "lekalo-kernel",
-            "rusqlite",
             "semver",
             "serde",
             "serde_json",
@@ -421,6 +452,7 @@ fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
     assert_eq!(
         normal_dependencies(core),
         [
+            "lekalo-analysis",
             "lekalo-kernel",
             "lekalo-workflows",
             "semver",

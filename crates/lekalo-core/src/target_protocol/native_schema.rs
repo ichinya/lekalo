@@ -48,9 +48,10 @@ pub(super) fn valid(bytes: &[u8]) -> bool {
         == Some(super::version::EVIDENCE_SCAN_VERSION);
     let validator = if generic {
         GENERIC.get_or_init(|| {
-            let schema = serde_json::from_slice(include_bytes!(
-                "../../../../contracts/target-protocol.schema.v1.4.0.json"
-            ))
+            let schema = serde_json::from_slice(include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/target-protocol.schema.v1.4.0.json"
+            )))
             .map_err(|_| ())?;
             compile(&schema)
         })
@@ -58,33 +59,37 @@ pub(super) fn valid(bytes: &[u8]) -> bool {
         == Some(super::version::SOURCE_PATH_VERSION)
     {
         SOURCE_PATH.get_or_init(|| {
-            let schema = serde_json::from_slice(include_bytes!(
-                "../../../../contracts/target-protocol.schema.v1.3.1.json"
-            ))
+            let schema = serde_json::from_slice(include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/target-protocol.schema.v1.3.1.json"
+            )))
             .map_err(|_| ())?;
             compile(&schema)
         })
     } else if http {
         HTTP.get_or_init(|| {
-            let schema = serde_json::from_slice(include_bytes!(
-                "../../../../contracts/target-protocol.schema.v1.2.0.json"
-            ))
+            let schema = serde_json::from_slice(include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/target-protocol.schema.v1.2.0.json"
+            )))
             .map_err(|_| ())?;
             compile(&schema)
         })
     } else if native {
         NATIVE.get_or_init(|| {
-            let schema = serde_json::from_slice(include_bytes!(
-                "../../../../contracts/target-protocol.schema.v1.1.0.json"
-            ))
+            let schema = serde_json::from_slice(include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/target-protocol.schema.v1.1.0.json"
+            )))
             .map_err(|_| ())?;
             compile(&schema)
         })
     } else {
         LEGACY.get_or_init(|| {
-            let schema = serde_json::from_slice(include_bytes!(
-                "../../../../contracts/target-protocol.schema.v0.9.1.json"
-            ))
+            let schema = serde_json::from_slice(include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/target-protocol.schema.v0.9.1.json"
+            )))
             .map_err(|_| ())?;
             compile(&schema)
         })

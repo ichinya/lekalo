@@ -19,7 +19,7 @@ export function buildGroups(metadata, platform = process.platform) {
     assert(pkg, `missing workspace package ${id}`);
     return pkg;
   });
-  assert.deepEqual(members.map(p => p.name).sort(), ['lekalo-cli', 'lekalo-core', 'lekalo-kernel', 'lekalo-workflows'], 'unclassified workspace members');
+  assert.deepEqual(members.map(p => p.name).sort(), ['lekalo-analysis', 'lekalo-cli', 'lekalo-core', 'lekalo-kernel', 'lekalo-workflows'], 'unclassified workspace members');
   for (const pkg of members) {
     const seen = new Set();
     for (const target of pkg.targets) {
@@ -35,10 +35,14 @@ export function buildGroups(metadata, platform = process.platform) {
   const core = members.find(p => p.name === 'lekalo-core');
   const cli = members.find(p => p.name === 'lekalo-cli');
   const kernel = members.find(p => p.name === 'lekalo-kernel');
+  const analysis = members.find(p => p.name === 'lekalo-analysis');
   const workflows = members.find(p => p.name === 'lekalo-workflows');
   const kernelTargets = kernel.targets.filter(t => t.kind[0] !== 'custom-build');
   assert(kernelTargets.length === 1 && kernelTargets[0].kind[0] === 'lib', 'unclassified kernel targets');
   assert(kernelTargets[0].test && kernelTargets[0].doctest, 'kernel unit and documentation tests must remain enabled');
+  const analysisTargets = analysis.targets.filter(t => t.kind[0] !== 'custom-build');
+  assert(analysisTargets.length === 1 && analysisTargets[0].kind[0] === 'lib', 'unclassified analysis targets');
+  assert(analysisTargets[0].test && analysisTargets[0].doctest, 'analysis unit and documentation tests must remain enabled');
   const workflowTargets = workflows.targets.filter(t => t.kind[0] !== 'custom-build');
   assert(workflowTargets.length === 1 && workflowTargets[0].kind[0] === 'lib', 'unclassified workflows targets');
   assert(workflowTargets[0].test && workflowTargets[0].doctest, 'workflows unit and documentation tests must remain enabled');
@@ -70,6 +74,8 @@ export function buildGroups(metadata, platform = process.platform) {
   const kernelExcluded = unix(platform) ? ['--skip', 'unix_confined_'] : ['--skip', windowsVerifier];
   add('core-lib', [...testArgs(kernel.name), '--lib', '--', ...kernelExcluded], ['kernel/lib/rest']);
   add('kernel-doc', [...testArgs(kernel.name), '--doc'], ['kernel/doc']);
+  add('analysis-lib', [...testArgs(analysis.name), '--lib'], ['analysis/lib']);
+  add('analysis-doc', [...testArgs(analysis.name), '--doc'], ['analysis/doc']);
   const workflowArgs = platform === 'win32'
     ? [...testArgs(workflows.name), '--lib', '--', '--skip', windowsWatch]
     : [...testArgs(workflows.name), '--lib'];

@@ -4,6 +4,11 @@
 //! The services below depend on it without introducing a reverse dependency.
 
 // Keep internal workspace-only helpers out of the public facade.
+pub use lekalo_analysis::{
+    cache, context, context_budget, doctor, effects, explain, explain_refusal, expressions,
+    extended_effects, fix, impact, implementation, inspect, invariant_transition, metrics_export,
+    reference_evaluation, run_history, task_links, transaction_concurrency,
+};
 pub use lekalo_kernel::{
     adapter_package, adoption, artifacts, change, classification, contracted, diagnostics, diff,
     digest, error_contract, format, graph, http_routes, init, ir, loader, lockfile, managed,
@@ -12,12 +17,9 @@ pub use lekalo_kernel::{
     DomainResult, ReasonCode, Status, CAPABILITY_UNAVAILABLE, CLI_USAGE,
 };
 pub use lekalo_workflows::{
-    adapter_conformance, ai_lint, authorization, cache, client_sdk, context, context_budget,
-    coupling, doctor, effects, explain, explain_refusal, expressions, extended_effects, fix,
-    impact, implementation, inspect, invariant_transition, metrics_export, nfr, openapi,
-    orchestration, query_model, reference_evaluation, requirements, run_history, scenario_evidence,
-    storage_projection, target_profile, task_links, transaction_concurrency, transport_http,
-    waivers, watch,
+    adapter_conformance, ai_lint, authorization, client_sdk, coupling, nfr, openapi, orchestration,
+    query_model, requirements, scenario_evidence, storage_projection, target_profile,
+    transport_http, waivers, watch,
 };
 
 pub mod architecture_profile;

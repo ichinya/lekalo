@@ -179,39 +179,39 @@ fn integer_literal(raw: &[u8]) -> Result<i64, ()> {
         magnitude as i64
     })
 }
-fn schema(family: &str, successor: bool) -> Result<Value, ()> {
-    let bytes = if successor {
+fn schema(family: &str, successor: bool) -> Result<&'static Value, ()> {
+    use std::sync::OnceLock;
+    macro_rules! cached_schema {
+        ($file:literal) => {{
+            static CACHE: OnceLock<Result<Value, ()>> = OnceLock::new();
+            CACHE
+                .get_or_init(|| {
+                    serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/", $file)))
+                        .map_err(|_| ())
+                })
+                .as_ref()
+                .map_err(|_| ())
+        }};
+    }
+    if successor {
         match family {
-            "baseline" => {
-                include_str!("../../../../contracts/framework-lift-baseline.schema.v1.1.0.json")
-            }
-            "task" => include_str!("../../../../contracts/framework-lift-task.schema.v1.1.0.json"),
-            "campaign" => {
-                include_str!("../../../../contracts/framework-lift-campaign.schema.v1.1.0.json")
-            }
-            "arm" => include_str!("../../../../contracts/framework-lift-arm.schema.v1.1.0.json"),
-            "result" => {
-                include_str!("../../../../contracts/framework-lift-result.schema.v1.1.0.json")
-            }
-            _ => return Err(()),
+            "baseline" => cached_schema!("framework-lift-baseline.schema.v1.1.0.json"),
+            "task" => cached_schema!("framework-lift-task.schema.v1.1.0.json"),
+            "campaign" => cached_schema!("framework-lift-campaign.schema.v1.1.0.json"),
+            "arm" => cached_schema!("framework-lift-arm.schema.v1.1.0.json"),
+            "result" => cached_schema!("framework-lift-result.schema.v1.1.0.json"),
+            _ => Err(()),
         }
     } else {
         match family {
-            "baseline" => {
-                include_str!("../../../../contracts/framework-lift-baseline.schema.v0.6.4.json")
-            }
-            "task" => include_str!("../../../../contracts/framework-lift-task.schema.v0.6.4.json"),
-            "campaign" => {
-                include_str!("../../../../contracts/framework-lift-campaign.schema.v0.6.4.json")
-            }
-            "arm" => include_str!("../../../../contracts/framework-lift-arm.schema.v0.6.4.json"),
-            "result" => {
-                include_str!("../../../../contracts/framework-lift-result.schema.v0.6.4.json")
-            }
-            _ => return Err(()),
+            "baseline" => cached_schema!("framework-lift-baseline.schema.v0.6.4.json"),
+            "task" => cached_schema!("framework-lift-task.schema.v0.6.4.json"),
+            "campaign" => cached_schema!("framework-lift-campaign.schema.v0.6.4.json"),
+            "arm" => cached_schema!("framework-lift-arm.schema.v0.6.4.json"),
+            "result" => cached_schema!("framework-lift-result.schema.v0.6.4.json"),
+            _ => Err(()),
         }
-    };
-    serde_json::from_str(bytes).map_err(|_| ())
+    }
 }
 #[cfg(test)]
 pub fn unknown_metrics() -> Value {
@@ -229,7 +229,7 @@ pub fn unknown_metrics_for(value: &Value) -> Value {
 }
 pub fn validate(family: &str, value: &Value) -> Result<(), ()> {
     let root = schema(family, super::successor(value))?;
-    check(&root, &root, value, 0)
+    check(root, root, value, 0)
 }
 fn check(root: &Value, s: &Value, v: &Value, depth: usize) -> Result<(), ()> {
     if depth > 64 {

@@ -1,0 +1,34 @@
+include!("build_minify.rs");
+
+fn main() {
+    emit_minified_contracts(&[
+        "mcp-tool-inspect-input.schema.v0.8.0.json",
+        "mcp-tool-impact-input.schema.v0.8.0.json",
+        "mcp-tool-context-input.schema.v0.8.0.json",
+        "mcp-tool-graph-input.schema.v0.8.0.json",
+        "mcp-tool-validate-input.schema.v0.8.0.json",
+        "mcp-tool-target-status-input.schema.v0.8.0.json",
+        "mcp-tool-trace-export-input.schema.v0.8.0.json",
+        "mcp-tool-inspect-output.schema.v0.8.0.json",
+        "mcp-tool-impact-output.schema.v0.8.0.json",
+        "mcp-tool-context-output.schema.v0.8.0.json",
+        "mcp-tool-graph-output.schema.v0.8.0.json",
+        "mcp-tool-validate-output.schema.v0.8.0.json",
+        "mcp-tool-target-status-output.schema.v0.8.0.json",
+        "mcp-tool-trace-export-output.schema.v0.8.0.json",
+        "mcp-capabilities.schema.v0.8.0.json",
+        "mcp-server-config.schema.v0.8.0.json",
+        "mcp-resource.schema.v0.8.0.json",
+        "mcp-graph-query.schema.v0.8.0.json",
+        "framework-lift-baseline.schema.v1.1.0.json",
+        "framework-lift-task.schema.v1.1.0.json",
+        "framework-lift-campaign.schema.v1.1.0.json",
+        "framework-lift-arm.schema.v1.1.0.json",
+        "framework-lift-result.schema.v1.1.0.json",
+        "framework-lift-baseline.schema.v0.6.4.json",
+        "framework-lift-task.schema.v0.6.4.json",
+        "framework-lift-campaign.schema.v0.6.4.json",
+        "framework-lift-arm.schema.v0.6.4.json",
+        "framework-lift-result.schema.v0.6.4.json",
+    ]);
+}
