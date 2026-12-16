@@ -63,6 +63,7 @@ fn declared_native_symbol(
     root: &Path,
     targets: &[mg::wire::TargetAssignment],
     symbol: &str,
+    runtimes: &mut BTreeMap<String, crate::runtime::services::Service>,
 ) -> Outcome<String> {
     #[derive(serde::Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -72,7 +73,12 @@ fn declared_native_symbol(
 
     let mut name = None;
     for target in targets {
-        let runtime = mg::canonical::select(root, &target.target)?;
+        let runtime = match runtimes.entry(target.target.clone()) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(mg::canonical::select(root, &target.target)?)
+            }
+        };
         let result = runtime
             .invoke("managed.nativeSymbol", serde_json::json!({"symbol":symbol}))
             .map_err(|_| fail("ownership-native-symbol"))?;
@@ -333,6 +339,7 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
     }
     registry = full_registry;
     let mut baseline = Vec::new();
+    let mut runtimes = BTreeMap::new();
     for row in registry.symbols.iter().filter(|row| ids.contains(&row.id)) {
         let saved = previous.as_ref().and_then(|state| {
             state.artifacts.iter().find(|claim| {
@@ -347,7 +354,7 @@ pub fn plan(root: &Path, request: Request) -> Outcome<TransitionPlan> {
             symbol.to_owned()
         } else {
             // v1.0.0 declaration-only requests predate recorded native names.
-            declared_native_symbol(root, &module_policy.targets, &row.id)?
+            declared_native_symbol(root, &module_policy.targets, &row.id, &mut runtimes)?
         };
         baseline.push(Binding {
             symbol: row.id.clone(),

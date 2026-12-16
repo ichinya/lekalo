@@ -206,6 +206,23 @@ impl Drop for Capabilities {
         }
     }
 }
+const TRANSIENT_RETRY_DELAYS_MS: [u64; 4] = [25, 50, 100, 200];
+
+fn transient_hresult(result: i32) -> bool {
+    // Transient Windows AppContainer registry / Defender lock codes only;
+    // never ERROR_ALREADY_EXISTS (0x800700B7), so existing profiles are never adopted.
+    matches!(
+        result as u32,
+        0x8007_0005 | 0x8007_0020 | 0x8007_0021 | 0x8007_0091
+    )
+}
+
+fn transient_win32_spawn(code: Option<i32>) -> bool {
+    // ERROR_ACCESS_DENIED (5), ERROR_SHARING_VIOLATION (32), ERROR_LOCK_VIOLATION (33)
+    // can occur transiently while Windows Defender scans a newly staged executable.
+    matches!(code, Some(5 | 32 | 33))
+}
+
 impl Profile {
     fn new(sandbox: &Sandbox) -> Result<Self, Failure> {
         let name = wide(format!(
@@ -220,15 +237,25 @@ impl Profile {
         let mut sid = null_mut();
         // The random private directory name is also the profile custody
         // identity. Existing profiles are never adopted or deleted.
-        let result = unsafe {
-            CreateAppContainerProfile(
-                name.as_ptr(),
-                name.as_ptr(),
-                name.as_ptr(),
-                null(),
-                0,
-                &mut sid,
-            )
+        let mut attempt = 0;
+        let result = loop {
+            let hr = unsafe {
+                CreateAppContainerProfile(
+                    name.as_ptr(),
+                    name.as_ptr(),
+                    name.as_ptr(),
+                    null(),
+                    0,
+                    &mut sid,
+                )
+            };
+            if hr >= 0 || !transient_hresult(hr) || attempt >= TRANSIENT_RETRY_DELAYS_MS.len() {
+                break hr;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(
+                TRANSIENT_RETRY_DELAYS_MS[attempt],
+            ));
+            attempt += 1;
         };
         if result < 0 {
             #[cfg(test)]
@@ -243,7 +270,18 @@ impl Profile {
     }
     fn close(&mut self) -> Result<(), Failure> {
         if !self.deleted {
-            if unsafe { DeleteAppContainerProfile(self.name.as_ptr()) } < 0 {
+            let mut attempt = 0;
+            let result = loop {
+                let hr = unsafe { DeleteAppContainerProfile(self.name.as_ptr()) };
+                if hr >= 0 || !transient_hresult(hr) || attempt >= TRANSIENT_RETRY_DELAYS_MS.len() {
+                    break hr;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(
+                    TRANSIENT_RETRY_DELAYS_MS[attempt],
+                ));
+                attempt += 1;
+            };
+            if result < 0 {
                 return Err(Failure::Spawn);
             }
             self.deleted = true;
@@ -640,7 +678,7 @@ fn run_profile(
     for argument in &command.args {
         arguments.push(quote(argument)?);
     }
-    let mut command_line = wide(arguments.join(" "));
+    let command_line = wide(arguments.join(" "));
     let cwd = wide(working_directory);
     // No inherited user/provider environment, DLL search paths or Node options.
     // Issue #89: exactly the budget-granted pairs extend the private block;
@@ -712,29 +750,45 @@ fn run_profile(
     if started.elapsed().as_millis() >= u128::from(limits.timeout_ms) {
         return Err(Failure::Timeout);
     }
-    let mut info: PROCESS_INFORMATION = unsafe { zeroed() };
     #[cfg(any(test, feature = "test-hooks"))]
     transport::record_launch();
-    if unsafe {
-        CreateProcessW(
-            executable.as_ptr(),
-            command_line.as_mut_ptr(),
-            null(),
-            null(),
-            1,
-            EXTENDED_STARTUPINFO_PRESENT
-                | CREATE_SUSPENDED
-                | CREATE_NO_WINDOW
-                | CREATE_UNICODE_ENVIRONMENT,
-            environment.as_ptr().cast::<c_void>(),
-            cwd.as_ptr(),
-            &startup.StartupInfo,
-            &mut info,
-        )
-    } == 0
-    {
-        return Err(io_error());
-    }
+    let mut spawn_attempt = 0;
+    let info = loop {
+        let mut info: PROCESS_INFORMATION = unsafe { zeroed() };
+        let mut cmd_line = command_line.clone();
+        if unsafe {
+            CreateProcessW(
+                executable.as_ptr(),
+                cmd_line.as_mut_ptr(),
+                null(),
+                null(),
+                1,
+                EXTENDED_STARTUPINFO_PRESENT
+                    | CREATE_SUSPENDED
+                    | CREATE_NO_WINDOW
+                    | CREATE_UNICODE_ENVIRONMENT,
+                environment.as_ptr().cast::<c_void>(),
+                cwd.as_ptr(),
+                &startup.StartupInfo,
+                &mut info,
+            )
+        } != 0
+        {
+            break info;
+        }
+        let os_code = std::io::Error::last_os_error().raw_os_error();
+        if !transient_win32_spawn(os_code)
+            || spawn_attempt >= TRANSIENT_RETRY_DELAYS_MS.len()
+            || cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
+            || started.elapsed().as_millis() >= u128::from(limits.timeout_ms)
+        {
+            return Err(io_error());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(
+            TRANSIENT_RETRY_DELAYS_MS[spawn_attempt],
+        ));
+        spawn_attempt += 1;
+    };
     let process = handle(info.hProcess)?;
     let thread = handle(info.hThread)?;
     if unsafe { AssignProcessToJobObject(job.as_raw_handle(), process.as_raw_handle()) } == 0 {

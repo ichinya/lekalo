@@ -129,8 +129,8 @@ enum Response {
 }
 fn resolve(root: &Path, fs: &Fs, decl: &ProviderDecl) -> Result<Loaded, String> {
     const API: &str = "lekalo/requirements-provider/v1";
-    let provider =
-        crate::runtime::services::one(root, "requirements").map_err(|_| "provider-unavailable")?;
+    let provider = crate::runtime::services::one(root, "requirements")
+        .map_err(|error| format!("provider-unavailable-{}", error.detail))?;
     let mut reads = BTreeMap::<String, Value>::new();
     let mut total = 0;
     for _ in 0..1024 {
@@ -139,7 +139,7 @@ fn resolve(root: &Path, fs: &Fs, decl: &ProviderDecl) -> Result<Loaded, String> 
                 "requirements.snapshot",
                 json!({"schema":API,"source":decl.source,"root":decl.root,"reads":reads}),
             )
-            .map_err(|_| "provider-execution")?;
+            .map_err(|error| format!("provider-execution-{}", error.detail))?;
         let response: Response = serde_json::from_value(value).map_err(|_| "provider-response")?;
         match response {
             Response::Absent { schema } if schema == API => return Ok(Loaded::Absent),
