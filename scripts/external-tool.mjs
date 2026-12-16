@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Development/test tools live in their own repositories. No source snapshots
 // are written into the host repository or compiled into its production binary.
-import {execFileSync, spawnSync} from 'node:child_process';
+import {execFile, execFileSync, spawnSync} from 'node:child_process';
 import {appendFileSync, constants, copyFileSync, chmodSync, existsSync, mkdirSync, lstatSync, readFileSync, realpathSync, rmSync, symlinkSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import {serviceSpecs, serviceEnvironment} from './lib/external-services.mjs';
+const execFileAsync = promisify(execFile);
 export const hostRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export function externalRoot(name) {
   const lock = JSON.parse(readFileSync(join(hostRoot, 'external-tools.lock.json'), 'utf8'));
@@ -141,9 +143,53 @@ function provisionTestFixtures(name, paths, prefix = 'host-tests/') {
     }
   }
 }
-export function provision() {
+async function cloneMissingPackage(name, pin, cache) {
+  const root = join(cache, name, pin.commit);
+  if (existsSync(join(root, '.git'))) return;
+  const gitAsync = args => execFileAsync('git', ['-c', `core.hooksPath=${join(cache, '.disabled-hooks')}`, ...args], {encoding: 'utf8', windowsHide: true}).then(r => r.stdout.trim());
+  const remote = /^https?:\/\//.test(pin.repository);
+  const maxAttempts = remote ? 3 : 1;
+  mkdirSync(dirname(root), {recursive: true});
+  for (let attempt = 1; ; attempt++) {
+    try {
+      rmSync(root, {recursive: true, force: true});
+      const cloneArgs = ['clone', '--no-checkout', '--config', 'core.autocrlf=false', '--config', 'core.eol=lf'];
+      if (remote) cloneArgs.push('--filter=blob:none');
+      cloneArgs.push('--', pin.repository, root);
+      await gitAsync(cloneArgs);
+      try {
+        await gitAsync(['-C', root, 'cat-file', '-e', pin.commit + '^{commit}']);
+      } catch {
+        await gitAsync(['-C', root, 'fetch', '--no-tags', 'origin', pin.commit]);
+      }
+      await gitAsync(['-C', root, 'checkout', '--detach', pin.commit]);
+      return;
+    } catch (err) {
+      rmSync(root, {recursive: true, force: true});
+      if (attempt >= maxAttempts) throw err;
+      await new Promise(r => setTimeout(r, attempt * 2000));
+    }
+  }
+}
+async function prefetchPackages(packages, concurrency = 6) {
+  const overrides = JSON.parse(process.env.LEKALO_EXTERNAL_TOOLS ?? '{}');
+  const cache = process.env.LEKALO_EXTERNAL_TOOL_CACHE ?? join(homedir(), '.cache/lekalo/development');
+  const queue = Object.entries(packages).filter(([name, pin]) => !overrides[name] && pin && /^[a-f0-9]{40}$/.test(pin.commit) && !existsSync(join(cache, name, pin.commit, '.git')));
+  if (!queue.length) return;
+  let index = 0;
+  const worker = async () => {
+    while (index < queue.length) {
+      const [name, pin] = queue[index++];
+      await cloneMissingPackage(name, pin, cache);
+    }
+  };
+  await Promise.all(Array.from({length: Math.min(concurrency, queue.length)}, worker));
+}
+export async function provision() {
+  const lock = JSON.parse(readFileSync(join(hostRoot,'external-tools.lock.json')));
+  await prefetchPackages(lock.packages);
   provisionPhp();
-  for (const [name, pin] of Object.entries(JSON.parse(readFileSync(join(hostRoot,'external-tools.lock.json'))).packages)) {
+  for (const [name, pin] of Object.entries(lock.packages)) {
     provisionTestFixtures(name, pin.testFixtures);
     provisionTestFixtures(name, pin.packageFixtures, '');
     if (name !== 'lekalo-php' && name !== 'lekalo-php-laravel') linkCheckout(name);
@@ -156,7 +202,7 @@ export function provision() {
 
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv[2] === '--provision') provision();
+  if (process.argv[2] === '--provision') await provision();
   else if (process.argv[2] === '--provision-php') provisionPhp();
   else if (process.argv[2] === '--build-services') buildServices();
   else if (process.argv.length === 3) console.log(externalRoot(process.argv[2]));

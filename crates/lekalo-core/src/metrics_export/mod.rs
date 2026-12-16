@@ -209,13 +209,7 @@ fn validate_assertion_shape(assertions: &Value, record: &Value) -> Result<()> {
 fn validate_source_shape(record: &Value) -> Result<()> {
     source_schema::record(record)?;
     use crate::run_history::types::{MetricsIn, Pilot, ProvenanceIn, StatusShape};
-    static SCHEMA: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
-    let schema = SCHEMA.get_or_init(|| {
-        serde_json::from_slice(include_bytes!(
-            "../../../../contracts/run-record.schema.v0.4.0.json"
-        ))
-        .expect("embedded record schema")
-    });
+    let schema = source_schema::record_schema()?;
     let exact = |value: &Value, properties: &Value| -> Result<()> {
         let actual = value.as_object().ok_or(Error::Source)?;
         let expected = properties.as_object().ok_or(Error::Source)?;

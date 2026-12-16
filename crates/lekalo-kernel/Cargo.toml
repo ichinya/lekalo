@@ -23,10 +23,12 @@ serde_json.workspace = true
 saphyr-parser.workspace = true
 unicode-normalization.workspace = true
 semver.workspace = true
-sha2 = "0.11"
-rusqlite.workspace = true
+sha2.workspace = true
 jsonschema.workspace = true
 tempfile.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["process"] }

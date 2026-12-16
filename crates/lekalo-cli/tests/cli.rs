@@ -350,10 +350,9 @@ fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
             "jsonschema",
             // Issue #241 runs discovery, HLV and OpenSpec as external
             // processes; their implementations are not Cargo dependencies.
-            // Issue #20 adds the audited SQLite backend (bundled
-            // amalgamation, exact-pinned, MIT, MSRV-compatible) behind the
-            // cache storage seam.
-            "rusqlite",
+            // `rusqlite` is test-only in lekalo-kernel (WAL validation probe)
+            // and lives under [dev-dependencies]; production SQLite storage
+            // lives in lekalo-workflows.
             "saphyr-parser",
             // Issue #9 adds the audited strict SemVer implementation and
             // the MSRV-proven SHA-256 digest for deterministic plan and
@@ -397,8 +396,7 @@ fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
             "serde",
             "serde_json",
             "sha2",
-            "tempfile",
-            "unicode-normalization"
+            "tempfile"
         ]
     );
     assert_eq!(

@@ -635,7 +635,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "unicode-normalization",
  "windows-sys 0.101.0",
 ]
 

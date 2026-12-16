@@ -16,7 +16,6 @@ path = "../lekalo-core/src/workflows.rs"
 lekalo-kernel.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-unicode-normalization.workspace = true
 semver.workspace = true
 sha2.workspace = true
 rusqlite.workspace = true
