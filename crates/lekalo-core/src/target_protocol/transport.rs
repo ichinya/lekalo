@@ -428,18 +428,22 @@ pub(super) fn pump_ordinary(
             break;
         }
         if stdin_result.is_none() {
-            if let Ok(result) = stdin_rx.try_recv() {
-                stdin_result = Some(result);
-            } else if stdin_handle.is_finished() {
-                // The writer exited without a delivery: broken pipe.
-                stdin_result = Some(Err(std::io::ErrorKind::BrokenPipe));
+            match stdin_rx.try_recv() {
+                Ok(result) => stdin_result = Some(result),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    // The writer exited without a delivery: broken pipe.
+                    stdin_result = Some(Err(std::io::ErrorKind::BrokenPipe));
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
             }
         }
         if stdout_result.is_none() {
-            if let Ok(payload) = stdout_rx.try_recv() {
-                stdout_result = Some(payload);
-            } else if stdout_handle.is_finished() {
-                stdout_result = Some((Vec::new(), false));
+            match stdout_rx.try_recv() {
+                Ok(payload) => stdout_result = Some(payload),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    stdout_result = Some((Vec::new(), false));
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
             }
         }
         if stdout_result
@@ -452,10 +456,12 @@ pub(super) fn pump_ordinary(
             break;
         }
         if stderr_result.is_none() {
-            if let Ok(payload) = stderr_rx.try_recv() {
-                stderr_result = Some(payload);
-            } else if stderr_handle.is_finished() {
-                stderr_result = Some((Vec::new(), false));
+            match stderr_rx.try_recv() {
+                Ok(payload) => stderr_result = Some(payload),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    stderr_result = Some((Vec::new(), false));
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
             }
         }
         if stderr_result
