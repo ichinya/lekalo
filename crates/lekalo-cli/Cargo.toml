@@ -10,6 +10,7 @@ publish.workspace = true
 # The oracle binary is an auxiliary gate tool (issue #106 review r2 #1);
 # `cargo run -p lekalo-cli` must keep resolving to the user CLI.
 default-run = "lekalo"
+autotests = false
 
 [[bin]]
 name = "lekalo"
@@ -38,3 +39,39 @@ tempfile.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security"] }
+
+[[test]]
+name = "cli"
+path = "tests/cli.rs"
+
+[[test]]
+name = "client_sdk"
+path = "tests/client_sdk.rs"
+
+[[test]]
+name = "history"
+path = "tests/history.rs"
+
+[[test]]
+name = "mcp"
+path = "tests/mcp.rs"
+
+[[test]]
+name = "mcp_r5"
+path = "tests/mcp_r5.rs"
+
+[[test]]
+name = "mcp_r7"
+path = "tests/mcp_r7.rs"
+
+[[test]]
+name = "mcp_r8"
+path = "tests/mcp_r8.rs"
+
+[[test]]
+name = "mcp_review"
+path = "tests/mcp_review.rs"
+
+[[test]]
+name = "cli_suite"
+path = "tests/cli_suite.rs"

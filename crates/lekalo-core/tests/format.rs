@@ -9,14 +9,13 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use lekalo_core::format::{FormatMode, FormatRequest, FormatScope};
 use lekalo_core::result::{DomainResult, Status};
 
 const FIXTURES: &str = "tests/fixtures/format";
 
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn alias_free(path: &Path) -> PathBuf {
     let canonical = path.canonicalize().expect("fixture path must exist");

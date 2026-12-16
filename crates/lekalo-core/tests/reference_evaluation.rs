@@ -20,7 +20,6 @@ use lekalo_core::reference_evaluation::{
 };
 use lekalo_core::scenario::ScenarioIr;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 /// The committed board model project.
 const MODEL: &str = "tests/fixtures/reference-evaluation/model";
@@ -153,7 +152,7 @@ const CORRECTION_2_FIXTURES: &[Correction2Fixture] = &[
 ];
 
 /// Serializes every test that changes the process working directory.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

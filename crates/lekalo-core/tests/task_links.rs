@@ -31,7 +31,7 @@ const LINK_B: &str = "bbbbbbbb-0000-0000-0000-000000000002";
 /// the same way the CLI does). Per-function statics would be distinct
 /// locks and the concurrent `set_current_dir` calls would corrupt each
 /// other's relative reads.
-static CWD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+use crate::CWD_LOCK;
 
 fn link(link_id: &str, task: &str, installation: &str, provider: &str) -> Link {
     Link {

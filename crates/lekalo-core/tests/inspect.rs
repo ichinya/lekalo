@@ -16,13 +16,12 @@ use lekalo_core::inspect::{run, Include, InspectRequest};
 use lekalo_core::ir::compile;
 use lekalo_core::loader::{normalize_model, LoadSelection};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 const FIXTURE: &str = "tests/fixtures/inspect/planner";
 const GOLDEN_ENVELOPE: &str = "tests/fixtures/inspect/golden/planner.task.json";
 
 /// Serializes every test that changes the process working directory.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

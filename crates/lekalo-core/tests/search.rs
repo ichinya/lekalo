@@ -13,12 +13,11 @@ use lekalo_core::search::{
     execute, EffectScope, FilterSet, QueryRequest, SearchIndex, SearchInputs,
 };
 use std::path::Path;
-use std::sync::Mutex;
 
 const FIXTURE: &str = "tests/fixtures/search/planner";
 
 /// Serializes every test that changes the process working directory.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

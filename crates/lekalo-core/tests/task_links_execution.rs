@@ -15,7 +15,7 @@ fn root() -> PathBuf {
 fn document(name: &str) -> Vec<u8> {
     std::fs::read(root().join("tests/fixtures/task-external-links").join(name)).unwrap()
 }
-static CWD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+use crate::CWD_LOCK as CWD;
 fn fixture() -> (ir::Compilation, tl::Attachment) {
     let _guard = CWD.lock().unwrap();
     let original = std::env::current_dir().unwrap();

@@ -1,6 +1,5 @@
 //! Exercise the shared directory capability, including missing children that
 //! must not hide a linked ancestor. Windows uses owned junctions, Unix symlinks.
-#![cfg(any(unix, windows))]
 
 use lekalo_core::project_fs::{EntryType, Fs, FsErrorKind};
 use std::fs;

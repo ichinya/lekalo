@@ -16,13 +16,12 @@ use lekalo_core::impact::{
 };
 use lekalo_core::loader::{normalize_model, LoadSelection};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 const PLANNER: &str = "tests/fixtures/impact/planner";
 const RENAME: &str = "tests/fixtures/impact/rename";
 
 /// Serializes every test that changes the process working directory.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

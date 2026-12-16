@@ -9,7 +9,6 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Mutex;
 
 use lekalo_core::diagnostics::DataValue;
 use lekalo_core::error_contract::{
@@ -26,7 +25,6 @@ const PLANNER: &str = "tests/fixtures/model-v1/valid-planner";
 const INVALID_ROOT: &str = "tests/fixtures/error-contract/invalid";
 
 /// Serializes the tests that pin the process working directory.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
 
 fn workspace_root() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -170,7 +168,7 @@ fn rule_ids(set: &lekalo_core::diagnostics::DiagnosticSet) -> Vec<String> {
 
 #[test]
 fn embedded_registry_round_trips_canonical_bytes() {
-    let _guard = CWD_LOCK.lock().expect("cwd lock");
+    let _guard = crate::lock_cwd_restore();
     let registry = registry();
     assert_eq!(registry.errors().len(), 9);
     assert_eq!(registry.bindings().len(), 13);
@@ -188,7 +186,7 @@ fn embedded_registry_round_trips_canonical_bytes() {
 
 #[test]
 fn planner_project_satisfies_every_binding_and_reachability_rule() {
-    let _guard = CWD_LOCK.lock().expect("cwd lock");
+    let _guard = crate::lock_cwd_restore();
     let project = compile_planner();
     let findings = error_contract::validate(&registry(), &project);
     assert!(
@@ -200,7 +198,7 @@ fn planner_project_satisfies_every_binding_and_reachability_rule() {
 
 #[test]
 fn empty_project_reports_unresolved_operations_types_and_members() {
-    let _guard = CWD_LOCK.lock().expect("cwd lock");
+    let _guard = crate::lock_cwd_restore();
     let project = ir::CompiledProject {
         model_version: ModelVersion::Current,
         project: None,
@@ -240,7 +238,7 @@ fn empty_project_reports_unresolved_operations_types_and_members() {
 
 #[test]
 fn unreachable_errors_need_union_membership_scenario_or_waiver() {
-    let _guard = CWD_LOCK.lock().expect("cwd lock");
+    let _guard = crate::lock_cwd_restore();
     let base = registry();
     let project = compile_planner();
 
@@ -311,7 +309,7 @@ fn unreachable_errors_need_union_membership_scenario_or_waiver() {
 
 #[test]
 fn invalid_registry_fixtures_fail_with_their_declared_rule() {
-    let _guard = CWD_LOCK.lock().expect("cwd lock");
+    let _guard = crate::lock_cwd_restore();
     pin_workspace_root();
     for (name, rule, detail) in INVALID_REGISTRIES {
         let bytes = std::fs::read(Path::new(&workspace_root()).join(INVALID_ROOT).join(name))
@@ -332,7 +330,7 @@ fn invalid_registry_fixtures_fail_with_their_declared_rule() {
 
 #[test]
 fn public_payloads_reject_private_unknown_and_mistyped_values() {
-    let _guard = CWD_LOCK.lock().expect("cwd lock");
+    let _guard = crate::lock_cwd_restore();
     let project = compile_planner();
     let base = registry();
     let not_found = base.error(&id("planner.task_not_found")).expect("declared");
@@ -382,7 +380,7 @@ fn public_payloads_reject_private_unknown_and_mistyped_values() {
 
 #[test]
 fn private_payload_fields_never_enter_public_projections() {
-    let _guard = CWD_LOCK.lock().expect("cwd lock");
+    let _guard = crate::lock_cwd_restore();
     let base = registry();
     let project = compile_planner();
     let conflict = base.error(&id("planner.focus_conflict")).expect("declared");
@@ -412,7 +410,7 @@ fn infrastructure_outcomes_stay_outside_the_declared_union() {
 
 #[test]
 fn diff_classifies_the_owner_approved_vectors() {
-    let _guard = CWD_LOCK.lock().expect("cwd lock");
+    let _guard = crate::lock_cwd_restore();
     let base = registry();
 
     // Identical registries: no changes.
@@ -567,7 +565,7 @@ fn union_construction_is_order_insensitive_and_duplicate_free() {
 
 #[test]
 fn mapping_vectors_preserve_the_canonical_identity_and_hide_private_fields() {
-    let _guard = CWD_LOCK.lock().expect("cwd lock");
+    let _guard = crate::lock_cwd_restore();
     let base = registry();
     let project = compile_planner();
     let conflict = base.error(&id("planner.focus_conflict")).expect("declared");
@@ -601,7 +599,7 @@ fn mapping_vectors_preserve_the_canonical_identity_and_hide_private_fields() {
 
 #[test]
 fn target_mappings_refuse_catch_alls_status_only_and_missing_members() {
-    let _guard = CWD_LOCK.lock().expect("cwd lock");
+    let _guard = crate::lock_cwd_restore();
     let operation = id("planner.focus_task");
 
     // Strict + catch-all: refused.

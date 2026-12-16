@@ -54,6 +54,7 @@ impl Drop for RestoreCwd {
 #[test]
 fn successor_query_inputs_bind_exactly_and_project_without_flattening() {
     let root = tempfile::tempdir().unwrap();
+    let _cwd_guard = crate::CWD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _cwd = RestoreCwd(std::env::current_dir().unwrap());
     std::env::set_current_dir(root.path()).unwrap();
     copy(

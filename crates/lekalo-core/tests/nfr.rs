@@ -7,7 +7,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use lekalo_core::loader::LoadSelection;
 use lekalo_core::nfr::{EvidenceSet, NfrAttachment};
@@ -22,7 +21,7 @@ const EVIDENCE_US: &str = "nfr-evidence.staging-us.json";
 
 /// Resolution touches the loader, which resolves selections against the
 /// process working directory; serialize every test that changes it.
-static CWD_LOCK: Mutex<()> = Mutex::new(());
+use crate::CWD_LOCK;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
