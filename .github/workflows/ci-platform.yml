@@ -126,6 +126,14 @@ jobs:
         with:
           node-version: 24.x
           package-manager-cache: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.npm
+            ~/AppData/Local/npm-cache
+          key: ${{ inputs.os }}-npm-v1-${{ hashFiles('external-tools.lock.json') }}
+          restore-keys: |
+            ${{ inputs.os }}-npm-v1-
       - &ci-setup-7
         name: Use physical temporary paths for synthetic project fixtures
         run: |
@@ -530,6 +538,14 @@ jobs:
         with:
           node-version: 24.x
           package-manager-cache: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.npm
+            ~/AppData/Local/npm-cache
+          key: ${{ inputs.os }}-npm-v1-${{ hashFiles('external-tools.lock.json') }}
+          restore-keys: |
+            ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
       - uses: actions/download-artifact@v8
         with:
@@ -580,6 +596,14 @@ jobs:
         with:
           node-version: 24.x
           package-manager-cache: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.npm
+            ~/AppData/Local/npm-cache
+          key: ${{ inputs.os }}-npm-v1-${{ hashFiles('external-tools.lock.json') }}
+          restore-keys: |
+            ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
       - uses: actions/download-artifact@v8
         with:
@@ -633,6 +657,14 @@ jobs:
         with:
           node-version: 24.x
           package-manager-cache: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.npm
+            ~/AppData/Local/npm-cache
+          key: ${{ inputs.os }}-npm-v1-${{ hashFiles('external-tools.lock.json') }}
+          restore-keys: |
+            ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -684,6 +716,14 @@ jobs:
         with:
           node-version: 24.x
           package-manager-cache: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.npm
+            ~/AppData/Local/npm-cache
+          key: ${{ inputs.os }}-npm-v1-${{ hashFiles('external-tools.lock.json') }}
+          restore-keys: |
+            ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -724,6 +764,14 @@ jobs:
         with:
           node-version: 24.x
           package-manager-cache: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.npm
+            ~/AppData/Local/npm-cache
+          key: ${{ inputs.os }}-npm-v1-${{ hashFiles('external-tools.lock.json') }}
+          restore-keys: |
+            ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
       - uses: actions/download-artifact@v8
         with:
