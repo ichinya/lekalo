@@ -212,7 +212,7 @@ fn parse_symbol(value: &Json) -> Result<DeclaredSymbol, crate::diagnostics::Diag
     let source_map = as_object(map.get("source").ok_or_else(|| missing("source"))?)?;
     exact_keys(source_map, SOURCE_KEYS)?;
     let path = string_member(source_map, "path")?;
-    if crate::project_fs::path_violation(&path).is_some() || path.starts_with("lekalo/") {
+    if !version::is_source_path(&path) {
         return Err(diagnostic::declaration_invalid_set(
             "source-path",
             Some(&path),

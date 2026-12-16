@@ -368,3 +368,314 @@ fn support_paths_confine_to_the_generated_home_and_digests_gate() {
         .iter()
         .any(|diagnostic| diagnostic.id() == "contracted.stale-artifact"));
 }
+
+fn drift_details(set: &lekalo_core::diagnostics::DiagnosticSet) -> Vec<String> {
+    set.as_slice()
+        .iter()
+        .filter(|diagnostic| diagnostic.id() == "contracted.binding-drift")
+        .map(|diagnostic| match diagnostic.data().get("detail") {
+            Some(lekalo_core::diagnostics::DataValue::Token(detail)) => detail.clone(),
+            _ => String::new(),
+        })
+        .collect()
+}
+
+fn single_focus_declaration(path: &str, bytes: &[u8]) -> Vec<u8> {
+    let digest = format!("sha256:{}", lekalo_core::digest::sha256_hex(bytes));
+    serde_json::to_vec(&serde_json::json!({
+        "schemaVersion": "lekalo/contracted-declaration/v0.4.0",
+        "adapter": {
+            "id": "lekalo-target-node-typescript",
+            "version": "0.2.16",
+            "digest": null
+        },
+        "project": "planner",
+        "revision": "sha256:675a7bbd6d9bcc80fb5193a6ec0c0cdb6ecbd838d1efea48d28e5b594c290b3e",
+        "symbols": [{
+            "id": "planner.focus_task",
+            "kind": "command",
+            "source": {"path": path, "line": 1},
+            "fingerprint": digest,
+            "signature": {
+                "inputs": [{
+                    "name": "task_id",
+                    "type": "planner.task_id",
+                    "required": true
+                }],
+                "output": null,
+                "reads": []
+            },
+            "effects": [
+                {"kind": "create", "subject": "planner.task"},
+                {"kind": "emit-event", "subject": "planner.task_created"}
+            ]
+        }],
+        "artifacts": []
+    }))
+    .expect("render declaration")
+}
+
+#[test]
+fn camel_pascal_nested_and_tsx_source_paths_preserve_case_and_detect_drift() {
+    let source = b"export function focus() {}\n";
+    for path in [
+        "src/focus-task.ts",
+        "src/focusTask.ts",
+        "src/FocusView.ts",
+        "src/components/TaskCard/FocusView.tsx",
+        "FocusRoot.tsx",
+    ] {
+        let sandbox = Sandbox::new("case-ok");
+        let full = sandbox.root.join(path);
+        if let Some(parent) = full.parent() {
+            std::fs::create_dir_all(parent).expect("create parent");
+        }
+        std::fs::write(&full, source).expect("write source");
+
+        let ctx = sandbox.context();
+        let decl = single_focus_declaration(path, source);
+        contracted::update_registry(&ctx, &decl).expect("update accepts mixed-case path");
+
+        let registry_bytes = std::fs::read(
+            ctx.root
+                .join(contracted::REGISTRY_DIR)
+                .join(contracted::REGISTRY_NAME),
+        )
+        .expect("read registry");
+        let registry = contracted::parse_registry(&registry_bytes).expect("parse registry");
+        let record = registry
+            .symbol("planner.focus_task")
+            .expect("recorded symbol");
+        assert_eq!(record.source.path, path, "exact casing must be preserved");
+
+        contracted::attach(
+            &ctx,
+            "planner.focus_task",
+            &["npm test -- focusTask".to_owned()],
+            &[],
+        )
+        .expect("attach test");
+
+        let receipt = contracted::check(&ctx, None).expect("clean check");
+        assert_eq!(receipt.symbols, 1);
+        assert_eq!(receipt.conformant, 1);
+        assert!(receipt.drifts.is_empty());
+
+        std::fs::write(&full, b"export function focus() { return 1; }\n").expect("edit source");
+        let edited = contracted::check(&ctx, None).expect_err("edit causes drift");
+        assert_eq!(drift_details(&edited), vec!["fingerprint-mismatch"]);
+
+        std::fs::remove_file(&full).expect("remove source");
+        let missing = contracted::check(&ctx, None).expect_err("delete causes missing");
+        assert_eq!(drift_details(&missing), vec!["source-missing"]);
+    }
+}
+
+#[test]
+fn case_mismatch_and_case_collision_never_substitute_another_file() {
+    let source = b"export function focus() {}\n";
+
+    // 1. Existing file with different case refuses at update time on every OS.
+    let sandbox = Sandbox::new("case-mismatch");
+    let exact_path = sandbox.root.join("src/focusTask.ts");
+    std::fs::create_dir_all(exact_path.parent().expect("dir")).expect("mkdir");
+    std::fs::write(&exact_path, source).expect("write source");
+    let ctx = sandbox.context();
+    let wrong_case = single_focus_declaration("src/FocusTask.ts", source);
+    let refused = contracted::update_registry(&ctx, &wrong_case).expect_err("wrong case refuses");
+    assert_eq!(refused.reason_ids()[0], "contracted.declaration-invalid");
+    assert_eq!(
+        refused.as_slice()[0].data().get("detail"),
+        Some(&lekalo_core::diagnostics::DataValue::Token(
+            "source-path-case".to_owned()
+        ))
+    );
+
+    // 2. Bind exact file, then replace it with a different-case filename carrying
+    // identical bytes: check must report source-missing on both Windows and Linux.
+    let exact_decl = single_focus_declaration("src/focusTask.ts", source);
+    contracted::update_registry(&ctx, &exact_decl).expect("exact update");
+    contracted::attach(&ctx, "planner.focus_task", &["npm test".to_owned()], &[]).expect("attach");
+    contracted::check(&ctx, None).expect("clean before case rename");
+
+    std::fs::remove_file(&exact_path).expect("remove exact");
+    std::fs::write(sandbox.root.join("src/FocusTask.ts"), source).expect("write wrong case");
+    let renamed = contracted::check(&ctx, None).expect_err("wrong case must never substitute");
+    assert_eq!(drift_details(&renamed), vec!["source-missing"]);
+
+    // 3. Intermediate directory case mismatch with identical bytes also refuses.
+    let nested_sandbox = Sandbox::new("dir-case");
+    let nested_exact = nested_sandbox.root.join("src/Views/FocusView.tsx");
+    std::fs::create_dir_all(nested_exact.parent().expect("dir")).expect("mkdir");
+    std::fs::write(&nested_exact, source).expect("write nested");
+    let nested_ctx = nested_sandbox.context();
+    contracted::update_registry(
+        &nested_ctx,
+        &single_focus_declaration("src/Views/FocusView.tsx", source),
+    )
+    .expect("nested update");
+    contracted::attach(
+        &nested_ctx,
+        "planner.focus_task",
+        &["npm test".to_owned()],
+        &[],
+    )
+    .expect("attach");
+    contracted::check(&nested_ctx, None).expect("nested clean");
+
+    std::fs::remove_dir_all(nested_sandbox.root.join("src/Views")).expect("remove dir");
+    let nested_wrong = nested_sandbox.root.join("src/views/FocusView.tsx");
+    std::fs::create_dir_all(nested_wrong.parent().expect("dir")).expect("mkdir");
+    std::fs::write(&nested_wrong, source).expect("write wrong dir case");
+    let nested_drift =
+        contracted::check(&nested_ctx, None).expect_err("dir case mismatch must not substitute");
+    assert_eq!(drift_details(&nested_drift), vec!["source-missing"]);
+
+    // 4. Two symbols in the registry colliding only in ASCII case refuse.
+    let collision_sandbox = Sandbox::new("registry-case-collision");
+    let collision_ctx = collision_sandbox.context();
+    let digest = format!("sha256:{}", lekalo_core::digest::sha256_hex(source));
+    let two_symbols = serde_json::to_vec(&serde_json::json!({
+        "schemaVersion": "lekalo/contracted-declaration/v0.4.0",
+        "adapter": {"id": "lekalo-target-node-typescript", "version": "0.2.16", "digest": null},
+        "project": "planner",
+        "revision": "sha256:675a7bbd6d9bcc80fb5193a6ec0c0cdb6ecbd838d1efea48d28e5b594c290b3e",
+        "symbols": [
+            {
+                "id": "planner.focus_task",
+                "kind": "command",
+                "source": {"path": "src/focusTask.ts", "line": 1},
+                "fingerprint": digest,
+                "signature": {
+                    "inputs": [{"name": "task_id", "type": "planner.task_id", "required": true}],
+                    "output": null,
+                    "reads": []
+                },
+                "effects": [
+                    {"kind": "create", "subject": "planner.task"},
+                    {"kind": "emit-event", "subject": "planner.task_created"}
+                ]
+            },
+            {
+                "id": "planner.list_tasks",
+                "kind": "query",
+                "source": {"path": "src/FocusTask.ts", "line": 1},
+                "fingerprint": digest,
+                "signature": {"inputs": [], "output": "list(planner.task)", "reads": ["planner.task"]},
+                "effects": []
+            }
+        ],
+        "artifacts": []
+    }))
+    .expect("render");
+    let collision_err = contracted::update_registry(&collision_ctx, &two_symbols)
+        .expect_err("case-colliding bindings must refuse");
+    assert_eq!(
+        collision_err.reason_ids()[0],
+        "contracted.declaration-invalid"
+    );
+    assert_eq!(
+        collision_err.as_slice()[0].data().get("detail"),
+        Some(&lekalo_core::diagnostics::DataValue::Token(
+            "source-path-ambiguous".to_owned()
+        ))
+    );
+
+    // 5. On case-sensitive filesystems (Linux), two coexisting files differing
+    // only in ASCII case refuse both update and check without substitution.
+    let linux_sandbox = Sandbox::new("case-ambiguous");
+    let dir = linux_sandbox.root.join("src/caseProbe");
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let first = dir.join("focusTask.ts");
+    let second = dir.join("FocusTask.ts");
+    std::fs::write(&first, source).expect("write first");
+    let _ = std::fs::write(&second, b"export function other() {}\n");
+    let distinct = std::fs::read_dir(&dir)
+        .expect("read dir")
+        .filter_map(Result::ok)
+        .count();
+    if distinct == 2 {
+        let linux_ctx = linux_sandbox.context();
+        let decl = single_focus_declaration("src/caseProbe/focusTask.ts", source);
+        let err = contracted::update_registry(&linux_ctx, &decl)
+            .expect_err("ambiguous on-disk sibling refuses update");
+        assert_eq!(err.reason_ids()[0], "contracted.declaration-invalid");
+        assert_eq!(
+            err.as_slice()[0].data().get("detail"),
+            Some(&lekalo_core::diagnostics::DataValue::Token(
+                "source-path-ambiguous".to_owned()
+            ))
+        );
+
+        // Bind cleanly while only one file exists, then introduce the sibling.
+        std::fs::remove_file(&second).expect("remove sibling");
+        contracted::update_registry(&linux_ctx, &decl).expect("clean update");
+        contracted::attach(
+            &linux_ctx,
+            "planner.focus_task",
+            &["npm test".to_owned()],
+            &[],
+        )
+        .expect("attach");
+        contracted::check(&linux_ctx, None).expect("clean check");
+
+        std::fs::write(&second, b"export function other() {}\n").expect("add sibling");
+        let check_err = contracted::check(&linux_ctx, None)
+            .expect_err("case collision must fail conformance check");
+        assert_eq!(drift_details(&check_err), vec!["source-ambiguous"]);
+    }
+}
+
+#[test]
+fn forbidden_source_paths_and_lekalo_artifact_rules_stay_strict() {
+    let source = b"export function focus() {}\n";
+    for refused in [
+        "/etc/passwd",
+        "C:/src/FocusView.ts",
+        "C:\\src\\FocusView.ts",
+        "../FocusView.ts",
+        "src/../FocusView.ts",
+        "src/CON.tsx",
+        "src/Focus~1.ts",
+        "src/Focus%2fView.ts",
+        "src/Focus:View.ts",
+        "lekalo/modules/planner/commands.yaml",
+        "Lekalo/modules/planner/commands.yaml",
+        "LEKALO/project.yaml",
+        ".lekalo/import/contracted/registry.json",
+        ".Lekalo/generated/types.ts",
+    ] {
+        let decl = single_focus_declaration(refused, source);
+        let err = match contracted::parse_declaration_bytes(&decl) {
+            Err(err) => err,
+            Ok(_) => panic!("expected refusal for {refused}"),
+        };
+        assert_eq!(err.reason_ids()[0], "contracted.declaration-invalid");
+        assert_eq!(
+            err.as_slice()[0].data().get("detail"),
+            Some(&lekalo_core::diagnostics::DataValue::Token(
+                "source-path".to_owned()
+            )),
+            "wrong detail for {refused}"
+        );
+    }
+
+    // Lekalo's own model documents and generated support paths stay strictly lowercase.
+    assert_eq!(
+        lekalo_core::project_fs::path_violation("lekalo/modules/Planner/commands.yaml"),
+        Some("structure.path-case")
+    );
+    let sandbox = Sandbox::new("support-case");
+    sandbox.update("initial.json");
+    let ctx = sandbox.context();
+    let err = contracted::support(
+        &ctx,
+        "planner.focus_task",
+        contracted::SupportKind::Types,
+        ".lekalo/generated/FocusView.ts",
+        contracted::SupportLifecycle::Generated,
+        None,
+    )
+    .expect_err("uppercase support path must still refuse");
+    assert_eq!(err.reason_ids()[0], "contracted.declaration-invalid");
+}

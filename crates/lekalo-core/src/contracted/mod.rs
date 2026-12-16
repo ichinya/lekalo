@@ -176,6 +176,7 @@ pub fn update_registry(
         .iter()
         .map(|module| module.id.as_str())
         .collect();
+    let fs = Fs::open(&ctx.root).map_err(|_| diagnostic::registry_io_set("root-unreadable"))?;
     for symbol in &declaration.symbols {
         let module = ConformedRegistry::module_of(&symbol.id)
             .unwrap_or_default()
@@ -214,6 +215,22 @@ pub fn update_registry(
                 "effects-unsupported",
                 Some(&symbol.id),
             ));
+        }
+        match fs.probe_case_path(&symbol.source.path) {
+            Ok(crate::project_fs::CaseMatch::Exact | crate::project_fs::CaseMatch::Missing)
+            | Err(_) => {}
+            Ok(crate::project_fs::CaseMatch::CaseMismatch) => {
+                return Err(diagnostic::declaration_invalid_set(
+                    "source-path-case",
+                    Some(&symbol.source.path),
+                ));
+            }
+            Ok(crate::project_fs::CaseMatch::Ambiguous) => {
+                return Err(diagnostic::declaration_invalid_set(
+                    "source-path-ambiguous",
+                    Some(&symbol.source.path),
+                ));
+            }
         }
     }
     for artifact in &declaration.artifacts {
@@ -285,6 +302,12 @@ pub fn update_registry(
     registry
         .symbols
         .sort_by(|left, right| left.id.cmp(&right.id));
+    if let Some(path) = registry_case_conflict(&registry.symbols) {
+        return Err(diagnostic::declaration_invalid_set(
+            "source-path-ambiguous",
+            Some(path),
+        ));
+    }
 
     for declared in &declaration.artifacts {
         if let Some(record) = registry
@@ -317,6 +340,31 @@ pub fn update_registry(
         artifacts: registry.artifacts.len(),
         recorded,
     })
+}
+
+/// Detect two distinct maintained source paths (or directory prefixes) in the
+/// merged registry that differ only in ASCII case.
+fn registry_case_conflict(symbols: &[ConformedSymbol]) -> Option<&str> {
+    let mut seen: std::collections::HashMap<String, &str> = std::collections::HashMap::new();
+    for record in symbols {
+        let path = record.source.path.as_str();
+        for (index, _) in path.match_indices('/') {
+            let prefix = &path[..index];
+            let folded = prefix.to_ascii_lowercase();
+            if let Some(existing) = seen.insert(folded, prefix) {
+                if existing != prefix {
+                    return Some(path);
+                }
+            }
+        }
+        let folded = path.to_ascii_lowercase();
+        if let Some(existing) = seen.insert(folded, path) {
+            if existing != path {
+                return Some(path);
+            }
+        }
+    }
+    None
 }
 
 /// The receipt of `contract update`.

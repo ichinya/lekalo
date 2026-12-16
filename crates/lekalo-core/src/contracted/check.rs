@@ -17,7 +17,7 @@ use super::types::{
     ConformedRegistry, DeclaredEffect, ShapeEvidence, SignatureEvidence, SignatureField, SymbolKind,
 };
 use crate::ir::{CompiledProject, Definition, TypeRef};
-use crate::project_fs::Fs;
+use crate::project_fs::{CaseMatch, Fs};
 
 /// The maximum source or artifact file accepted for fingerprinting;
 /// larger files record `unknown` evidence instead of a truncated digest.
@@ -109,9 +109,9 @@ pub(super) fn run_check(
         }
         // Fingerprint staleness.
         match &record.fingerprint {
-            Some(digest) => match read_fingerprint(&fs, &record.source.path) {
-                Ok(Some(actual)) if &actual == digest => conformant += 1,
-                Ok(Some(_)) => {
+            Some(digest) => match read_source_fingerprint(&fs, &record.source.path) {
+                SourceRead::Digest(actual) if &actual == digest => conformant += 1,
+                SourceRead::Digest(_) => {
                     stale += 1;
                     push_drift(
                         &mut drifts,
@@ -120,7 +120,16 @@ pub(super) fn run_check(
                         "fingerprint-mismatch",
                     );
                 }
-                Ok(None) | Err(_) => {
+                SourceRead::Ambiguous => {
+                    stale += 1;
+                    push_drift(
+                        &mut drifts,
+                        &mut drift_items,
+                        &record.id,
+                        "source-ambiguous",
+                    );
+                }
+                SourceRead::Missing => {
                     stale += 1;
                     push_drift(&mut drifts, &mut drift_items, &record.id, "source-missing");
                 }
@@ -465,20 +474,46 @@ pub(super) fn render_type(r#type: &TypeRef) -> String {
     }
 }
 
-/// The sha256 of one project file through the confined fs; a missing
-/// file is `None`, an over-large file is unknown (`None`).
+/// Outcome of fingerprinting a maintained source path through the confined fs.
+enum SourceRead {
+    Digest(String),
+    Missing,
+    Ambiguous,
+}
+
+/// The sha256 of one maintained source file through the confined fs,
+/// verifying exact on-disk path casing and refusing case-only sibling
+/// collisions so one file can never silently substitute for another.
+fn read_source_fingerprint(fs: &Fs, path: &str) -> SourceRead {
+    if !super::version::is_source_path(path) {
+        return SourceRead::Missing;
+    }
+    match fs.probe_case_path(path) {
+        Ok(CaseMatch::Exact) => {
+            let (dir, name) = split_logical(path);
+            match fs.sha256_file_opt(dir, name, MAX_SOURCE_BYTES) {
+                Ok(Some(hex)) => SourceRead::Digest(format!("sha256:{hex}")),
+                Ok(None) | Err(_) => SourceRead::Missing,
+            }
+        }
+        Ok(CaseMatch::Ambiguous) => SourceRead::Ambiguous,
+        Ok(CaseMatch::Missing | CaseMatch::CaseMismatch) | Err(_) => SourceRead::Missing,
+    }
+}
+
+/// The sha256 of one project support artifact through the confined fs;
+/// exact on-disk casing is required, a missing or over-large file is `None`.
 pub(super) fn read_fingerprint(
     fs: &Fs,
     path: &str,
 ) -> Result<Option<String>, crate::diagnostics::DiagnosticSet> {
+    if !matches!(fs.probe_case_path(path), Ok(CaseMatch::Exact)) {
+        return Ok(None);
+    }
     let (dir, name) = split_logical(path);
-    match fs.read_file_opt(dir, name, MAX_SOURCE_BYTES) {
-        Ok(Some(bytes)) => Ok(Some(format!(
-            "sha256:{}",
-            crate::digest::sha256_hex(&bytes)
-        ))),
-        Ok(None) => Ok(None),
-        Err(_) => Ok(None),
+    match fs.sha256_file_opt(dir, name, MAX_SOURCE_BYTES) {
+        Ok(Some(hex)) => Ok(Some(format!("sha256:{hex}"))),
+        Ok(None) | Err(_) => Ok(None),
     }
 }
 
@@ -487,7 +522,7 @@ pub(super) fn read_fingerprint(
 fn split_logical(path: &str) -> (&str, &str) {
     match path.rfind('/') {
         Some(at) => (&path[..at], &path[at + 1..]),
-        None => (".", path),
+        None => ("", path),
     }
 }
 
