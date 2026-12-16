@@ -24,8 +24,6 @@ use lekalo_core::loader::{normalize_model, LoadSelection, ModelVersion};
 const PLANNER: &str = "tests/fixtures/model-v1/valid-planner";
 const INVALID_ROOT: &str = "tests/fixtures/error-contract/invalid";
 
-/// Serializes the tests that pin the process working directory.
-
 fn workspace_root() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
