@@ -22,69 +22,59 @@ pub const REGISTRY_BYTES: &[u8] =
 pub const SUCCESSOR_REGISTRY_BYTES: &[u8] =
     include_bytes!("../../../../contracts/diagnostic-registry.v0.6.5.json");
 
+const UNION_0_8_0_BYTES: &[u8] =
+    include_bytes!("../../../../contracts/diagnostic-registry.v0.8.0.json");
+
 /// The issue #94 union successor: the current successor plus the closed
 /// `format.*` family. Predecessor producers keep their exact pins.
 ///
 /// After the milestone integration merges this file also carries the
 /// issue #136 `adoption.*`, issue #19 `portability.*`, issue #51
-/// After the milestone integration merges this file also carries the
-/// issue #136 `adoption.*`, issue #19 `portability.*`, issue #51
 /// `worklog-changelog.*`, issue #41 `managed.*`, and issue #73
 /// `change.*` families (the grand union registry).
-pub const FORMAT_REGISTRY_BYTES: &[u8] =
-    include_bytes!("../../../../contracts/diagnostic-registry.v0.8.0.json");
+pub const FORMAT_REGISTRY_BYTES: &[u8] = UNION_0_8_0_BYTES;
 
-pub const ADOPTION_REGISTRY_BYTES: &[u8] =
-    include_bytes!("../../../../contracts/diagnostic-registry.v0.8.0.json");
+pub const ADOPTION_REGISTRY_BYTES: &[u8] = UNION_0_8_0_BYTES;
 
 /// The issue #95 union successor: the merged registry plus the closed
 /// `watch.*` family. Same merged file as the format/adoption unions;
 /// each family appends, none clobbers a predecessor rule.
-pub const WATCH_REGISTRY_BYTES: &[u8] =
-    include_bytes!("../../../../contracts/diagnostic-registry.v0.8.0.json");
+pub const WATCH_REGISTRY_BYTES: &[u8] = UNION_0_8_0_BYTES;
 
 /// The issue #19 M8 union successor registry bytes (the same merged
 /// union registry as the other 0.8.0 family constants).
-pub const M8_REGISTRY_BYTES: &[u8] =
-    include_bytes!("../../../../contracts/diagnostic-registry.v0.8.0.json");
+pub const M8_REGISTRY_BYTES: &[u8] = UNION_0_8_0_BYTES;
 
 /// The issue #51 union successor bytes (the same merged union registry).
-pub const PILOT_REGISTRY_BYTES: &[u8] =
-    include_bytes!("../../../../contracts/diagnostic-registry.v0.8.0.json");
+pub const PILOT_REGISTRY_BYTES: &[u8] = UNION_0_8_0_BYTES;
 
 /// The issue #113 union successor bytes: the merged M8 union plus the
 /// `module-api.*` family. All family constants name the same merged
 /// registry document.
-pub const MODULE_REGISTRY_BYTES: &[u8] =
-    include_bytes!("../../../../contracts/diagnostic-registry.v0.8.0.json");
+pub const MODULE_REGISTRY_BYTES: &[u8] = UNION_0_8_0_BYTES;
 
 /// The issue #41 managed union successor bytes (the same merged union
 /// registry as the other 0.8.0 family constants).
-pub const MANAGED_REGISTRY_BYTES: &[u8] =
-    include_bytes!("../../../../contracts/diagnostic-registry.v0.8.0.json");
+pub const MANAGED_REGISTRY_BYTES: &[u8] = UNION_0_8_0_BYTES;
 
 /// The issue #52 union successor bytes (the same merged union registry
 /// as the other 0.8.0 family constants).
-pub const TASKLINK_REGISTRY_BYTES: &[u8] =
-    include_bytes!("../../../../contracts/diagnostic-registry.v0.8.0.json");
+pub const TASKLINK_REGISTRY_BYTES: &[u8] = UNION_0_8_0_BYTES;
 
 /// The issue #93 union successor bytes (the same merged union registry
 /// as the other 0.8.0 family constants; adds the eight `search.*` rules).
-pub const SEARCH_REGISTRY_BYTES: &[u8] =
-    include_bytes!("../../../../contracts/diagnostic-registry.v0.8.0.json");
+pub const SEARCH_REGISTRY_BYTES: &[u8] = UNION_0_8_0_BYTES;
 
 /// The issue #73 union successor: every merged 0.8.0 entry (the 0.6.5
 /// union plus the closed `format.*`/`adoption.*`/`portability.*`/
 /// `worklog-changelog.*`/`managed.*`/`module-api.*`/`search.*` families)
 /// plus the closed `change.*` family (`LEK-CHANGE-001..012`).
-pub const CHANGE_REGISTRY_BYTES: &[u8] =
-    include_bytes!("../../../../contracts/diagnostic-registry.v0.8.0.json");
+pub const CHANGE_REGISTRY_BYTES: &[u8] = UNION_0_8_0_BYTES;
 
 /// The issue #33 MCP union successor bytes: the merged M8 union plus
 /// the `mcp.*` family. All family constants name the same merged
 /// registry document.
-pub const MCP_REGISTRY_BYTES: &[u8] =
-    include_bytes!("../../../../contracts/diagnostic-registry.v0.8.0.json");
+pub const MCP_REGISTRY_BYTES: &[u8] = UNION_0_8_0_BYTES;
 
 /// Why the embedded registry could not be trusted.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -223,6 +213,18 @@ impl DiagnosticRegistry {
         REGISTRY.as_ref().map_err(Clone::clone)
     }
 
+    /// Shared once-parsed instance for all merged 0.8.0 union family accessors.
+    fn union_0_8_0() -> Result<&'static Self, RegistryError> {
+        static REGISTRY: LazyLock<Result<DiagnosticRegistry, RegistryError>> =
+            LazyLock::new(|| {
+                DiagnosticRegistry::parse_version(
+                    UNION_0_8_0_BYTES,
+                    super::version::MCP_REGISTRY_VERSION,
+                )
+            });
+        REGISTRY.as_ref().map_err(Clone::clone)
+    }
+
     /// The issue #94 union successor (successor + `format.*` family).
     ///
     /// After the milestone integration merges this registry also carries
@@ -230,28 +232,14 @@ impl DiagnosticRegistry {
     /// `worklog-changelog.*`, issue #41 `managed.*`, and issue #73 `change.*`
     /// families.
     pub fn format_successor() -> Result<&'static Self, RegistryError> {
-        static REGISTRY: LazyLock<Result<DiagnosticRegistry, RegistryError>> =
-            LazyLock::new(|| {
-                DiagnosticRegistry::parse_version(
-                    FORMAT_REGISTRY_BYTES,
-                    super::version::FORMAT_REGISTRY_VERSION,
-                )
-            });
-        REGISTRY.as_ref().map_err(Clone::clone)
+        Self::union_0_8_0()
     }
 
     /// The issue #136 union successor (the merged `format.*`, `adoption.*`,
     /// `portability.*`, `worklog-changelog.*`, and `managed.*` registry
     /// since the milestone integration merges).
     pub fn adoption() -> Result<&'static Self, RegistryError> {
-        static REGISTRY: LazyLock<Result<DiagnosticRegistry, RegistryError>> =
-            LazyLock::new(|| {
-                DiagnosticRegistry::parse_version(
-                    ADOPTION_REGISTRY_BYTES,
-                    super::version::ADOPTION_REGISTRY_VERSION,
-                )
-            });
-        REGISTRY.as_ref().map_err(Clone::clone)
+        Self::union_0_8_0()
     }
 
     /// The issue #19 M8 union successor: the merged registry plus the
@@ -259,106 +247,50 @@ impl DiagnosticRegistry {
     /// explicitly selects this registry; frozen predecessor outputs retain
     /// their pinned registries.
     pub fn m8() -> Result<&'static Self, RegistryError> {
-        static REGISTRY: LazyLock<Result<DiagnosticRegistry, RegistryError>> =
-            LazyLock::new(|| {
-                DiagnosticRegistry::parse_version(
-                    M8_REGISTRY_BYTES,
-                    super::version::M8_REGISTRY_VERSION,
-                )
-            });
-        REGISTRY.as_ref().map_err(Clone::clone)
+        Self::union_0_8_0()
     }
 
     /// The issue #51 union successor, never a runtime extension.
     pub fn pilot() -> Result<&'static Self, RegistryError> {
-        static REGISTRY: LazyLock<Result<DiagnosticRegistry, RegistryError>> =
-            LazyLock::new(|| {
-                DiagnosticRegistry::parse_version(
-                    PILOT_REGISTRY_BYTES,
-                    super::version::PILOT_REGISTRY_VERSION,
-                )
-            });
-        REGISTRY.as_ref().map_err(Clone::clone)
+        Self::union_0_8_0()
     }
 
     /// The issue #113 union successor: the merged M8 union plus the
     /// `module-api.*` family. All successor constants parse the same
     /// merged registry bytes.
     pub fn module_successor() -> Result<&'static Self, RegistryError> {
-        static REGISTRY: LazyLock<Result<DiagnosticRegistry, RegistryError>> =
-            LazyLock::new(|| {
-                DiagnosticRegistry::parse_version(
-                    MODULE_REGISTRY_BYTES,
-                    super::version::MODULE_REGISTRY_VERSION,
-                )
-            });
-        REGISTRY.as_ref().map_err(Clone::clone)
+        Self::union_0_8_0()
     }
 
     /// The issue #41 managed union successor, never a runtime extension.
     /// Parses the same merged 0.8.0 union registry bytes.
     pub fn managed() -> Result<&'static Self, RegistryError> {
-        static REGISTRY: LazyLock<Result<DiagnosticRegistry, RegistryError>> =
-            LazyLock::new(|| {
-                DiagnosticRegistry::parse_version(
-                    MANAGED_REGISTRY_BYTES,
-                    super::version::MANAGED_REGISTRY_VERSION,
-                )
-            });
-        REGISTRY.as_ref().map_err(Clone::clone)
+        Self::union_0_8_0()
     }
 
     /// The issue #52 union successor, never a runtime extension. Parses
     /// the same merged 0.8.0 union registry bytes.
     pub fn tasklink_successor() -> Result<&'static Self, RegistryError> {
-        static REGISTRY: LazyLock<Result<DiagnosticRegistry, RegistryError>> =
-            LazyLock::new(|| {
-                DiagnosticRegistry::parse_version(
-                    TASKLINK_REGISTRY_BYTES,
-                    super::version::TASKLINK_REGISTRY_VERSION,
-                )
-            });
-        REGISTRY.as_ref().map_err(Clone::clone)
+        Self::union_0_8_0()
     }
 
     /// The issue #93 union successor: every 0.6.5 rule plus the closed
     /// `search.*` family, never a runtime extension.
     pub fn search() -> Result<&'static Self, RegistryError> {
-        static REGISTRY: LazyLock<Result<DiagnosticRegistry, RegistryError>> =
-            LazyLock::new(|| {
-                DiagnosticRegistry::parse_version(
-                    SEARCH_REGISTRY_BYTES,
-                    super::version::SEARCH_REGISTRY_VERSION,
-                )
-            });
-        REGISTRY.as_ref().map_err(Clone::clone)
+        Self::union_0_8_0()
     }
 
     /// The issue #73 union successor (0.8.0): the merged
     /// format/adoption/portability/worklog-changelog/managed union plus
     /// the change family. Predecessor producers keep their exact pins.
     pub fn change_successor() -> Result<&'static Self, RegistryError> {
-        static REGISTRY: LazyLock<Result<DiagnosticRegistry, RegistryError>> =
-            LazyLock::new(|| {
-                DiagnosticRegistry::parse_version(
-                    CHANGE_REGISTRY_BYTES,
-                    super::version::CHANGE_REGISTRY_VERSION,
-                )
-            });
-        REGISTRY.as_ref().map_err(Clone::clone)
+        Self::union_0_8_0()
     }
 
     /// The issue #33 MCP union successor: the merged M8 union plus the
     /// `mcp.*` family, never a runtime extension of an earlier pin.
     pub fn mcp_successor() -> Result<&'static Self, RegistryError> {
-        static REGISTRY: LazyLock<Result<DiagnosticRegistry, RegistryError>> =
-            LazyLock::new(|| {
-                DiagnosticRegistry::parse_version(
-                    MCP_REGISTRY_BYTES,
-                    super::version::MCP_REGISTRY_VERSION,
-                )
-            });
-        REGISTRY.as_ref().map_err(Clone::clone)
+        Self::union_0_8_0()
     }
 
     pub fn for_version(version: &str) -> Result<&'static Self, RegistryError> {
@@ -366,7 +298,7 @@ impl DiagnosticRegistry {
             REGISTRY_VERSION => Self::embedded(),
             super::version::SUCCESSOR_REGISTRY_VERSION => Self::successor(),
             // All ten family constants name the merged 0.8.0 union
-            // registry; every family accessor parses the same bytes.
+            // registry; every family accessor shares one parsed instance.
             v if v == super::version::FORMAT_REGISTRY_VERSION
                 || v == super::version::ADOPTION_REGISTRY_VERSION
                 || v == super::version::M8_REGISTRY_VERSION
@@ -378,7 +310,7 @@ impl DiagnosticRegistry {
                 || v == super::version::CHANGE_REGISTRY_VERSION
                 || v == super::version::MCP_REGISTRY_VERSION =>
             {
-                Self::module_successor()
+                Self::union_0_8_0()
             }
             _ => Err(RegistryError::Unsupported),
         }
@@ -603,5 +535,24 @@ mod tasklink_tests {
         assert_eq!(diagnostic.registry_version, "0.8.0");
         assert_eq!(diagnostic.code(), "LEK-TASKLINK-001");
         assert_eq!(diagnostic.category(), crate::diagnostics::Category::Model);
+    }
+
+    #[test]
+    fn union_0_8_0_accessors_share_one_parsed_registry_instance() {
+        let base = DiagnosticRegistry::mcp_successor().unwrap();
+        for accessor in [
+            DiagnosticRegistry::format_successor(),
+            DiagnosticRegistry::adoption(),
+            DiagnosticRegistry::m8(),
+            DiagnosticRegistry::pilot(),
+            DiagnosticRegistry::module_successor(),
+            DiagnosticRegistry::managed(),
+            DiagnosticRegistry::tasklink_successor(),
+            DiagnosticRegistry::search(),
+            DiagnosticRegistry::change_successor(),
+            DiagnosticRegistry::for_version("0.8.0"),
+        ] {
+            assert!(std::ptr::eq(base, accessor.unwrap()));
+        }
     }
 }
