@@ -551,3 +551,146 @@ fn a_checked_zod_schema_binds_as_a_types_support_claim() {
         .iter()
         .any(|(id, detail, _)| id == "contracted.stale-artifact" && detail == "content-stale"));
 }
+
+#[test]
+fn cli_contract_update_and_check_support_camel_pascal_and_tsx_paths() {
+    let sandbox = Sandbox::new("issue-312");
+    let source = b"export function focus() {}\n";
+    let digest = format!("sha256:{}", lekalo_core::digest::sha256_hex(source));
+    let base: Value = serde_json::from_str(
+        &std::fs::read_to_string(sandbox.project().join("declarations/initial.json"))
+            .expect("read initial"),
+    )
+    .expect("parse initial");
+    let focus_symbol = base["symbols"]
+        .as_array()
+        .expect("symbols")
+        .iter()
+        .find(|symbol| symbol["id"] == "planner.focus_task")
+        .expect("focus symbol")
+        .clone();
+
+    let make_decl = |path: &str| {
+        let mut doc = base.clone();
+        let mut sym = focus_symbol.clone();
+        sym["source"] = serde_json::json!({ "path": path, "line": 1 });
+        sym["fingerprint"] = serde_json::json!(digest);
+        doc["symbols"] = serde_json::json!([sym]);
+        doc["artifacts"] = serde_json::json!([]);
+        serde_json::to_string_pretty(&doc).expect("render") + "\n"
+    };
+
+    for (name, rel_path) in [
+        ("focusTask.json", "src/focusTask.ts"),
+        ("FocusView.json", "src/FocusView.ts"),
+        ("FocusCard.json", "src/components/TaskCard/FocusView.tsx"),
+        ("focus-task.json", "src/focus-task.ts"),
+    ] {
+        let file = sandbox.project().join(rel_path);
+        std::fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
+        std::fs::write(&file, source).expect("write source");
+        std::fs::write(sandbox.project().join(name), make_decl(rel_path)).expect("write decl");
+
+        let receipt = sandbox.json(&[
+            "contract",
+            "update",
+            "--declaration",
+            &format!("proj/{name}"),
+            "--project",
+            "proj",
+        ]);
+        assert_eq!(receipt["status"], "valid", "{receipt}");
+        let registry: Value = serde_json::from_str(
+            &std::fs::read_to_string(
+                sandbox
+                    .project()
+                    .join(".lekalo/import/contracted/registry.json"),
+            )
+            .expect("read registry"),
+        )
+        .expect("parse registry");
+        assert_eq!(
+            registry["symbols"][0]["source"]["path"], rel_path,
+            "registry must preserve exact casing"
+        );
+    }
+
+    // Bind the nested PascalCase .tsx path, attach a native test, and verify
+    // clean check, fingerprint-mismatch on edit, wrong-case non-substitution,
+    // and source-missing on deletion.
+    let receipt = sandbox.json(&[
+        "contract",
+        "update",
+        "--declaration",
+        "proj/FocusCard.json",
+        "--project",
+        "proj",
+    ]);
+    assert_eq!(receipt["status"], "valid", "{receipt}");
+    sandbox.json(&[
+        "contract",
+        "attach",
+        "planner.focus_task",
+        "--native-test",
+        "npm test -- FocusView",
+        "--project",
+        "proj",
+    ]);
+    let clean = sandbox.json(&["contract", "check", "--project", "proj"]);
+    assert_eq!(clean["status"], "valid", "{clean}");
+    assert_eq!(clean["conformant"], 1);
+
+    let card_file = sandbox
+        .project()
+        .join("src/components/TaskCard/FocusView.tsx");
+    std::fs::write(&card_file, b"export function focus() { return 2; }\n").expect("edit");
+    let rows = sandbox.check_invalid();
+    assert!(
+        rows.iter()
+            .any(|(id, detail, _)| id == "contracted.binding-drift"
+                && detail == "fingerprint-mismatch"),
+        "{rows:?}"
+    );
+
+    // Replace with wrong-case filename holding identical bytes: must not substitute.
+    std::fs::remove_file(&card_file).expect("remove exact");
+    let wrong_case = sandbox
+        .project()
+        .join("src/components/TaskCard/focusView.tsx");
+    std::fs::write(&wrong_case, source).expect("write wrong case");
+    let rows = sandbox.check_invalid();
+    assert!(
+        rows.iter()
+            .any(|(id, detail, _)| id == "contracted.binding-drift" && detail == "source-missing"),
+        "{rows:?}"
+    );
+
+    std::fs::remove_file(&wrong_case).expect("remove wrong case");
+    let rows = sandbox.check_invalid();
+    assert!(
+        rows.iter()
+            .any(|(id, detail, _)| id == "contracted.binding-drift" && detail == "source-missing"),
+        "{rows:?}"
+    );
+
+    // Forbidden paths (including uppercase Lekalo/ and traversal) remain refused.
+    for (name, bad_path) in [
+        ("bad-lekalo.json", "Lekalo/modules/planner/commands.yaml"),
+        ("bad-traversal.json", "../FocusView.ts"),
+    ] {
+        std::fs::write(sandbox.project().join(name), make_decl(bad_path)).expect("write bad decl");
+        let output = sandbox.run(&[
+            "--json",
+            "contract",
+            "update",
+            "--declaration",
+            &format!("proj/{name}"),
+            "--project",
+            "proj",
+        ]);
+        assert_eq!(exit_code(&output), 1);
+        let err = stderr_text(&output);
+        assert!(err.contains("LEK-CNT-001"), "{err}");
+        assert!(err.contains("\"detail\":\"source-path\""), "{err}");
+    }
+}

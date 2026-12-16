@@ -27,6 +27,26 @@ pub const MAX_WALK_DEPTH: usize = 64;
 /// Maximum entries accepted across one governed-tree scan.
 pub const MAX_WALK_ENTRIES: usize = 10_000;
 
+/// Maximum directory entries inspected when verifying exact path casing.
+const MAX_CASE_PROBE_ENTRIES: usize = 65_536;
+
+/// Exact-case lookup result for one project-relative path.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum CaseMatch {
+    /// Every path segment matches its exact on-disk spelling with no
+    /// different-case sibling in the same directory.
+    Exact,
+    /// At least one segment does not exist on disk and has no different-case
+    /// sibling.
+    Missing,
+    /// At least one segment is absent in its requested case, while a
+    /// different-case entry with the same ASCII-folded name exists.
+    CaseMismatch,
+    /// At least one segment exists in its requested case and a different-case
+    /// sibling also exists in the same directory.
+    Ambiguous,
+}
+
 /// `FILE_ATTRIBUTE_REPARSE_POINT` — every Windows reparse point (symlink,
 /// junction, mount point) must be rejected on sight.
 #[cfg(windows)]
@@ -477,6 +497,54 @@ mod imp {
             Ok(collected)
         }
 
+        /// Check exact and ASCII-case-folded matches for `target` inside
+        /// `logical_dir` without allocating per entry or stating unrelated
+        /// entries.
+        pub(crate) fn probe_entry_case(
+            &self,
+            logical_dir: &str,
+            target: &str,
+        ) -> Result<super::CaseMatch, FsErrorKind> {
+            let dir = match self.dir_handle(logical_dir) {
+                Ok(dir) => dir,
+                Err(FsErrorKind::NotFound) => return Ok(super::CaseMatch::Missing),
+                Err(other) => return Err(other),
+            };
+            let mut handle = Dir::read_from(&dir).map_err(error_of)?;
+            let target_bytes = target.as_bytes();
+            let mut exact = false;
+            let mut other_case = false;
+            let mut scanned = 0usize;
+            while let Some(entry) = handle.read() {
+                let entry = entry.map_err(error_of)?;
+                let raw = entry.file_name().to_bytes();
+                if raw == b"." || raw == b".." {
+                    continue;
+                }
+                scanned += 1;
+                if scanned > super::MAX_CASE_PROBE_ENTRIES {
+                    return Err(FsErrorKind::Limit {
+                        max: super::MAX_CASE_PROBE_ENTRIES,
+                        found: scanned as u64,
+                    });
+                }
+                if raw == target_bytes {
+                    exact = true;
+                } else if raw.eq_ignore_ascii_case(target_bytes) {
+                    other_case = true;
+                }
+                if exact && other_case {
+                    return Ok(super::CaseMatch::Ambiguous);
+                }
+            }
+            Ok(match (exact, other_case) {
+                (true, true) => super::CaseMatch::Ambiguous,
+                (true, false) => super::CaseMatch::Exact,
+                (false, true) => super::CaseMatch::CaseMismatch,
+                (false, false) => super::CaseMatch::Missing,
+            })
+        }
+
         fn open_regular_file(
             &self,
             logical_dir: &str,
@@ -682,6 +750,53 @@ mod imp {
             }
             super::sort_names(&mut collected);
             Ok(collected)
+        }
+
+        /// Check exact and ASCII-case-folded matches for `target` inside
+        /// `logical_dir` against the on-disk NTFS entry spellings without
+        /// querying metadata on unrelated entries.
+        pub(crate) fn probe_entry_case(
+            &self,
+            logical_dir: &str,
+            target: &str,
+        ) -> Result<super::CaseMatch, FsErrorKind> {
+            let path = match self.inner.directory(logical_dir) {
+                Ok(path) => path,
+                Err(FsErrorKind::NotFound) => return Ok(super::CaseMatch::Missing),
+                Err(other) => return Err(other),
+            };
+            let read = fs::read_dir(&path).map_err(|error| error_of(&error))?;
+            let mut exact = false;
+            let mut other_case = false;
+            let mut scanned = 0usize;
+            for entry in read {
+                let entry = entry.map_err(|error| error_of(&error))?;
+                scanned += 1;
+                if scanned > super::MAX_CASE_PROBE_ENTRIES {
+                    return Err(FsErrorKind::Limit {
+                        max: super::MAX_CASE_PROBE_ENTRIES,
+                        found: scanned as u64,
+                    });
+                }
+                let file_name = entry.file_name();
+                let Some(name) = file_name.to_str() else {
+                    continue;
+                };
+                if name == target {
+                    exact = true;
+                } else if name.eq_ignore_ascii_case(target) {
+                    other_case = true;
+                }
+                if exact && other_case {
+                    return Ok(super::CaseMatch::Ambiguous);
+                }
+            }
+            Ok(match (exact, other_case) {
+                (true, true) => super::CaseMatch::Ambiguous,
+                (true, false) => super::CaseMatch::Exact,
+                (false, true) => super::CaseMatch::CaseMismatch,
+                (false, false) => super::CaseMatch::Missing,
+            })
         }
 
         fn open_regular_file(
@@ -1149,6 +1264,33 @@ fn scan_governed_tree(
 }
 
 impl Fs {
+    /// Verify exact on-disk casing and absence of case-only sibling collisions
+    /// at every segment of `logical_path`.
+    pub(crate) fn probe_case_path(&self, logical_path: &str) -> Result<CaseMatch, FsErrorKind> {
+        let mut dir = String::new();
+        let mut saw_segment = false;
+        for segment in logical_path.split('/') {
+            if segment.is_empty() {
+                return Err(FsErrorKind::Io);
+            }
+            saw_segment = true;
+            match self.probe_entry_case(&dir, segment)? {
+                CaseMatch::Exact => {
+                    if !dir.is_empty() {
+                        dir.push('/');
+                    }
+                    dir.push_str(segment);
+                }
+                other => return Ok(other),
+            }
+        }
+        if saw_segment {
+            Ok(CaseMatch::Exact)
+        } else {
+            Err(FsErrorKind::Io)
+        }
+    }
+
     /// Validate an absolute project root: alias rejection, then the full
     /// canonical-tree, module, target, lockfile, and runtime checks.
     pub fn validate_project(root: &Path) -> StructureOutcome {
@@ -1819,5 +1961,72 @@ mod grammar_tests {
             fs.sha256_file_opt("", "blob.bin", payload.len() - 1),
             Err(FsErrorKind::Limit { .. })
         ));
+    }
+
+    #[test]
+    fn probe_case_path_verifies_exact_casing_and_detects_collisions() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("src/Components")).unwrap();
+        std::fs::write(dir.path().join("src/Components/FocusView.tsx"), b"a").unwrap();
+        std::fs::write(dir.path().join("FocusRoot.tsx"), b"r").unwrap();
+
+        let fs = Fs::open(dir.path()).unwrap();
+        assert_eq!(
+            fs.probe_case_path("src/Components/FocusView.tsx").unwrap(),
+            CaseMatch::Exact
+        );
+        assert_eq!(
+            fs.probe_case_path("FocusRoot.tsx").unwrap(),
+            CaseMatch::Exact
+        );
+        assert_eq!(
+            fs.probe_case_path("src/Components/Missing.tsx").unwrap(),
+            CaseMatch::Missing
+        );
+        assert_eq!(
+            fs.probe_case_path("src/MissingDir/FocusView.tsx").unwrap(),
+            CaseMatch::Missing
+        );
+        // Wrong file or directory case must never resolve as Exact, even on
+        // case-insensitive Windows NTFS and macOS APFS.
+        assert_eq!(
+            fs.probe_case_path("src/Components/focusView.tsx").unwrap(),
+            CaseMatch::CaseMismatch
+        );
+        assert_eq!(
+            fs.probe_case_path("src/components/FocusView.tsx").unwrap(),
+            CaseMatch::CaseMismatch
+        );
+        assert_eq!(
+            fs.probe_case_path("focusRoot.tsx").unwrap(),
+            CaseMatch::CaseMismatch
+        );
+
+        // On case-sensitive filesystems (Linux), two siblings differing only
+        // in ASCII case must report Ambiguous instead of silently choosing one.
+        let probe_dir = dir.path().join("probe");
+        std::fs::create_dir_all(&probe_dir).unwrap();
+        std::fs::write(probe_dir.join("focusTask.ts"), b"one").unwrap();
+        let _ = std::fs::write(probe_dir.join("FocusTask.ts"), b"two");
+        let distinct_count = std::fs::read_dir(&probe_dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .count();
+        if distinct_count == 2 {
+            assert_eq!(
+                fs.probe_case_path("probe/focusTask.ts").unwrap(),
+                CaseMatch::Ambiguous
+            );
+            assert_eq!(
+                fs.probe_case_path("probe/FocusTask.ts").unwrap(),
+                CaseMatch::Ambiguous
+            );
+            std::fs::create_dir_all(dir.path().join("src/components")).unwrap();
+            std::fs::write(dir.path().join("src/components/other.tsx"), b"b").unwrap();
+            assert_eq!(
+                fs.probe_case_path("src/Components/FocusView.tsx").unwrap(),
+                CaseMatch::Ambiguous
+            );
+        }
     }
 }

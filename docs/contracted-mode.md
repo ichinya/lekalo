@@ -45,11 +45,21 @@ derived state with canonical compact bytes).
   detail `support-path-refused`). Handler bodies, SQL, services, and
   maintained tests are outside both homes by construction.
 - **Source drift is detected.** Every binding pins a fingerprint of the
-  maintained source. `contract check` re-fingerprints the tree: a
-  changed or missing source fails the gate
-  (`contracted.binding-drift`, details `fingerprint-mismatch` and
-  `source-missing`); a binding without a fingerprint is `unknown`,
-  never the absence of conformance.
+  maintained source. Maintained `source.path` entries preserve ASCII
+  case (including camelCase, PascalCase, nested directories, and `.tsx`)
+  while continuing to refuse absolute paths, `..` traversal, disallowed
+  segments, and Lekalo's own directories (`lekalo/`, `.lekalo/`,
+  regardless of case). `contract update` refuses on-disk case mismatches
+  (`source-path-case`) and case-only sibling collisions
+  (`source-path-ambiguous`); `contract check` verifies exact on-disk
+  casing before re-fingerprinting so a wrong-case or colliding sibling
+  can never substitute for another file: a changed, missing, or
+  ambiguous source fails the gate (`contracted.binding-drift`, details
+  `fingerprint-mismatch`, `source-missing`, and `source-ambiguous`); a
+  binding without a fingerprint is `unknown`, never the absence of
+  conformance. Lekalo's own model documents (`lekalo/**`) and generated
+  support paths (`.lekalo/generated/**`) keep their strictly lowercase
+  rules.
 - **Support artifacts have an ownership manifest.** Every registered
   support artifact records its owner symbol, closed kind (`openapi`,
   `types`, `test-skeleton`, `binding-manifest`, `conformance-metadata`,

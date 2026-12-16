@@ -86,6 +86,22 @@ pub fn is_external_id(text: &str) -> bool {
         && !text.ends_with(' ')
 }
 
+/// The maintained source-path grammar: a bounded project-relative POSIX
+/// path preserving ASCII case (for example `src/focusTask.ts` or
+/// `src/components/FocusView.tsx`) while keeping every portability and
+/// confinement refusal and forbidding Lekalo's own directories
+/// (`lekalo/`, `.lekalo/`) regardless of ASCII case.
+pub fn is_source_path(path: &str) -> bool {
+    if path.len() > 1024 || crate::project_fs::source_path_violation(path).is_some() {
+        return false;
+    }
+    let lower = path.to_ascii_lowercase();
+    lower != "lekalo"
+        && !lower.starts_with("lekalo/")
+        && lower != ".lekalo"
+        && !lower.starts_with(".lekalo/")
+}
+
 /// The support-artifact path grammar: a POSIX logical path relative to
 /// the project root, confined to the `.lekalo/generated/**` home so the
 /// generated-artifact manifest can own it without orphaning the check.
@@ -135,6 +151,61 @@ mod tests {
         assert!(!is_external_id(" line"));
         assert!(!is_external_id("line\n"));
         assert!(!is_external_id(&"x".repeat(129)));
+    }
+
+    #[test]
+    fn source_paths_preserve_case_and_keep_confinement_refusals() {
+        for valid in [
+            "src/focus-task.ts",
+            "src/focusTask.ts",
+            "src/FocusView.ts",
+            "src/components/TaskCard/FocusView.tsx",
+            "src/UI/Components/FocusTaskView.tsx",
+            "FocusView.tsx",
+            "src/_internal/FocusTask.ts",
+        ] {
+            assert!(is_source_path(valid), "expected valid source path: {valid}");
+        }
+        let over_segment = format!("src/{}.ts", "A".repeat(65));
+        let over_total = format!("src/{}/Focus.ts", "a".repeat(1020));
+        for refused in [
+            "",
+            "/etc/passwd",
+            "//server/share/Focus.ts",
+            "C:/src/Focus.ts",
+            "C:\\src\\Focus.ts",
+            "~/Focus.ts",
+            "../Focus.ts",
+            "src/../Focus.ts",
+            "./Focus.ts",
+            "src/Focus.ts.",
+            "src/Focus.ts ",
+            "src\\Focus.ts",
+            "src/Focus%2fView.ts",
+            "src/Focus:View.ts",
+            "src/CON.ts",
+            "src/con.tsx",
+            "src/Aux/Focus.ts",
+            "src/NUL.ts",
+            "src/Focus~1.ts",
+            "src//Focus.ts",
+            "lekalo",
+            "Lekalo",
+            "lekalo/modules/planner/commands.yaml",
+            "Lekalo/modules/planner/commands.yaml",
+            "LEKALO/project.yaml",
+            ".lekalo",
+            ".Lekalo",
+            ".lekalo/import/contracted/registry.json",
+            ".Lekalo/generated/types.ts",
+            over_segment.as_str(),
+            over_total.as_str(),
+        ] {
+            assert!(
+                !is_source_path(refused),
+                "expected refused source path: {refused}"
+            );
+        }
     }
 
     #[test]
