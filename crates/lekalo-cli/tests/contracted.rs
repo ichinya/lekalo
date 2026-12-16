@@ -690,7 +690,11 @@ fn cli_contract_update_and_check_support_camel_pascal_and_tsx_paths() {
         ]);
         assert_eq!(exit_code(&output), 1);
         let err = stderr_text(&output);
-        assert!(err.contains("LEK-CNT-001"), "{err}");
-        assert!(err.contains("\"detail\":\"source-path\""), "{err}");
+        let envelope: Value = serde_json::from_str(err.trim()).expect("valid error json");
+        let diag = &envelope["diagnostics"][0];
+        assert_eq!(diag["code"], "LEK-CNT-001", "{err}");
+        assert_eq!(diag["id"], "contracted.declaration-invalid", "{err}");
+        assert_eq!(diag["data"]["detail"], "source-path", "{err}");
+        assert_eq!(diag["data"]["target"], bad_path, "{err}");
     }
 }
