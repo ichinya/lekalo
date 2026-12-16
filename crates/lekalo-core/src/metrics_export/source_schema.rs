@@ -48,9 +48,10 @@ pub(super) fn record_schema() -> Result<&'static Value> {
     static SCHEMA: OnceLock<std::result::Result<Value, ()>> = OnceLock::new();
     SCHEMA
         .get_or_init(|| {
-            serde_json::from_slice(include_bytes!(
-                "../../../../contracts/run-record.schema.v0.4.0.json"
-            ))
+            serde_json::from_slice(include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/run-record.schema.v0.4.0.json"
+            )))
             .map_err(|_| ())
         })
         .as_ref()
@@ -77,7 +78,10 @@ pub(super) fn assertions(value: &Value) -> Result<()> {
     static VALIDATOR: CachedValidator = OnceLock::new();
     validate(
         value,
-        include_bytes!("../../../../contracts/run-assertions.schema.v0.4.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/run-assertions.schema.v0.4.0.json"
+        )),
         &VALIDATOR,
     )
 }

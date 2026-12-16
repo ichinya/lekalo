@@ -46,16 +46,18 @@ pub enum DecodeError {
 
 fn validator(schema: &str) -> &'static jsonschema::Validator {
     static VALIDATOR: LazyLock<jsonschema::Validator> = LazyLock::new(|| {
-        let schema: Value = serde_json::from_slice(include_bytes!(
-            "../../../../contracts/watch-event.schema.v0.8.14.json"
-        ))
+        let schema: Value = serde_json::from_slice(include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/watch-event.schema.v0.8.14.json"
+        )))
         .expect("embedded watch schema JSON");
         jsonschema::validator_for(&schema).expect("offline closed watch schema")
     });
     static REGISTRY_VALIDATOR: LazyLock<jsonschema::Validator> = LazyLock::new(|| {
-        let schema: Value = serde_json::from_slice(include_bytes!(
-            "../../../../contracts/watch-event.schema.v1.3.0.json"
-        ))
+        let schema: Value = serde_json::from_slice(include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/watch-event.schema.v1.3.0.json"
+        )))
         .expect("embedded watch registry schema JSON");
         jsonschema::validator_for(&schema).expect("offline closed watch registry schema")
     });

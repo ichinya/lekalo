@@ -34,31 +34,52 @@ pub(super) fn valid(bytes: &[u8], document: Document) -> bool {
     let (cache, schema): (_, &[u8]) = match document {
         Document::RunTools => (
             &RUN_TOOLS,
-            include_bytes!("../../../../contracts/native-gate-run.schema.v1.0.0.json"),
+            include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/native-gate-run.schema.v1.0.0.json"
+            )),
         ),
         Document::PlanTools => (
             &PLAN_TOOLS,
-            include_bytes!("../../../../contracts/native-execution-plan.schema.v1.0.0.json"),
+            include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/native-execution-plan.schema.v1.0.0.json"
+            )),
         ),
         Document::CatalogTools => (
             &CATALOG_TOOLS,
-            include_bytes!("../../../../contracts/native-tool-catalog.schema.v1.0.0.json"),
+            include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/native-tool-catalog.schema.v1.0.0.json"
+            )),
         ),
         Document::Report => (
             &REPORT,
-            include_bytes!("../../../../contracts/native-execution-report.schema.v1.0.0.json"),
+            include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/native-execution-report.schema.v1.0.0.json"
+            )),
         ),
         Document::Plan => (
             &PLAN,
-            include_bytes!("../../../../contracts/native-execution-plan.schema.v0.9.1.json"),
+            include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/native-execution-plan.schema.v0.9.1.json"
+            )),
         ),
         Document::Policy => (
             &POLICY,
-            include_bytes!("../../../../contracts/native-execution-policy.schema.v0.9.1.json"),
+            include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/native-execution-policy.schema.v0.9.1.json"
+            )),
         ),
         Document::Catalog => (
             &CATALOG,
-            include_bytes!("../../../../contracts/native-tool-catalog.schema.v0.9.1.json"),
+            include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/native-tool-catalog.schema.v0.9.1.json"
+            )),
         ),
     };
     let validator = cache.get_or_init(|| {

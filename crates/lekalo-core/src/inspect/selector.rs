@@ -52,7 +52,8 @@ pub(crate) enum SelectorForm {
 /// One resolved selection: the mode, the validated input, and the index
 /// of the resolved definition in the canonical IR order.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Selection {
+#[doc(hidden)]
+pub struct Selection {
     pub mode: SelectorMode,
     pub input: String,
     pub definition: usize,
@@ -110,7 +111,8 @@ pub(crate) fn classify(raw: &str) -> Result<SelectorForm, DiagnosticSet> {
 /// project alias registry and fails closed. Short names match final
 /// segments across the canonical definitions; zero and multiple
 /// matches are distinct diagnostics.
-pub(crate) fn resolve(project: &CompiledProject, raw: &str) -> Result<Selection, DiagnosticSet> {
+#[doc(hidden)]
+pub fn resolve(project: &CompiledProject, raw: &str) -> Result<Selection, DiagnosticSet> {
     match classify(raw)? {
         SelectorForm::ExactId(id) => {
             if let Some(definition) = project

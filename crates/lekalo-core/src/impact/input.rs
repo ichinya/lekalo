@@ -414,7 +414,8 @@ pub(crate) fn is_symbol_grammar(text: &str) -> bool {
 }
 
 /// Whether `text` carries valid field-name grammar.
-pub(crate) fn is_field_grammar(text: &str) -> bool {
+#[doc(hidden)]
+pub fn is_field_grammar(text: &str) -> bool {
     !text.is_empty()
         && text.len() <= 128
         && text

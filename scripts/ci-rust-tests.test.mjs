@@ -4,10 +4,11 @@ import { buildGroups, checkCoverage, listedCases, parseOptions, runGroups, selec
 
 const target = (name, kind, options = {}) => ({ name, kind: [kind], test: kind !== 'example', doctest: kind === 'lib', ...options });
 const metadata = () => ({
-  workspace_members: ['core', 'cli', 'kernel', 'workflows'],
+  workspace_members: ['core', 'cli', 'kernel', 'analysis', 'workflows'],
   packages: [
     { id: 'core', name: 'lekalo-core', targets: [target('lekalo_core', 'lib'), target('format', 'test'), target('target_protocol_security', 'test'), target('target_transport_unix', 'test'), target('target_protocol_boundaries', 'test'), target('generate', 'example')] },
     { id: 'kernel', name: 'lekalo-kernel', targets: [target('lekalo_kernel', 'lib')] },
+    { id: 'analysis', name: 'lekalo-analysis', targets: [target('lekalo_analysis', 'lib')] },
     { id: 'workflows', name: 'lekalo-workflows', targets: [target('lekalo_workflows', 'lib')] },
     { id: 'cli', name: 'lekalo-cli', targets: [target('lekalo', 'bin'), target('adapter-sdk-oracle', 'bin'), target('format', 'test')] },
   ],
@@ -47,15 +48,17 @@ test('doctests and compile-only examples stay distinct from executable example t
   assert(groups.find(g => g.id === 'core-example-tests').args.includes('tested_example'));
 });
 
-test('the kernel, workflows and facade crates each own their own unit and doc suites', () => {
+test('the kernel, analysis, workflows and facade crates each own their own unit and doc suites', () => {
   for (const platform of ['linux', 'darwin', 'win32']) {
     const groups = buildGroups(metadata(), platform);
     for (const group of groups.filter(g => g.args.includes('--lib') || g.args.includes('--doc'))) {
       const expected = ['services-lib', 'core-doc'].includes(group.id)
         ? 'lekalo-core'
-        : ['workflows-lib', 'workflows-doc', 'windows-watch'].includes(group.id)
-          ? 'lekalo-workflows'
-          : 'lekalo-kernel';
+        : ['analysis-lib', 'analysis-doc'].includes(group.id)
+          ? 'lekalo-analysis'
+          : ['workflows-lib', 'workflows-doc', 'windows-watch'].includes(group.id)
+            ? 'lekalo-workflows'
+            : 'lekalo-kernel';
       assert.equal(group.args[group.args.indexOf('-p') + 1], expected, group.id);
     }
   }
@@ -66,6 +69,13 @@ test('the kernel, workflows and facade crates each own their own unit and doc su
   kernel.targets[0].test = true;
   kernel.targets.push(target('unassigned', 'test'));
   assert.throws(() => buildGroups(input), /unclassified kernel targets/);
+  const anInput = metadata();
+  const analysis = anInput.packages.find(p => p.name === 'lekalo-analysis');
+  analysis.targets[0].test = false;
+  assert.throws(() => buildGroups(anInput), /analysis unit/);
+  analysis.targets[0].test = true;
+  analysis.targets.push(target('unassigned', 'test'));
+  assert.throws(() => buildGroups(anInput), /unclassified analysis targets/);
   const wfInput = metadata();
   const workflows = wfInput.packages.find(p => p.name === 'lekalo-workflows');
   workflows.targets[0].test = false;
@@ -122,15 +132,18 @@ test('spawn errors and signals produce a failure while later groups still execut
 const verifierName = 'target_protocol::verification_host::tests::native_verifier_children_execute_inside_the_private_stage';
 const casesFor = args => {
   const kernel = ['kernel_case', 'unix_confined_case', verifierName];
+  const analysis = ['analysis_case'];
   const workflows = ['workflow_case', 'watch::targets::tests::startup_case'];
-  if (args.includes('--workspace')) return ['cli_case', 'core_case', 'kernel_doc', 'workflows_doc', ...kernel, ...workflows, 'format_case', 'security_case', 'transport_case', 'boundary_case', 'doc_case'];
+  if (args.includes('--workspace')) return ['cli_case', 'core_case', 'kernel_doc', 'analysis_doc', 'workflows_doc', ...kernel, ...analysis, ...workflows, 'format_case', 'security_case', 'transport_case', 'boundary_case', 'doc_case'];
   if (args.includes('lekalo-cli')) return ['cli_case'];
   if (args.includes('--doc')) {
     if (args.includes('lekalo-kernel')) return ['kernel_doc'];
+    if (args.includes('lekalo-analysis')) return ['analysis_doc'];
     if (args.includes('lekalo-workflows')) return ['workflows_doc'];
     return ['doc_case'];
   }
   if (args.includes('--lib') && args.includes('lekalo-core')) return ['core_case'];
+  if (args.includes('--lib') && args.includes('lekalo-analysis')) return analysis;
   if (args.includes('--lib')) {
     const pool = args.includes('lekalo-workflows') ? workflows : kernel;
     const separator = args.indexOf('--');
@@ -144,8 +157,8 @@ const listing = transform => args => ({ status: 0, stdout: transform(casesFor(ar
 
 test('coverage listing compares the complete multiset including delegated suites', () => {
   const result = checkCoverage(buildGroups(metadata(), 'linux'), listing(names => names));
-  assert.equal(result.cases, 14);
-  assert.equal(result.groups.length, 11);
+  assert.equal(result.cases, 16);
+  assert.equal(result.groups.length, 13);
   assert.deepEqual(listedCases('Running tests\r\nfixture: test\r\n0 tests, 0 benchmarks\r\n'), ['fixture: test']);
 });
 
@@ -171,7 +184,7 @@ test('Windows watch fixtures have bounded concurrency and complete nonoverlappin
   assert(selectGroups(groups, 'process').includes(verifier));
   assert.deepEqual(groups.find(g => g.id === 'core-lib').args.slice(-2), ['--skip', verifierName]);
   assert.deepEqual(groups.find(g => g.id === 'workflows-lib').args.slice(-2), ['--skip', 'watch::targets::tests::']);
-  assert.equal(checkCoverage(groups, listing(names => names)).cases, 14);
+  assert.equal(checkCoverage(groups, listing(names => names)).cases, 16);
   for (const transform of [
     (names, args) => args.includes('watch::targets::tests::') && !args.includes('--skip') ? [] : names,
     (names, args) => args.includes('--exact') ? [] : names,
@@ -186,7 +199,7 @@ test('independent Rust lanes cover each group once and keep qualification in cor
     assert.deepEqual(core.filter(g=>g.delegated),groups.filter(g=>g.delegated));
     assert(process.some(g=>g.id==='cli'));assert(!core.some(g=>g.id==='cli'));
     assert.equal(process.length,platform==='win32'?4:1);
-    assert.equal(checkCoverage([...core,...process],listing(names=>names)).cases,14);
+    assert.equal(checkCoverage([...core,...process],listing(names=>names)).cases,16);
     for(const transform of [gs=>gs.filter(g=>g.id!=='cli'),gs=>[...gs,...process]]) {
       assert.throws(()=>checkCoverage(transform([...core,...process]),listing(names=>names)),/inventory differs/);
     }

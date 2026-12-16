@@ -17,31 +17,52 @@ use super::version::{CONFIG_IDENTITY, GRAPH_QUERY_IDENTITY, IDENTITY, RESOURCE_I
 pub const INPUT_SCHEMAS: [(&str, &[u8]); 7] = [
     (
         "inspect",
-        include_bytes!("../../../../contracts/mcp-tool-inspect-input.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-inspect-input.schema.v0.8.0.json"
+        )),
     ),
     (
         "impact",
-        include_bytes!("../../../../contracts/mcp-tool-impact-input.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-impact-input.schema.v0.8.0.json"
+        )),
     ),
     (
         "context",
-        include_bytes!("../../../../contracts/mcp-tool-context-input.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-context-input.schema.v0.8.0.json"
+        )),
     ),
     (
         "graph",
-        include_bytes!("../../../../contracts/mcp-tool-graph-input.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-graph-input.schema.v0.8.0.json"
+        )),
     ),
     (
         "validate",
-        include_bytes!("../../../../contracts/mcp-tool-validate-input.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-validate-input.schema.v0.8.0.json"
+        )),
     ),
     (
         "target-status",
-        include_bytes!("../../../../contracts/mcp-tool-target-status-input.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-target-status-input.schema.v0.8.0.json"
+        )),
     ),
     (
         "trace-export",
-        include_bytes!("../../../../contracts/mcp-tool-trace-export-input.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-trace-export-input.schema.v0.8.0.json"
+        )),
     ),
 ];
 
@@ -49,49 +70,76 @@ pub const INPUT_SCHEMAS: [(&str, &[u8]); 7] = [
 pub const OUTPUT_SCHEMAS: [(&str, &[u8]); 7] = [
     (
         "inspect",
-        include_bytes!("../../../../contracts/mcp-tool-inspect-output.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-inspect-output.schema.v0.8.0.json"
+        )),
     ),
     (
         "impact",
-        include_bytes!("../../../../contracts/mcp-tool-impact-output.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-impact-output.schema.v0.8.0.json"
+        )),
     ),
     (
         "context",
-        include_bytes!("../../../../contracts/mcp-tool-context-output.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-context-output.schema.v0.8.0.json"
+        )),
     ),
     (
         "graph",
-        include_bytes!("../../../../contracts/mcp-tool-graph-output.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-graph-output.schema.v0.8.0.json"
+        )),
     ),
     (
         "validate",
-        include_bytes!("../../../../contracts/mcp-tool-validate-output.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-validate-output.schema.v0.8.0.json"
+        )),
     ),
     (
         "target-status",
-        include_bytes!("../../../../contracts/mcp-tool-target-status-output.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-target-status-output.schema.v0.8.0.json"
+        )),
     ),
     (
         "trace-export",
-        include_bytes!("../../../../contracts/mcp-tool-trace-export-output.schema.v0.8.0.json"),
+        include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/mcp-tool-trace-export-output.schema.v0.8.0.json"
+        )),
     ),
 ];
 
 /// The capabilities manifest schema.
-pub const CAPABILITIES_SCHEMA: &[u8] =
-    include_bytes!("../../../../contracts/mcp-capabilities.schema.v0.8.0.json");
+pub const CAPABILITIES_SCHEMA: &[u8] = include_bytes!(concat!(
+    env!("OUT_DIR"),
+    "/mcp-capabilities.schema.v0.8.0.json"
+));
 
 /// The trusted server-config schema.
-pub const CONFIG_SCHEMA: &[u8] =
-    include_bytes!("../../../../contracts/mcp-server-config.schema.v0.8.0.json");
+pub const CONFIG_SCHEMA: &[u8] = include_bytes!(concat!(
+    env!("OUT_DIR"),
+    "/mcp-server-config.schema.v0.8.0.json"
+));
 
 /// The resource envelope schema.
 pub const RESOURCE_SCHEMA: &[u8] =
-    include_bytes!("../../../../contracts/mcp-resource.schema.v0.8.0.json");
+    include_bytes!(concat!(env!("OUT_DIR"), "/mcp-resource.schema.v0.8.0.json"));
 
 /// The graph-query describing schema.
-pub const GRAPH_QUERY_SCHEMA: &[u8] =
-    include_bytes!("../../../../contracts/mcp-graph-query.schema.v0.8.0.json");
+pub const GRAPH_QUERY_SCHEMA: &[u8] = include_bytes!(concat!(
+    env!("OUT_DIR"),
+    "/mcp-graph-query.schema.v0.8.0.json"
+));
 
 /// The expected `$id` identity of one embedded artifact.
 fn expected_identity(bytes: &[u8]) -> Option<String> {

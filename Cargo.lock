@@ -572,6 +572,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "lekalo-analysis"
+version = "1.3.2"
+dependencies = [
+ "jsonschema",
+ "lekalo-kernel",
+ "rusqlite",
+ "rustix",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "lekalo-cli"
 version = "1.3.2"
 dependencies = [
@@ -592,6 +608,7 @@ name = "lekalo-core"
 version = "1.3.2"
 dependencies = [
  "jsonschema",
+ "lekalo-analysis",
  "lekalo-kernel",
  "lekalo-workflows",
  "rusqlite",
@@ -626,9 +643,9 @@ name = "lekalo-workflows"
 version = "1.3.2"
 dependencies = [
  "jsonschema",
+ "lekalo-analysis",
  "lekalo-kernel",
  "libc",
- "rusqlite",
  "rustix",
  "semver",
  "serde",
