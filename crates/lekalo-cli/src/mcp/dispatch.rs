@@ -1566,20 +1566,21 @@ fn build_resource_checked(
         .get(&scope.project)
         .ok_or_else(|| refused(scope, "project", "unregistered"))?;
     let allow_git = session.catalog.core.admits_git_changed_mode();
-    let before = execution::admit_project_inputs(entry, allow_git)
+    let before = execution::admit_project_inputs(&session.catalog.cache, entry, allow_git)
         .ok_or_else(|| refused(scope, "inputs", "unavailable"))?;
-    let document = build_resource(session, scope, family, qualifier, &before.git)?;
-    let after = execution::admitted_inputs_for(entry, allow_git).ok_or_else(|| {
-        execution::refusal_envelope(
-            "lekalo_inspect",
-            Some(&scope.project),
-            scope.group.as_deref(),
-            lekalo_core::mcp::diagnostic::snapshot_stale_set("model"),
-            "unavailable",
-            "snapshot-stale",
-            "mcp.snapshot-stale",
-        )
-    })?;
+    let document = build_resource(session, scope, family, qualifier, &before)?;
+    let after = execution::admitted_inputs_for(&session.catalog.cache, entry, allow_git)
+        .ok_or_else(|| {
+            execution::refusal_envelope(
+                "lekalo_inspect",
+                Some(&scope.project),
+                scope.group.as_deref(),
+                lekalo_core::mcp::diagnostic::snapshot_stale_set("model"),
+                "unavailable",
+                "snapshot-stale",
+                "mcp.snapshot-stale",
+            )
+        })?;
     if before.inputs != after {
         return Err(execution::refusal_envelope(
             "lekalo_inspect",
@@ -1615,7 +1616,7 @@ fn build_resource(
     scope: &UriScope,
     family: Family,
     qualifier: Option<&str>,
-    git: &lekalo_core::doctor::GitFacts,
+    admitted: &execution::AdmittedProject,
 ) -> Result<String, String> {
     let entry = session
         .catalog
@@ -1623,50 +1624,31 @@ fn build_resource(
         .get(&scope.project)
         .ok_or_else(|| refused(scope, "project", "unregistered"))?;
     let project = Some(entry.selector.clone());
+    let cached = &admitted.cached;
     let (revision, data) = match family {
         Family::ProjectSummary => {
-            let selection = lekalo_core::loader::LoadSelection {
-                project: project.clone(),
-            };
-            let model = match lekalo_core::loader::normalize_model(&selection) {
-                Ok(model) => model,
-                Err(_) => return Err(denied_summary(scope)),
-            };
-            let compilation = match lekalo_core::ir::compile(&model) {
+            let compilation = match &cached.compilation {
                 Ok(compilation) => compilation,
                 Err(_) => return Err(denied_summary(scope)),
             };
-            let revision = resource_revision(
-                "model",
-                lekalo_core::loader::canonical_model_bytes(&model).as_bytes(),
-            );
+            let revision = resource_revision("model", cached.canonical_model_bytes.as_bytes());
             (
                 revision,
                 format!(
                     "{{\"project\":\"{}\",\"modelVersion\":\"{}\",\"moduleCount\":{},\"definitionCount\":{},\"unknownStates\":[]}}",
                     scope.project,
-                    model.model_version.as_str(),
+                    cached.model.model_version.as_str(),
                     compilation.project.modules.len(),
                     compilation.project.definitions.len(),
                 ),
             )
         }
         Family::ModuleList => {
-            let selection = lekalo_core::loader::LoadSelection {
-                project: project.clone(),
-            };
-            let model = match lekalo_core::loader::normalize_model(&selection) {
-                Ok(model) => model,
-                Err(_) => return Err(denied_summary(scope)),
-            };
-            let compilation = match lekalo_core::ir::compile(&model) {
+            let compilation = match &cached.compilation {
                 Ok(compilation) => compilation,
                 Err(_) => return Err(denied_summary(scope)),
             };
-            let revision = resource_revision(
-                "model",
-                lekalo_core::loader::canonical_model_bytes(&model).as_bytes(),
-            );
+            let revision = resource_revision("model", cached.canonical_model_bytes.as_bytes());
             // Definitions are counted per module from the sorted semantic
             // ids; the page is deterministic and bounded by the modules
             // the compilation itself contains.
@@ -1693,7 +1675,14 @@ fn build_resource(
             let Some(symbol) = qualifier else {
                 return Err(refused(scope, "symbol", "required"));
             };
-            let raw = crate::run_inspect(symbol, None, &project).to_json_string();
+            let raw = crate::run_inspect_compiled(
+                symbol,
+                None,
+                cached.compilation.as_ref(),
+                cached.graph.as_ref(),
+                cached.effects.as_ref(),
+            )
+            .to_json_string();
             let view = match execution::EnvelopeView::parse(&raw) {
                 Ok(view) if view.is_valid() => view,
                 _ => return Err(refused(scope, "symbol", "unknown")),
@@ -1713,6 +1702,7 @@ fn build_resource(
                     group,
                     "lekalo_inspect",
                     &payload,
+                    Some(cached),
                 ) {
                     return Err(output.envelope);
                 }
@@ -1737,7 +1727,7 @@ fn build_resource(
             // changed-mode grant.
             let result = crate::run_status_with_git(
                 lekalo_core::loader::LoadSelection { project },
-                git.clone(),
+                admitted.git.clone(),
             );
             match result {
                 result @ lekalo_core::DomainResult::Valid { .. } => {
@@ -1754,25 +1744,37 @@ fn build_resource(
                 _ => return Err(refused(scope, "targets", "unavailable")),
             }
         }
-        Family::DiagnosticsSummary => match crate::run_validate(project.clone(), None, false, true)
-        {
-            result @ lekalo_core::DomainResult::Valid { .. } => {
-                let raw = result.to_json_string();
-                let view: serde_json::Value = serde_json::from_str(&raw).unwrap_or_default();
-                let count = view
-                    .get("diagnostics")
-                    .and_then(|diagnostics| diagnostics.as_array())
-                    .map(|items| items.len())
-                    .unwrap_or(0);
-                let revision = resource_revision("validation", raw.as_bytes());
-                (
-                    revision,
-                    format!(
-                        "{{\"diagnosticCount\":{count},\"evidenceCount\":0,\"complete\":true,\"reasons\":[]}}"
-                    ),
-                )
-            }
-            _ => return Err(refused(scope, "diagnostics", "unavailable")),
+        Family::DiagnosticsSummary => match &cached.compilation {
+            Ok(compilation) => match crate::run_validate_compiled(
+                &lekalo_core::loader::LoadSelection {
+                    project: project.clone(),
+                },
+                &cached.model,
+                &cached.canonical_model_bytes,
+                compilation,
+                None,
+                false,
+                false,
+            ) {
+                result @ lekalo_core::DomainResult::Valid { .. } => {
+                    let raw = result.to_json_string();
+                    let view: serde_json::Value = serde_json::from_str(&raw).unwrap_or_default();
+                    let count = view
+                        .get("diagnostics")
+                        .and_then(|diagnostics| diagnostics.as_array())
+                        .map(|items| items.len())
+                        .unwrap_or(0);
+                    let revision = resource_revision("validation", raw.as_bytes());
+                    (
+                        revision,
+                        format!(
+                            "{{\"diagnosticCount\":{count},\"evidenceCount\":0,\"complete\":true,\"reasons\":[]}}"
+                        ),
+                    )
+                }
+                _ => return Err(refused(scope, "diagnostics", "unavailable")),
+            },
+            Err(_) => return Err(refused(scope, "diagnostics", "unavailable")),
         },
     };
     // The output screening pass runs over the resource data too (F17):

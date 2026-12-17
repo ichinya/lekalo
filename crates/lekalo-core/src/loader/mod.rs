@@ -319,18 +319,61 @@ pub(crate) fn load_in_change_transaction(
     )
 }
 
-fn load_validated_root_inner(
-    root: PathBuf,
+/// Exact input fingerprint of one validated project selection (issue #205):
+/// covers the resolved root and the SHA-256 over every sorted
+/// `(logical_path, bytes)` model document after structure and recovery-journal
+/// gates pass, without running YAML parsing, normalization, or IR compilation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InputFingerprint {
+    pub root: PathBuf,
+    pub digest: String,
+    pub total_bytes: usize,
+}
+
+/// Validate the project root (phases 1–3) and compute a deterministic SHA-256
+/// fingerprint over its exact sorted model documents.
+pub fn fingerprint_project_inputs(
+    selection: &LoadSelection,
+) -> Result<InputFingerprint, DomainResult> {
+    use sha2::{Digest, Sha256};
+
+    let root = resolve_selection_root(selection)?;
+    let read_sources = read_validated_sources(&root, false, None, None)?;
+    let mut hasher = Sha256::new();
+    let mut total_bytes = 0usize;
+    for (source, _) in &read_sources {
+        total_bytes += source.bytes.len();
+        hasher.update(source.logical_path.as_bytes());
+        hasher.update([0x1f]);
+        hasher.update((source.bytes.len() as u64).to_le_bytes());
+        hasher.update(&source.bytes);
+        hasher.update([0x1e]);
+    }
+    let digest_bytes = hasher.finalize();
+    let mut hex = String::with_capacity(digest_bytes.len() * 2 + 7);
+    hex.push_str("sha256:");
+    for byte in digest_bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    Ok(InputFingerprint {
+        root,
+        digest: hex,
+        total_bytes,
+    })
+}
+
+fn read_validated_sources(
+    root: &Path,
     ignore_format_journal: bool,
     document_overlay: Option<(&str, &[u8])>,
-    mut reuse: Option<&mut DocumentReuse<'_>>,
     own_change: Option<&str>,
-) -> Result<ProjectLoad, DomainResult> {
+) -> Result<Vec<(Source, DocKind)>, DomainResult> {
     let failure =
         |status, diagnostics: Vec<Diagnostic>| Err(diagnostic::failure(status, diagnostics));
 
     // Phase 2: accepted #4 structure validation.
-    let validation = crate::project_fs::Fs::validate_project(&root);
+    let validation = crate::project_fs::Fs::validate_project(root);
     let report = match validation {
         crate::project_fs::StructureOutcome::Valid(report) => report,
         crate::project_fs::StructureOutcome::Invalid(reasons) => {
@@ -345,7 +388,7 @@ fn load_validated_root_inner(
         }
     };
 
-    let fs = match crate::project_fs::Fs::open(&root) {
+    let fs = match crate::project_fs::Fs::open(root) {
         Ok(fs) => fs,
         Err(_) => {
             return failure(
@@ -369,7 +412,7 @@ fn load_validated_root_inner(
         // The change rule is admitted for the denied class: the barrier
         // outcome is denied (exit 3) instead of invalid.
         let own_only = own_change.is_some_and(|id| {
-            crate::change::transaction::pending_transactions(&root) == [id.to_owned()]
+            crate::change::transaction::pending_transactions(root) == [id.to_owned()]
         });
         if !own_only {
             return failure(Status::Denied, vec![Diagnostic::new(code)]);
@@ -423,7 +466,7 @@ fn load_validated_root_inner(
     sources.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
 
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
-    let mut read_sources: Vec<Source> = Vec::new();
+    let mut read_sources: Vec<(Source, DocKind)> = Vec::new();
     let mut total_bytes = 0usize;
     for (logical, kind) in &sources {
         let parent = logical
@@ -453,20 +496,26 @@ fn load_validated_root_inner(
                     diagnostics.push(diagnostic);
                     break;
                 }
-                read_sources.push(Source {
-                    logical_path: logical.clone(),
-                    bytes,
-                });
+                read_sources.push((
+                    Source {
+                        logical_path: logical.clone(),
+                        bytes,
+                    },
+                    *kind,
+                ));
             }
             // Absence is legal only for the seven optional kind files —
             // and for the overlaid document, whose buffer supplies it.
             Ok(None) if *kind == DocKind::Symbol => {
                 if let Some((_, overlay_bytes)) = document_overlay {
                     if overlaid {
-                        read_sources.push(Source {
-                            logical_path: logical.clone(),
-                            bytes: overlay_bytes.to_vec(),
-                        });
+                        read_sources.push((
+                            Source {
+                                logical_path: logical.clone(),
+                                bytes: overlay_bytes.to_vec(),
+                            },
+                            *kind,
+                        ));
                     }
                 }
             }
@@ -497,16 +546,26 @@ fn load_validated_root_inner(
     if !diagnostics.is_empty() {
         return failure(Status::Invalid, diagnostics);
     }
+    Ok(read_sources)
+}
+
+fn load_validated_root_inner(
+    root: PathBuf,
+    ignore_format_journal: bool,
+    document_overlay: Option<(&str, &[u8])>,
+    mut reuse: Option<&mut DocumentReuse<'_>>,
+    own_change: Option<&str>,
+) -> Result<ProjectLoad, DomainResult> {
+    let failure =
+        |status, diagnostics: Vec<Diagnostic>| Err(diagnostic::failure(status, diagnostics));
+    let read_sources =
+        read_validated_sources(&root, ignore_format_journal, document_overlay, own_change)?;
 
     // Phase 3b: encoding gate, then Phase 4: parsing.
     let mut parsed_documents: Vec<Document> = Vec::new();
     let mut parse_diagnostics: Vec<Diagnostic> = Vec::new();
-    for source in &read_sources {
-        let kind = sources
-            .iter()
-            .find(|(logical, _)| *logical == source.logical_path)
-            .map(|(_, kind)| *kind)
-            .unwrap_or(DocKind::Symbol);
+    for (source, kind) in &read_sources {
+        let kind = *kind;
         if let Some(reuse) = reuse.as_deref_mut() {
             if let Some(document) = reuse(&source.logical_path, kind, &source.bytes) {
                 parsed_documents.push(document);
@@ -602,8 +661,8 @@ fn load_validated_root_inner(
             document: document.clone(),
             bytes: read_sources
                 .iter()
-                .find(|source| source.logical_path == document.path)
-                .map(|source| source.bytes.clone())
+                .find(|(source, _)| source.logical_path == document.path)
+                .map(|(source, _)| source.bytes.clone())
                 .unwrap_or_default(),
         })
         .collect();

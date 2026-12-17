@@ -33,6 +33,7 @@ const cliMcpFiles = readdirSync(cliMcpDir)
 check(
   JSON.stringify(cliMcpFiles) ===
     JSON.stringify([
+      "cache.rs",
       "catalog.rs",
       "dispatch.rs",
       "execution.rs",

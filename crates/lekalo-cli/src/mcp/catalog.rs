@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::Deserialize;
 
@@ -36,6 +37,7 @@ pub struct ServerCatalog {
     pub core: Catalog,
     pub projects: BTreeMap<String, ProjectEntry>,
     pub limits: Limits,
+    pub cache: Arc<super::cache::ProjectCache>,
 }
 
 impl ServerCatalog {
@@ -59,6 +61,7 @@ impl ServerCatalog {
             core,
             projects,
             limits: Limits::default(),
+            cache: Arc::new(super::cache::ProjectCache::default()),
         }
     }
 }
@@ -243,6 +246,7 @@ pub fn from_bytes(bytes: &[u8]) -> Result<ServerCatalog, CatalogError> {
         core,
         projects,
         limits,
+        cache: Arc::new(super::cache::ProjectCache::default()),
     })
 }
 

@@ -3408,6 +3408,27 @@ fn run_validate_profiled(
         Err(result) => return result,
         Ok(pair) => pair,
     };
+    let canonical_model = lekalo_core::loader::canonical_model_bytes(&model);
+    run_validate_compiled(
+        &selection,
+        &model,
+        &canonical_model,
+        &compilation,
+        module,
+        strict,
+        boundary,
+    )
+}
+
+fn run_validate_compiled(
+    selection: &LoadSelection,
+    model: &lekalo_core::loader::NormalizedModel,
+    canonical_model: &str,
+    compilation: &lekalo_core::ir::Compilation,
+    module: Option<String>,
+    strict: bool,
+    boundary: bool,
+) -> DomainResult {
     let profile = match if boundary {
         lekalo_core::validator::ValidationProfile::embedded_boundary(strict)
     } else if strict {
@@ -3421,8 +3442,8 @@ fn run_validate_profiled(
         Err(_) => return DomainResult::invalid(registry_invariant_failure()),
     };
     let outcome = match &module {
-        Some(scope) => lekalo_core::validator::validate_scoped(&compilation, profile, scope),
-        None => lekalo_core::validator::validate(&compilation, profile),
+        Some(scope) => lekalo_core::validator::validate_scoped(compilation, profile, scope),
+        None => lekalo_core::validator::validate(compilation, profile),
     };
     match outcome {
         Err(set) => DomainResult::invalid(set),
@@ -3433,12 +3454,8 @@ fn run_validate_profiled(
             // present-but-broken attachment is never masked. The strict
             // profile invalidates on any error finding; the default
             // profile records the findings in the report diagnostics.
-            let (review, recorded) = classification_validate_review(
-                &compilation,
-                &lekalo_core::loader::canonical_model_bytes(&model),
-                &selection,
-                strict,
-            );
+            let (review, recorded) =
+                classification_validate_review(compilation, canonical_model, selection, strict);
             if let Some(result) = review {
                 return result;
             }
@@ -3446,7 +3463,7 @@ fn run_validate_profiled(
             // invalid in every profile; the strict profile blocks
             // uncovered protected effects, stale model pins, and
             // non-full adapter mapping states (denied, exit 3).
-            match lekalo_core::authorization::review_selection(&selection, &compilation, strict) {
+            match lekalo_core::authorization::review_selection(selection, compilation, strict) {
                 Err(result) => return result,
                 Ok(lekalo_core::authorization::Review::Invalid(set)) => {
                     return DomainResult::invalid(set);
@@ -3462,7 +3479,7 @@ fn run_validate_profiled(
             // cross-family gates (error union, query model,
             // capabilities) stay with `lekalo transport validate`,
             // which binds their explicit contexts.
-            let root = match lekalo_core::orchestration::project_root(&selection) {
+            let root = match lekalo_core::orchestration::project_root(selection) {
                 Ok(root) => root,
                 Err(result) => return result,
             };
@@ -3482,7 +3499,7 @@ fn run_validate_profiled(
                 Ok(Some(attachment)) => {
                     let query_model =
                         if model.model_version == lekalo_core::loader::ModelVersion::Successor {
-                            if let Err(set) = attachment.validate_model_pin(&model) {
+                            if let Err(set) = attachment.validate_model_pin(model) {
                                 return DomainResult::invalid(set);
                             }
                             let query_model =
@@ -3493,7 +3510,7 @@ fn run_validate_profiled(
                             if let Some(query_model) = &query_model {
                                 if let Err(result) = lekalo_core::query_model::resolve_model(
                                     query_model,
-                                    &model,
+                                    model,
                                     lekalo_core::query_model::Profile::Default,
                                 ) {
                                     return result;
@@ -3531,7 +3548,7 @@ fn run_validate_profiled(
                 }
                 Ok(None) => {}
             }
-            let (json, human) = render_validate_success(&model, &report);
+            let (json, human) = render_validate_success(model, &report);
             let mut diagnostics = report.diagnostics().as_slice().to_vec();
             diagnostics.extend(recorded);
             DomainResult::validation(json, human, diagnostics)
@@ -3646,11 +3663,53 @@ fn run_inspect(symbol: &str, include: Option<&str>, project: &Option<String>) ->
         Err(set) => return DomainResult::invalid(set),
         Ok(effects) => effects,
     };
+    run_inspect_with_compiled(symbol, include, &compilation, &graph, &effects)
+}
+
+fn run_inspect_compiled(
+    symbol: &str,
+    include: Option<&str>,
+    compilation: Result<&lekalo_core::ir::Compilation, &DomainResult>,
+    graph: Result<&lekalo_core::graph::DependencyGraph, &DomainResult>,
+    effects: Result<&lekalo_core::effects::EffectGraph, &DomainResult>,
+) -> DomainResult {
+    let include = match include {
+        None => lekalo_core::inspect::Include::default(),
+        Some(text) => match lekalo_core::inspect::Include::parse(text) {
+            Some(include) => include,
+            None => return DomainResult::usage_error(),
+        },
+    };
+    if let Err(set) = lekalo_core::inspect::validate_selector(symbol) {
+        return DomainResult::invalid(set);
+    }
+    let compilation = match compilation {
+        Ok(compilation) => compilation,
+        Err(result) => return result.clone(),
+    };
+    let graph = match graph {
+        Ok(graph) => graph,
+        Err(result) => return result.clone(),
+    };
+    let effects = match effects {
+        Ok(effects) => effects,
+        Err(result) => return result.clone(),
+    };
+    run_inspect_with_compiled(symbol, include, compilation, graph, effects)
+}
+
+fn run_inspect_with_compiled(
+    symbol: &str,
+    include: lekalo_core::inspect::Include,
+    compilation: &lekalo_core::ir::Compilation,
+    graph: &lekalo_core::graph::DependencyGraph,
+    effects: &lekalo_core::effects::EffectGraph,
+) -> DomainResult {
     let request = lekalo_core::inspect::InspectRequest {
         selector: symbol.to_owned(),
         include,
     };
-    match lekalo_core::inspect::run(&compilation, &graph, &effects, &request) {
+    match lekalo_core::inspect::run(compilation, graph, effects, &request) {
         Err(set) => DomainResult::invalid(set),
         Ok(outcome) => DomainResult::graph(
             format!("{{\"status\":\"valid\",\"inspect\":{}}}", outcome.json),
@@ -6295,6 +6354,35 @@ fn run_context(
 /// to the capsule planner with no separator round-trip (the MCP surface
 /// dispatches through this seam so one operand can never re-split into a
 /// set the admission closure never checked).
+fn run_context_compiled(
+    symbol: Option<String>,
+    changed: Option<Vec<String>>,
+    budget: u64,
+    spans: bool,
+    compilation: Result<&lekalo_core::ir::Compilation, &DomainResult>,
+) -> DomainResult {
+    let scope = match (symbol, changed) {
+        (Some(symbol), None) => lekalo_core::context::CapsuleScope::Symbol(symbol),
+        (None, Some(changed)) => lekalo_core::context::CapsuleScope::Changed(changed),
+        (Some(_), Some(_)) | (None, None) => return DomainResult::usage_error(),
+    };
+    let compilation = match compilation {
+        Ok(compilation) => compilation,
+        Err(result) => return result.clone(),
+    };
+    match lekalo_core::context::plan(&scope, budget, spans, compilation) {
+        Err(set) => DomainResult::invalid(set),
+        Ok(capsule) => DomainResult::graph(
+            format!(
+                "{{\"status\":\"valid\",\"context\":{}}}",
+                capsule.to_canonical_json()
+            ),
+            capsule.to_markdown(),
+            Vec::new(),
+        ),
+    }
+}
+
 fn run_context_typed(
     symbol: Option<String>,
     changed: Option<Vec<String>>,
@@ -6690,6 +6778,33 @@ fn parse_baseline(bytes: &[u8]) -> Result<lekalo_core::context_budget::BudgetRep
 /// to the core graph engine, and project the result. Every graph decision
 /// — construction, traversal, cycle policy, limits, diagnostics — lives in
 /// the core; this binary only selects, renders, and maps exits.
+fn run_graph_compiled(
+    command: GraphCommands,
+    graph: Result<&lekalo_core::graph::DependencyGraph, &DomainResult>,
+    compilation: Result<&lekalo_core::ir::Compilation, &DomainResult>,
+) -> DomainResult {
+    let compilation = match compilation {
+        Ok(compilation) => compilation,
+        Err(result) => return result.clone(),
+    };
+    let graph = match graph {
+        Ok(graph) => graph,
+        Err(result) => return result.clone(),
+    };
+    match command {
+        GraphCommands::Show { symbol, .. } => graph_show(graph, &symbol),
+        GraphCommands::Callers {
+            symbol, transitive, ..
+        } => graph_callers(graph, &symbol, transitive),
+        GraphCommands::Path { from, to, .. } => graph_path(graph, &from, &to),
+        GraphCommands::Export {
+            format: GraphFormat::Json,
+            spans,
+            ..
+        } => graph_export(graph, compilation, spans),
+    }
+}
+
 fn run_graph(command: GraphCommands, no_cache: bool) -> DomainResult {
     match command {
         GraphCommands::Show { symbol, project } => {
@@ -12052,6 +12167,128 @@ fn run_impact(args: ImpactArgs) -> DomainResult {
             report.gaps.len()
         ),
     )
+}
+
+fn run_impact_compiled(
+    args: ImpactArgs,
+    root: &std::path::Path,
+    model: &lekalo_core::loader::NormalizedModel,
+    compilation: Result<&lekalo_core::ir::Compilation, &DomainResult>,
+    graph: Result<&lekalo_core::graph::DependencyGraph, &DomainResult>,
+    effects: Result<&lekalo_core::effects::EffectGraph, &DomainResult>,
+) -> DomainResult {
+    let ImpactArgs {
+        symbol,
+        changed,
+        base,
+        head,
+        worktree,
+        depth,
+        module,
+        target,
+        relation,
+        profile,
+        adoption: _,
+        project,
+    } = args;
+    if !changed && (base.is_some() || head.is_some() || worktree) {
+        return DomainResult::invalid(lekalo_core::impact::diagnostic::selector_invalid_set(
+            "selector-requires-changed",
+        ));
+    }
+    let profile = match lekalo_core::impact::ImpactProfile::parse(&profile) {
+        Some(profile) => profile,
+        None => {
+            return DomainResult::invalid(lekalo_core::impact::diagnostic::selector_invalid_set(
+                "unknown-profile",
+            ))
+        }
+    };
+    let request = if changed {
+        lekalo_core::impact::ImpactRequest::for_changed()
+    } else {
+        match &symbol {
+            Some(symbol) => match lekalo_core::impact::ImpactRequest::for_symbol(symbol) {
+                Ok(request) => request,
+                Err(set) => return DomainResult::invalid(set),
+            },
+            None => return DomainResult::usage_error(),
+        }
+    };
+    let request = match request
+        .with_depth(depth)
+        .and_then(|request| request.with_relations(&relation))
+    {
+        Ok(request) => request,
+        Err(set) => return DomainResult::invalid(set),
+    };
+    let request = match if let Some(module) = &module {
+        request.with_module(module)
+    } else {
+        Ok(request)
+    } {
+        Ok(request) => request,
+        Err(set) => return DomainResult::invalid(set),
+    };
+    let request = match if let Some(target) = &target {
+        request.with_target(target)
+    } else {
+        Ok(request)
+    } {
+        Ok(request) => request,
+        Err(set) => return DomainResult::invalid(set),
+    };
+    let request = request.with_profile(profile);
+
+    let compilation = match compilation {
+        Ok(compilation) => compilation,
+        Err(result) => return result.clone(),
+    };
+    let graph = match graph {
+        Ok(graph) => graph,
+        Err(result) => return result.clone(),
+    };
+    let effects = match effects {
+        Ok(effects) => effects,
+        Err(result) => return result.clone(),
+    };
+
+    let changed_set = if changed {
+        match git_input::changed_input_set(
+            &impact_project_root(&project),
+            base.as_deref(),
+            head.as_deref(),
+            worktree,
+            &source_paths_of(compilation),
+        ) {
+            Ok(set) => Some(set),
+            Err(failure) => return DomainResult::invalid(failure.diagnostic_set()),
+        }
+    } else {
+        None
+    };
+    let observed_ctx = lekalo_core::observed::ObservedContext {
+        model: model.clone(),
+        root: root.to_path_buf(),
+    };
+    let observed = match lekalo_core::observed::load_index(&observed_ctx) {
+        Ok(Some(index)) => Some(lekalo_core::observed::view::ObservedView::of(&index)),
+        Ok(None) => None,
+        Err(set) => return DomainResult::invalid(set),
+    };
+
+    match lekalo_core::impact::analyze(
+        &compilation.project,
+        graph,
+        effects,
+        &request,
+        changed_set.as_ref(),
+        observed.as_ref(),
+    ) {
+        Ok(result) => render_impact(&result),
+        Err(lekalo_core::impact::ImpactFailure::Invalid(set)) => DomainResult::invalid(set),
+        Err(lekalo_core::impact::ImpactFailure::Denied(set)) => DomainResult::denied(set),
+    }
 }
 
 /// The upstream impact envelope without the adoption wrapper.
