@@ -23,6 +23,7 @@
 //! closed doctor panels instead of being discarded (r2 F16).
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -742,18 +743,23 @@ fn disclosed_modules(
     modules
 }
 
-/// The compiled graph of one admitted project, for the group-closure
-/// checks. A load failure is a typed backend refusal, never a fallback.
+/// The compiled graph of one admitted project, served from the bounded
+/// in-memory project cache for the group-closure checks. A load failure is
+/// a typed backend refusal, never a fallback.
 fn compiled_graph(
+    cache: &super::cache::ProjectCache,
     entry: &super::catalog::ProjectEntry,
-) -> Result<lekalo_core::graph::DependencyGraph, String> {
+) -> Result<Arc<super::cache::CachedProject>, String> {
     let selection = LoadSelection {
         project: Some(entry.selector.clone()),
     };
-    let model =
-        lekalo_core::loader::normalize_model(&selection).map_err(|_| "model-load".to_owned())?;
-    let compilation = lekalo_core::ir::compile(&model).map_err(|_| "model-compile".to_owned())?;
-    lekalo_core::graph::build(&compilation.project).map_err(|_| "graph-build".to_owned())
+    let cached = cache
+        .get_or_load(&selection)
+        .map_err(|_| "model-load".to_owned())?;
+    if cached.graph.is_err() {
+        return Err("graph-build".to_owned());
+    }
+    Ok(cached)
 }
 
 /// The disclosed-payload closure check for a grouped symbol run (r2 F1):
@@ -764,6 +770,7 @@ pub(crate) fn disclosed_closure_refusal(
     group: &str,
     tool: &str,
     payload: &Value,
+    preloaded: Option<&Arc<super::cache::CachedProject>>,
 ) -> Option<ToolOutput> {
     let scope = Scope {
         project,
@@ -792,21 +799,39 @@ pub(crate) fn disclosed_closure_refusal(
             "mcp.scope-denied",
         ));
     };
-    let graph = match compiled_graph(entry) {
-        Ok(graph) => graph,
-        Err(_) => {
-            return Some(refusal(
-                &family,
-                tool,
-                &scope,
-                lekalo_core::mcp::diagnostic::backend_unavailable_set("graph"),
-                "unavailable",
-                "backend-unavailable",
-                "mcp.backend-unavailable",
-            ));
-        }
+    let owned_cached;
+    let cached = match preloaded {
+        Some(cached) => cached,
+        None => match compiled_graph(&catalog.cache, entry) {
+            Ok(cached) => {
+                owned_cached = cached;
+                &owned_cached
+            }
+            Err(_) => {
+                return Some(refusal(
+                    &family,
+                    tool,
+                    &scope,
+                    lekalo_core::mcp::diagnostic::backend_unavailable_set("graph"),
+                    "unavailable",
+                    "backend-unavailable",
+                    "mcp.backend-unavailable",
+                ));
+            }
+        },
     };
-    let disclosed = disclosed_modules(payload, &graph);
+    let Ok(graph) = cached.graph.as_ref() else {
+        return Some(refusal(
+            &family,
+            tool,
+            &scope,
+            lekalo_core::mcp::diagnostic::backend_unavailable_set("graph"),
+            "unavailable",
+            "backend-unavailable",
+            "mcp.backend-unavailable",
+        ));
+    };
+    let disclosed = disclosed_modules(payload, graph);
     if disclosed.is_subset(&grant.modules) {
         None
     } else {
@@ -940,20 +965,22 @@ fn pin_artifacts(root: &std::path::Path, inputs: &mut Inputs) -> Option<()> {
 /// a generated/removed bindings home cannot hide behind an unchanged
 /// ref. A load failure is `None`; the caller fails closed.
 pub(crate) fn admitted_inputs_for(
+    cache: &super::cache::ProjectCache,
     entry: &super::catalog::ProjectEntry,
     allow_git: bool,
 ) -> Option<Inputs> {
-    admit_project_inputs(entry, allow_git).map(|admitted| admitted.inputs)
+    admit_project_inputs(cache, entry, allow_git).map(|admitted| admitted.inputs)
 }
 
 pub(crate) struct AdmittedProject {
     pub inputs: Inputs,
-    model_version: lekalo_core::loader::ModelVersion,
+    pub cached: Arc<super::cache::CachedProject>,
     trust: lekalo_core::doctor::TrustInputs,
     pub git: lekalo_core::doctor::GitFacts,
 }
 
 pub(crate) fn admit_project_inputs(
+    cache: &super::cache::ProjectCache,
     entry: &super::catalog::ProjectEntry,
     allow_git: bool,
 ) -> Option<AdmittedProject> {
@@ -963,15 +990,9 @@ pub(crate) fn admit_project_inputs(
     let selection = LoadSelection {
         project: Some(entry.selector.clone()),
     };
-    let model = lekalo_core::loader::normalize_model(&selection).ok()?;
+    let cached = cache.get_or_load(&selection).ok()?;
     let mut inputs = Inputs::new();
-    inputs.insert(
-        "model:project".to_owned(),
-        domain_digest(
-            "model",
-            lekalo_core::loader::canonical_model_bytes(&model).as_bytes(),
-        ),
-    );
+    inputs.insert("model:project".to_owned(), cached.model_digest.clone());
     let lock_path = entry.root.join("lekalo.lock");
     let lock_digest = match std::fs::symlink_metadata(&lock_path) {
         Ok(metadata) if metadata.is_file() => {
@@ -1076,7 +1097,7 @@ pub(crate) fn admit_project_inputs(
     };
     Some(AdmittedProject {
         inputs,
-        model_version: model.model_version,
+        cached,
         trust,
         git: git_facts,
     })
@@ -1134,8 +1155,11 @@ fn run_checked(
     let project = Some(entry.selector.clone());
     // Fail closed when the admitted inputs cannot even be pinned before
     // the read (r2 F7): an unpinnable candidate is never evaluated.
-    let Some(admitted_before) = admit_project_inputs(entry, catalog.core.admits_git_changed_mode())
-    else {
+    let Some(admitted_before) = admit_project_inputs(
+        &catalog.cache,
+        entry,
+        catalog.core.admits_git_changed_mode(),
+    ) else {
         return Ok(refusal(
             family,
             request.tool_name(),
@@ -1146,8 +1170,10 @@ fn run_checked(
             "mcp.backend-unavailable",
         ));
     };
-    let selected_family = family_of(request.tool_name()).for_model(admitted_before.model_version);
+    let selected_family =
+        family_of(request.tool_name()).for_model(admitted_before.cached.model.model_version);
     let family = &selected_family;
+    let cached = &admitted_before.cached;
     after_admission();
     let result = match request {
         ToolRequest::Inspect {
@@ -1159,7 +1185,13 @@ fn run_checked(
                 let names: Vec<&str> = include.iter().map(|item| item.as_str()).collect();
                 Some(names.join(","))
             };
-            crate::run_inspect(symbol, include_text.as_deref(), &project)
+            crate::run_inspect_compiled(
+                symbol,
+                include_text.as_deref(),
+                cached.compilation.as_ref(),
+                cached.graph.as_ref(),
+                cached.effects.as_ref(),
+            )
         }
         ToolRequest::Impact {
             mode,
@@ -1187,20 +1219,27 @@ fn run_checked(
                     "mcp.backend-unavailable",
                 ));
             }
-            crate::run_impact(crate::ImpactArgs {
-                symbol: symbol.clone(),
-                changed: *mode == ImpactMode::Changed,
-                base: base_ref.clone(),
-                head: head_ref.clone(),
-                worktree: *worktree,
-                adoption: None,
-                depth: depth.unwrap_or(3),
-                module: module.clone(),
-                target: target.clone(),
-                relation: relations.clone(),
-                profile: profile.clone().unwrap_or_else(|| "default".to_owned()),
-                project: project.clone(),
-            })
+            crate::run_impact_compiled(
+                crate::ImpactArgs {
+                    symbol: symbol.clone(),
+                    changed: *mode == ImpactMode::Changed,
+                    base: base_ref.clone(),
+                    head: head_ref.clone(),
+                    worktree: *worktree,
+                    adoption: None,
+                    depth: depth.unwrap_or(3),
+                    module: module.clone(),
+                    target: target.clone(),
+                    relation: relations.clone(),
+                    profile: profile.clone().unwrap_or_else(|| "default".to_owned()),
+                    project: project.clone(),
+                },
+                &entry.root,
+                &cached.model,
+                cached.compilation.as_ref(),
+                cached.graph.as_ref(),
+                cached.effects.as_ref(),
+            )
         }
         ToolRequest::Context {
             mode,
@@ -1229,7 +1268,7 @@ fn run_checked(
                     "mcp.input-invalid",
                 ));
             }
-            crate::run_context_typed(
+            crate::run_context_compiled(
                 if *mode == ContextMode::Symbol {
                     symbol.clone()
                 } else {
@@ -1242,7 +1281,7 @@ fn run_checked(
                 },
                 *budget,
                 *spans,
-                &project,
+                cached.compilation.as_ref(),
             )
         }
         ToolRequest::Graph {
@@ -1274,11 +1313,22 @@ fn run_checked(
                     spans: false,
                 },
             };
-            crate::run_graph(command, true)
+            crate::run_graph_compiled(command, cached.graph.as_ref(), cached.compilation.as_ref())
         }
-        ToolRequest::Validate { module, strict, .. } => {
-            crate::run_validate(project.clone(), module.clone(), *strict, true)
-        }
+        ToolRequest::Validate { module, strict, .. } => match &cached.compilation {
+            Ok(compilation) => crate::run_validate_compiled(
+                &LoadSelection {
+                    project: project.clone(),
+                },
+                &cached.model,
+                &cached.canonical_model_bytes,
+                compilation,
+                module.clone(),
+                *strict,
+                false,
+            ),
+            Err(err) => err.clone(),
+        },
         ToolRequest::TargetStatus {
             target_id,
             profile_id,
@@ -1294,8 +1344,11 @@ fn run_checked(
     };
     // The admitted inputs are re-checked after the run; a change or a
     // re-check failure discards the candidate (r2 F7, fail closed).
-    let Some(inputs_after) = admitted_inputs_for(entry, catalog.core.admits_git_changed_mode())
-    else {
+    let Some(inputs_after) = admitted_inputs_for(
+        &catalog.cache,
+        entry,
+        catalog.core.admits_git_changed_mode(),
+    ) else {
         return Ok(stale(family, request.tool_name(), scope));
     };
     let mut inputs = Inputs::new();
@@ -1331,6 +1384,7 @@ fn run_checked(
                 group,
                 request.tool_name(),
                 &payload_for_check,
+                Some(&admitted_before.cached),
             ) {
                 return Ok(output);
             }
@@ -1822,5 +1876,229 @@ mod tests {
             serde_json::from_str(&project_doctor_panels(&ok, &["lock"]).to_json_string())
                 .expect("projected panel");
         assert_eq!(projected["verdict"], json!("ready"));
+    }
+
+    fn copy_dir_recursive(source: &std::path::Path, target: &std::path::Path) {
+        std::fs::create_dir_all(target).unwrap();
+        for entry in std::fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            let next = target.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_dir_recursive(&entry.path(), &next);
+            } else {
+                std::fs::copy(entry.path(), next).unwrap();
+            }
+        }
+    }
+
+    fn temp_planner_copy(prefix: &str) -> (tempfile::TempDir, ServerCatalog) {
+        let scratch = tempfile::Builder::new()
+            .prefix(prefix)
+            .tempdir_in(".")
+            .unwrap();
+        copy_dir_recursive(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures/inspect/planner"),
+            scratch.path(),
+        );
+        let selector = scratch.path().file_name().unwrap().to_str().unwrap();
+        let catalog = ServerCatalog::single(selector, scratch.path());
+        (scratch, catalog)
+    }
+
+    #[test]
+    fn cache_reuses_normalized_model_ir_and_graph_across_repeated_tool_calls() {
+        let (_scratch, mut catalog) = temp_planner_copy("mcp-cache-reuse-");
+        catalog.core = catalog
+            .core
+            .with_group(lekalo_core::mcp::policy::GroupGrant {
+                id: "audit-only".to_owned(),
+                project: "project".to_owned(),
+                modules: ["audit".to_owned()].into_iter().collect(),
+            })
+            .unwrap();
+
+        let requests = [
+            (
+                "lekalo_inspect",
+                json!({"projectId": "project", "symbol": "planner.task_id"}),
+            ),
+            (
+                "lekalo_impact",
+                json!({"projectId": "project", "mode": "symbol", "symbol": "planner.task_id"}),
+            ),
+            (
+                "lekalo_context",
+                json!({"projectId": "project", "mode": "symbol", "symbol": "planner.task_id", "budget": 4000}),
+            ),
+            (
+                "lekalo_graph",
+                json!({"projectId": "project", "mode": "show", "symbol": "planner.task_id"}),
+            ),
+            ("lekalo_validate", json!({"projectId": "project"})),
+            (
+                "lekalo_inspect",
+                json!({"projectId": "project", "groupId": "audit-only", "symbol": "audit.note"}),
+            ),
+        ];
+
+        for i in 0..20 {
+            let (tool, params) = &requests[i % requests.len()];
+            let request = lekalo_core::mcp::tools::parse_request(tool, params).unwrap();
+            let output = execute(&catalog, &request).unwrap();
+            assert!(
+                !output.is_error,
+                "call {i} ({tool}) failed: {}",
+                output.envelope
+            );
+        }
+
+        let stats = catalog.cache.stats();
+        assert_eq!(stats.normalize_calls, 1, "expected 1 normalize: {stats:?}");
+        assert_eq!(stats.compile_calls, 1, "expected 1 compile: {stats:?}");
+        assert_eq!(stats.graph_calls, 1, "expected 1 graph build: {stats:?}");
+        assert_eq!(
+            stats.effects_calls, 1,
+            "expected 1 effects build: {stats:?}"
+        );
+        assert!(
+            stats.hits >= 39,
+            "expected >=39 cache hits across 20 calls: {stats:?}"
+        );
+    }
+
+    #[test]
+    fn cache_invalidates_on_edit_add_and_delete_of_model_files() {
+        let (scratch, catalog) = temp_planner_copy("mcp-cache-mutate-");
+
+        let inspect = |symbol: &str| -> Value {
+            let request = lekalo_core::mcp::tools::parse_request(
+                "lekalo_inspect",
+                &json!({"projectId": "project", "symbol": symbol}),
+            )
+            .unwrap();
+            let output = execute(&catalog, &request).unwrap();
+            serde_json::from_str(&output.envelope).unwrap()
+        };
+
+        // 1. Initial load populates the cache.
+        let initial = inspect("audit.note");
+        assert_eq!(initial["status"], "valid", "{initial}");
+        assert_eq!(
+            initial["result"]["inspect"]["symbol"]["description"],
+            "Audit note text"
+        );
+        assert_eq!(catalog.cache.stats().normalize_calls, 1);
+        assert_eq!(catalog.cache.stats().compile_calls, 1);
+
+        // 2. Edit an existing model file -> fresh result, cache invalidated.
+        let entities_path = scratch.path().join("lekalo/modules/audit/entities.yaml");
+        let original = std::fs::read_to_string(&entities_path).unwrap();
+        std::fs::write(
+            &entities_path,
+            original.replace("Audit note text", "Updated audit note description"),
+        )
+        .unwrap();
+        let edited = inspect("audit.note");
+        assert_eq!(edited["status"], "valid", "{edited}");
+        assert_eq!(
+            edited["result"]["inspect"]["symbol"]["description"],
+            "Updated audit note description"
+        );
+        assert_eq!(catalog.cache.stats().normalize_calls, 2);
+        assert_eq!(catalog.cache.stats().compile_calls, 2);
+
+        // 3. Add a new model file -> new symbol visible immediately.
+        let added_path = scratch.path().join("lekalo/modules/audit/events.yaml");
+        std::fs::write(
+            &added_path,
+            "schema_version: \"0.2.16\"\ndefinitions:\n  - id: audit.entry_recorded\n    kind: event\n    version: 1\n    description: \"An audit entry was recorded\"\n    payload:\n      - name: note\n        type: \"audit.note\"\n        required: true\n",
+        )
+        .unwrap();
+        let added = inspect("audit.entry_recorded");
+        assert_eq!(added["status"], "valid", "{added}");
+        assert_eq!(catalog.cache.stats().normalize_calls, 3);
+        assert_eq!(catalog.cache.stats().compile_calls, 3);
+
+        // 4. Delete the added model file -> deleted symbol immediately disappears.
+        std::fs::remove_file(&added_path).unwrap();
+        let deleted = inspect("audit.entry_recorded");
+        assert_ne!(deleted["status"], "valid", "{deleted}");
+        assert_eq!(catalog.cache.stats().normalize_calls, 4);
+        assert_eq!(catalog.cache.stats().compile_calls, 4);
+    }
+
+    #[test]
+    fn cache_enforces_project_count_and_byte_limits_with_lru_eviction() {
+        let (d1, c1) = temp_planner_copy("mcp-cache-lru-1-");
+        let (d2, c2) = temp_planner_copy("mcp-cache-lru-2-");
+        let (d3, c3) = temp_planner_copy("mcp-cache-lru-3-");
+
+        let cache = super::super::cache::ProjectCache::with_limits(2, 64 * 1024 * 1024);
+        let sel1 = LoadSelection {
+            project: Some(c1.projects["project"].selector.clone()),
+        };
+        let sel2 = LoadSelection {
+            project: Some(c2.projects["project"].selector.clone()),
+        };
+        let sel3 = LoadSelection {
+            project: Some(c3.projects["project"].selector.clone()),
+        };
+
+        cache.get_or_load(&sel1).unwrap();
+        cache.get_or_load(&sel2).unwrap();
+        assert_eq!(cache.stats().cached_projects, 2);
+        // Touch sel1 so sel2 becomes the least-recently-used entry.
+        cache.get_or_load(&sel1).unwrap();
+        assert_eq!(cache.stats().hits, 1);
+        cache.get_or_load(&sel3).unwrap();
+        assert_eq!(cache.stats().cached_projects, 2);
+        // sel1 must still hit; sel2 must have been evicted and miss.
+        cache.get_or_load(&sel1).unwrap();
+        assert_eq!(cache.stats().hits, 2);
+        cache.get_or_load(&sel2).unwrap();
+        assert_eq!(cache.stats().misses, 4);
+        assert_eq!(cache.stats().cached_projects, 2);
+
+        // Tiny byte budget retains nothing.
+        let zero_bytes = super::super::cache::ProjectCache::with_limits(8, 1);
+        zero_bytes.get_or_load(&sel1).unwrap();
+        assert_eq!(zero_bytes.stats().cached_projects, 0);
+        assert_eq!(zero_bytes.stats().cached_bytes, 0);
+        drop((d1, d2, d3));
+    }
+
+    #[test]
+    fn cached_twenty_call_series_avoids_repeated_compiles_on_planner() {
+        let (_scratch, mut uncached) = temp_planner_copy("mcp-cache-bench-uncached-");
+        uncached.cache = Arc::new(super::super::cache::ProjectCache::with_limits(0, 0));
+        let (_scratch2, cached) = temp_planner_copy("mcp-cache-bench-cached-");
+
+        let req = lekalo_core::mcp::tools::parse_request(
+            "lekalo_inspect",
+            &json!({"projectId": "project", "symbol": "planner.task_id"}),
+        )
+        .unwrap();
+
+        let uncached_start = std::time::Instant::now();
+        for _ in 0..20 {
+            let out = execute(&uncached, &req).unwrap();
+            assert!(!out.is_error);
+        }
+        let uncached_elapsed = uncached_start.elapsed();
+
+        let cached_start = std::time::Instant::now();
+        for _ in 0..20 {
+            let out = execute(&cached, &req).unwrap();
+            assert!(!out.is_error);
+        }
+        let cached_elapsed = cached_start.elapsed();
+
+        assert_eq!(uncached.cache.stats().compile_calls, 40);
+        assert_eq!(cached.cache.stats().compile_calls, 1);
+        assert!(
+            cached_elapsed < uncached_elapsed,
+            "expected cached 20-call series ({cached_elapsed:?}) to beat uncached ({uncached_elapsed:?})"
+        );
     }
 }

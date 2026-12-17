@@ -9,6 +9,7 @@
 //! network access, so a missing, disabled, or crashed server can never
 //! make the ordinary CLI unusable.
 
+mod cache;
 mod catalog;
 mod dispatch;
 mod execution;
