@@ -18,7 +18,7 @@ export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const version = "0.8.0";
 // The data revision follows the release that expands coverage; the unchanged
 // wire grammar and versioned explanation links retain their own 0.8.0 identity.
-export const catalogVersion = "1.3.0";
+export const catalogVersion = "1.3.4";
 const registryPath = "contracts/diagnostic-registry.v0.8.0.json";
 const catalogPath = `contracts/explain-catalog.v${catalogVersion}.json`;
 
@@ -1422,19 +1422,70 @@ for (const [family, profile] of Object.entries(families)) {
   assert.ok(profile.docs.startsWith("docs/"), `family ${family}: docs owner`);
 }
 
+// Per-code overrides enrich specific high-frequency diagnostics with concrete
+// admitted vocabularies or host prerequisites while preserving family defaults.
+const codeOverrides = {
+  "LEK-IR-006": {
+    causes: [
+      "a scalar definition declares an unsupported base (such as base: integer); admitted scalar bases are: string, number, boolean, date, datetime, uuid, uri",
+      "a definition field violates its closed literal vocabulary, identifier grammar, or numeric range",
+      "an endpoint method, visibility, portability, or decision value is outside the admitted Model grammar",
+    ],
+    fixes: [
+      {
+        class: "manual-only",
+        recipeId: null,
+        description:
+          "Replace the invalid value with an admitted grammar token. For scalar definitions (detail: base-unknown), set base to one of: string, number, boolean, date, datetime, uuid, uri (use number for integer or decimal quantities).",
+      },
+    ],
+    examples: [
+      {
+        before: `schema_version: "0.2.16"\ndefinitions:\n  - id: game.rubles\n    kind: scalar\n    version: 1\n    base: integer`,
+        after: `# Admitted scalar bases: string, number, boolean, date, datetime, uuid, uri\nschema_version: "0.2.16"\ndefinitions:\n  - id: game.rubles\n    kind: scalar\n    version: 1\n    base: number`,
+      },
+    ],
+  },
+  "LEK-TGT-011": {
+    causes: [
+      "on Linux, the required adapter sandbox /usr/bin/bwrap (bubblewrap) is missing (detail: bubblewrap-missing); prlimit from util-linux is used for resource bounds",
+      "the adapter executable could not be spawned or exited before reading the request",
+      "a response exceeds output bounds or arrives after the deadline",
+    ],
+    fixes: [
+      {
+        class: "manual-only",
+        recipeId: null,
+        description:
+          "When detail is bubblewrap-missing on Linux, install bubblewrap so /usr/bin/bwrap is present (and util-linux for prlimit resource bounds). Otherwise verify the adapter executable path, permissions, and transport limits.",
+      },
+    ],
+    targets:
+      "Per-target: Linux adapter execution requires bubblewrap (/usr/bin/bwrap) and uses prlimit (util-linux) for resource bounds; Windows uses job objects and macOS uses sandbox-exec.",
+  },
+};
+
 /// One explain entry for one registry entry. Deterministic per code:
 /// the same registry facts always produce the same catalog entry bytes.
 function entryFor(registryEntry) {
   const [family] = registryEntry.id.split(".");
   const profile = families[family];
   assert.ok(profile, `no family template for ${registryEntry.id}`);
+  const override = codeOverrides[registryEntry.code] ?? null;
+  const causes = override?.causes ?? profile.causes;
+  const fixes = override?.fixes ?? profile.fixes;
+  const examples = override?.examples ?? [{ before: profile.before, after: profile.after }];
+  const targets = override?.targets ?? profile.targets;
+  for (const fix of fixes) {
+    assert.match(fix.class, CLASS_PATTERN, `code ${registryEntry.code}: closed fix class`);
+  }
   const statuses = [...registryEntry.allowed_statuses].sort();
   const blocking = statuses.includes("invalid");
   const related = registry.entries
     .filter((other) => other.id !== registryEntry.id && other.id.split(".")[0] === family)
     .map((other) => other.code)
     .sort();
-  const executable = profile.fixes.find((fix) => fix.recipeId !== null) ?? null;
+  const executable = fixes.find((fix) => fix.recipeId !== null) ?? null;
   return {
     code: registryEntry.code,
     ruleId: registryEntry.id,
@@ -1442,14 +1493,14 @@ function entryFor(registryEntry) {
     category: registryEntry.category,
     checks: `The rule ${profile.kind}.`,
     rationale: `It matters because ${profile.matters}.`,
-    rootCauses: profile.causes,
-    fixOptions: profile.fixes.map((fix) => ({
+    rootCauses: causes,
+    fixOptions: fixes.map((fix) => ({
       class: fix.class,
       ...(fix.recipeId !== null ? { recipeId: fix.recipeId } : {}),
       description: fix.description,
     })),
     executableRecipeId: executable ? executable.recipeId : null,
-    examples: [{ before: profile.before, after: profile.after }],
+    examples,
     relatedCodes: related,
     severityProfile: {
       defaultSeverity: registryEntry.default_severity,
@@ -1458,7 +1509,7 @@ function entryFor(registryEntry) {
       blocking,
       waiverPolicy: profile.waiver,
     },
-    targetNotes: [{ scope: "general", note: profile.targets }],
+    targetNotes: [{ scope: "general", note: targets }],
     docsLinks: [{ version: version, url: `https://dev.lekalo/docs/${version}/${profile.docs.slice(5)}` }],
   };
 }

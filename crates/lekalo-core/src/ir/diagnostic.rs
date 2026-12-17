@@ -108,4 +108,44 @@ mod tests {
         assert!(echo.chars().count() <= 65);
         assert!(echo.ends_with('…'));
     }
+
+    #[test]
+    fn unknown_scalar_base_lists_all_admitted_bases() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("lekalo/modules/game")).expect("mkdir");
+        std::fs::write(
+            dir.path().join("lekalo/project.yaml"),
+            "schema_version: \"0.2.16\"\ndefinitions:\n  - id: game_app\n    kind: project\n    version: 1\n    description: \"Game project\"\n",
+        )
+        .expect("write project");
+        std::fs::write(
+            dir.path().join("lekalo/modules/game/module.yaml"),
+            "schema_version: \"0.2.16\"\ndefinitions:\n  - id: game\n    kind: module\n    version: 1\n    description: \"Game module\"\n",
+        )
+        .expect("write module");
+        std::fs::write(
+            dir.path().join("lekalo/modules/game/entities.yaml"),
+            "schema_version: \"0.2.16\"\ndefinitions:\n  - id: game.rubles\n    kind: scalar\n    version: 1\n    description: \"Money in rubles\"\n    base: integer\n",
+        )
+        .expect("write entities");
+
+        let model = crate::loader::normalize_captured_root(dir.path()).expect("model normalizes");
+        let failure = crate::ir::compile(&model).expect_err("integer base must fail IR compile");
+        let output = failure.into_result();
+        assert_eq!(output.status(), crate::result::Status::Invalid);
+        let envelope: serde_json::Value =
+            serde_json::from_str(&output.to_json_string()).expect("envelope parses");
+        assert_eq!(envelope["diagnostics"][0]["code"], "LEK-IR-006");
+        assert_eq!(envelope["diagnostics"][0]["id"], "ir.value-invalid");
+        assert_eq!(envelope["diagnostics"][0]["data"]["detail"], "base-unknown");
+        assert_eq!(envelope["diagnostics"][0]["data"]["value"], "integer");
+
+        let human = output.to_human_string("lekalo");
+        assert!(human.contains("integer"), "got: {human}");
+        for base in [
+            "string", "number", "boolean", "date", "datetime", "uuid", "uri",
+        ] {
+            assert!(human.contains(base), "missing base {base} in: {human}");
+        }
+    }
 }

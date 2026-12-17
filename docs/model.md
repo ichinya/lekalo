@@ -35,6 +35,10 @@ References resolve against live definitions, not historical aliases. Requirement
 
 Fields reference named scalar/enum/value-object/entity types, with bounded list/optional wrappers. Type dependencies must be acyclic. The loader assembles references; strict validation checks types, contracts and semantics; [IR](ir.md) normalizes them. Graph/effect/impact/context projections report what they know and preserve unknown/gap states. A model span identifies Model source, not native implementation coverage.
 
+### Admitted scalar bases
+
+Every `scalar` definition declares a closed `base` value from the seven admitted Model scalar bases: `string`, `number`, `boolean`, `date`, `datetime`, `uuid`, and `uri`. Unknown bases (such as `integer` or `text`) fail IR compilation with `LEK-IR-006` (`ir.value-invalid`, `detail: "base-unknown"`); use `number` for numeric quantities and `string` for text values.
+
 The [synthetic planner](../tests/fixtures/model-v1/valid-planner) illustrates all kinds. The [minimal quickstart](../README.md#build-and-first-valid-example) validates a smaller input. Native operation availability depends on the selected profile/capability; valid Model alone does not prove generation or execution.
 
 ## Successor operation signatures
