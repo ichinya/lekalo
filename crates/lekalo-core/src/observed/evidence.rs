@@ -1,5 +1,5 @@
 //! Project admission and persistence of provider-defined scan facts.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -12,7 +12,7 @@ use crate::target_protocol::scan_evidence::{self, Coverage, Fact};
 use crate::target_protocol::{scopes, version, wire, LaunchPin};
 
 use super::binding_rule::Rule;
-use super::index::read_fingerprint;
+use super::index::FingerprintCache;
 use super::types::{
     BindingEvidence, BindingState, ObservedIndex, ScanSymbol, SymbolKind, SymbolRecord,
 };
@@ -278,23 +278,27 @@ impl Admitted {
             .map(|(id, kind)| (id.as_str(), *kind))
     }
 
+    pub(super) fn rule_fact_index(&self) -> RuleFactIndex<'_> {
+        RuleFactIndex::new(&self.groups)
+    }
+
     /// Existing confirmation refers to exact evidence. A rule-driven
     /// rescan can offer new candidates, but cannot reapprove them.
-    pub(super) fn owned_binding_current(
+    pub(super) fn owned_binding_current_indexed(
         &self,
-        previous: &ObservedIndex,
+        prior_rules: &RuleFactIndex<'_>,
+        current_rules: &RuleFactIndex<'_>,
         old: &SymbolRecord,
         current: &ScanSymbol,
         bindings: &[BindingEvidence],
     ) -> Option<bool> {
         let native = old.stable_key.as_deref();
-        let prior = native
-            .map(|id| rule_facts(previous.evidence_groups.as_deref().unwrap_or_default(), id));
+        let prior = native.map(|id| prior_rules.get(id));
         let projected = current
             .candidates
             .iter()
             .any(|candidate| self.binding(&candidate.native).is_some());
-        if !projected && prior.as_ref().is_none_or(Vec::is_empty) {
+        if !projected && prior.is_none_or(<[_]>::is_empty) {
             return None;
         }
         let unchanged = native.is_some_and(|id| {
@@ -314,9 +318,7 @@ impl Admitted {
                             .cmp(&(old.id.as_str(), id))
                     })
                     .is_ok_and(|position| bindings[position].evidence == old.evidence)
-                && prior
-                    .as_ref()
-                    .is_some_and(|prior| *prior == rule_facts(&self.groups, id))
+                && prior.is_some_and(|prior| prior == current_rules.get(id))
         });
         Some(unchanged)
     }
@@ -382,17 +384,32 @@ pub(super) fn rule_subjects(index: &ObservedIndex) -> BTreeSet<&str> {
         .collect()
 }
 
-fn rule_facts<'a>(groups: &'a [GroupRecord], native: &str) -> Vec<(&'a str, &'a Record)> {
-    groups
-        .iter()
-        .flat_map(|group| {
-            group
-                .facts
-                .iter()
-                .filter(|record| record.fact.subject == native && is_current_rule_fact(record))
-                .map(|record| (group.family.as_str(), record))
-        })
-        .collect()
+pub(super) struct RuleFactIndex<'a> {
+    by_subject: HashMap<&'a str, Vec<(&'a str, &'a Record)>>,
+}
+
+impl<'a> RuleFactIndex<'a> {
+    pub(super) fn new(groups: &'a [GroupRecord]) -> Self {
+        let mut by_subject: HashMap<&'a str, Vec<(&'a str, &'a Record)>> = HashMap::new();
+        for group in groups {
+            for record in &group.facts {
+                if is_current_rule_fact(record) {
+                    by_subject
+                        .entry(record.fact.subject.as_str())
+                        .or_default()
+                        .push((group.family.as_str(), record));
+                }
+            }
+        }
+        Self { by_subject }
+    }
+
+    fn get(&self, native: &str) -> &[(&'a str, &'a Record)] {
+        self.by_subject
+            .get(native)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
 }
 
 fn native_paths(nodes: &[NativeSymbol]) -> BTreeMap<&str, &str> {
@@ -411,7 +428,7 @@ fn fact_id(scope: (&str, &str, Option<&str>), family: &str, provider: &str, fact
 
 struct FactCustody<'a> {
     nodes: BTreeMap<&'a str, &'a str>,
-    sources: BTreeSet<(&'a str, &'a str)>,
+    sources: HashSet<(&'a str, &'a str)>,
 }
 
 impl<'a> FactCustody<'a> {
@@ -422,7 +439,7 @@ impl<'a> FactCustody<'a> {
     ) -> Self {
         let nodes = native_paths(nodes);
         // Each entry digest has already been checked against the real source.
-        let sources: BTreeSet<_> = entries
+        let sources: HashSet<_> = entries
             .iter()
             .filter_map(|entry| {
                 if !read_scopes
@@ -580,14 +597,10 @@ fn unassessed(family: &str) -> GroupRecord {
     }
 }
 
-fn sources_current(fact: &Fact, fs: &Fs, cache: &mut BTreeMap<String, Option<String>>) -> bool {
-    fact.sources.iter().all(|source| {
-        cache
-            .entry(source.path.clone())
-            .or_insert_with(|| read_fingerprint(fs, &source.path).ok().flatten())
-            .as_deref()
-            == Some(source.source_digest.as_str())
-    })
+fn sources_current(fact: &Fact, fingerprints: &mut FingerprintCache<'_>) -> bool {
+    fact.sources
+        .iter()
+        .all(|source| fingerprints.get(&source.path) == Some(source.source_digest.as_str()))
 }
 
 impl Admitted {
@@ -602,7 +615,15 @@ impl Admitted {
 
     pub(super) fn merge(self, root: &Path, previous: &[GroupRecord]) -> Result<Vec<GroupRecord>> {
         let fs = Fs::open(root).map_err(|_| "evidence-root-unreadable")?;
-        let mut cache = BTreeMap::new();
+        let mut fingerprints = FingerprintCache::new(&fs);
+        self.merge_with_cache(&mut fingerprints, previous)
+    }
+
+    pub(super) fn merge_with_cache(
+        self,
+        fingerprints: &mut FingerprintCache<'_>,
+        previous: &[GroupRecord],
+    ) -> Result<Vec<GroupRecord>> {
         let mut groups: BTreeMap<_, _> = self
             .groups
             .into_iter()
@@ -615,14 +636,15 @@ impl Admitted {
             if group.coverage == Coverage::Complete {
                 continue;
             }
-            let newest: BTreeSet<_> = group.facts.iter().map(|r| r.id.clone()).collect();
-            for mut retained in old
+            let newest: HashSet<&str> = group.facts.iter().map(|r| r.id.as_str()).collect();
+            let retained_records: Vec<Record> = old
                 .facts
                 .iter()
-                .filter(|r| !newest.contains(&r.id))
+                .filter(|r| !newest.contains(r.id.as_str()))
                 .cloned()
-            {
-                retained.state = if sources_current(&retained.fact, &fs, &mut cache) {
+                .collect();
+            for mut retained in retained_records {
+                retained.state = if sources_current(&retained.fact, fingerprints) {
                     State::Unassessed
                 } else {
                     State::Stale
@@ -634,7 +656,7 @@ impl Admitted {
         for group in &mut groups {
             group.facts.sort_by(|a, b| a.id.cmp(&b.id));
             for record in group.facts.iter().filter(|r| r.state == State::Current) {
-                if !sources_current(&record.fact, &fs, &mut cache) {
+                if !sources_current(&record.fact, fingerprints) {
                     return Err("evidence-source-custody");
                 }
             }
@@ -653,24 +675,59 @@ fn current_facts(index: &ObservedIndex) -> impl Iterator<Item = &Fact> {
         .map(|record| &record.fact)
 }
 
-pub(super) fn check_sources(index: &ObservedIndex, fs: &Fs) -> bool {
-    let mut cache = BTreeMap::new();
-    current_facts(index).all(|fact| sources_current(fact, fs, &mut cache))
+pub(super) fn check_sources_cached(
+    index: &ObservedIndex,
+    fingerprints: &mut FingerprintCache<'_>,
+) -> bool {
+    current_facts(index).all(|fact| sources_current(fact, fingerprints))
 }
 
 /// Bind confirmation to the candidate's own admitted facts. Other native
 /// subjects can have stale facts without invalidating this candidate.
-pub(super) fn candidate_sources_current(index: &ObservedIndex, fs: &Fs, native: &str) -> bool {
-    let mut cache = BTreeMap::new();
+pub(super) fn candidate_sources_current_cached(
+    index: &ObservedIndex,
+    fingerprints: &mut FingerprintCache<'_>,
+    native: &str,
+) -> bool {
     current_facts(index)
         .filter(|fact| fact.subject == native)
-        .all(|fact| sources_current(fact, fs, &mut cache))
+        .all(|fact| sources_current(fact, fingerprints))
 }
 
-pub(super) fn stale_subjects<'a>(index: &'a ObservedIndex, fs: &Fs) -> BTreeSet<&'a str> {
-    let mut cache = BTreeMap::new();
+/// Pre-indexed current facts by native subject for batch confirmation.
+pub(super) struct FactsBySubject<'a> {
+    by_subject: HashMap<&'a str, Vec<&'a Fact>>,
+}
+
+impl<'a> FactsBySubject<'a> {
+    pub(super) fn new(index: &'a ObservedIndex) -> Self {
+        let mut by_subject: HashMap<&'a str, Vec<&'a Fact>> = HashMap::new();
+        for fact in current_facts(index) {
+            by_subject
+                .entry(fact.subject.as_str())
+                .or_default()
+                .push(fact);
+        }
+        Self { by_subject }
+    }
+
+    pub(super) fn candidate_current(
+        &self,
+        native: &str,
+        fingerprints: &mut FingerprintCache<'_>,
+    ) -> bool {
+        self.by_subject
+            .get(native)
+            .is_none_or(|facts| facts.iter().all(|fact| sources_current(fact, fingerprints)))
+    }
+}
+
+pub(super) fn stale_subjects_cached<'a>(
+    index: &'a ObservedIndex,
+    fingerprints: &mut FingerprintCache<'_>,
+) -> BTreeSet<&'a str> {
     current_facts(index)
-        .filter(|fact| !sources_current(fact, fs, &mut cache))
+        .filter(|fact| !sources_current(fact, fingerprints))
         .map(|fact| fact.subject.as_str())
         .collect()
 }

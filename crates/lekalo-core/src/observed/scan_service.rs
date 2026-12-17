@@ -434,15 +434,18 @@ pub fn run(
         None,
     )?;
 
-    // 4. Translate the inventory into the typed observed-scan document.
+    // 4. Translate the inventory into the typed observed-scan document,
+    // sharing one per-command fingerprint cache across scan validation and
+    // index/evidence merge so every source path is hashed at most once.
     let entries = outcome
         .response
         .result
         .as_ref()
         .and_then(|result| result.entries.as_deref())
         .unwrap_or(&[]);
-    let (document, admitted) = build_document(
-        &ctx.root,
+    let mut fingerprints = super::index::FingerprintCache::new(&fs);
+    let (document, admitted) = build_document_with_cache(
+        &mut fingerprints,
         &outcome.response,
         entries,
         &project,
@@ -458,7 +461,9 @@ pub fn run(
     // Raw observe updates have no authority to submit the latter.
     let bytes = serde_json::to_vec(&document).map_err(|_| invalid_set("document-shape"))?;
     let receipt = match admitted {
-        Some(evidence) => super::index::update_admitted(ctx, &bytes, evidence),
+        Some(evidence) => {
+            super::index::update_admitted_with_cache(ctx, &bytes, evidence, &mut fingerprints)
+        }
         None => super::update_index(ctx, &bytes),
     }
     .map_err(DomainResult::invalid)?;
@@ -688,18 +693,6 @@ fn resolve_reference_target(
         .unwrap_or_else(|| target.to_owned())
 }
 
-/// The sha256 of one project file through the confined filesystem; a
-/// missing or over-large file is `None` (the binding then carries no
-/// freshness evidence, which the audit reports as `unknown`).
-fn file_fingerprint(fs: &crate::project_fs::Fs, path: &str) -> Option<String> {
-    let (dir, name) = path.rsplit_once('/').unwrap_or((".", path));
-    let bytes = fs
-        .read_file_opt(dir, name, super::MAX_SOURCE_BYTES)
-        .ok()
-        .flatten()?;
-    Some(format!("sha256:{}", crate::digest::sha256_hex(&bytes)))
-}
-
 enum EvidenceAdmission<'a> {
     Standalone {
         model: &'a crate::loader::NormalizedModel,
@@ -711,10 +704,10 @@ enum EvidenceAdmission<'a> {
 }
 
 /// Assemble the observed-scan document from the adapter response. Every
-//  entry contributes one candidate for its proposed semantic id; a
-//  semantic id proposed by several entries produces ONE binding whose
-//  candidate set holds all of them — the core never collapses the set to
-//  a first match. Fingerprints are computed here, from the real tree.
+/// entry contributes one candidate for its proposed semantic id; a
+/// semantic id proposed by several entries produces ONE binding whose
+/// candidate set holds all of them — the core never collapses the set to
+/// a first match. Fingerprints are computed here, from the real tree.
 fn build_document(
     root: &std::path::Path,
     response: &wire::ResponseEnvelope,
@@ -728,7 +721,25 @@ fn build_document(
             detail: "project-root",
         })
     })?;
+    let mut fingerprints = super::index::FingerprintCache::new(&fs);
+    build_document_with_cache(
+        &mut fingerprints,
+        response,
+        entries,
+        project,
+        request,
+        admission,
+    )
+}
 
+fn build_document_with_cache(
+    fingerprints: &mut super::index::FingerprintCache<'_>,
+    response: &wire::ResponseEnvelope,
+    entries: &[wire::ScanEntry],
+    project: &str,
+    request: &ScanRequest<'_>,
+    admission: EvidenceAdmission<'_>,
+) -> Result<(Json, Option<super::evidence::Admitted>), DomainResult> {
     let native_inventory =
         crate::target_protocol::version::supports_native_scan(&response.protocol_version);
     let mut parsed = Vec::with_capacity(entries.len());
@@ -742,7 +753,7 @@ fn build_document(
             .as_ref()
             .and_then(|e| e.source_digest.as_ref())
         {
-            if file_fingerprint(&fs, &entry.path).as_ref() != Some(expected) {
+            if fingerprints.get(&entry.path) != Some(expected.as_str()) {
                 return Err(invalid_set("entry-custody"));
             }
         }
@@ -862,7 +873,7 @@ fn build_document(
         return Err(invalid_set("native-uncertainty"));
     }
     for uncertainty in native_uncertainty {
-        if file_fingerprint(&fs, &uncertainty.path).as_ref() != Some(&uncertainty.source_digest) {
+        if fingerprints.get(&uncertainty.path) != Some(uncertainty.source_digest.as_str()) {
             return Err(invalid_set("native-uncertainty-custody"));
         }
     }
@@ -885,7 +896,7 @@ fn build_document(
                 "native": detail.native,
                 "path": entry.path,
                 "line": detail.line,
-                "fingerprint": file_fingerprint(&fs, &entry.path),
+                "fingerprint": fingerprints.get(&entry.path),
                 "confidence": detail.confidence,
             }));
         }
@@ -912,7 +923,7 @@ fn build_document(
             symbol.insert("location".to_owned(), Json::Object(location));
             symbol.insert(
                 "fingerprint".to_owned(),
-                serde_json::json!(file_fingerprint(&fs, &entry.path)),
+                serde_json::json!(fingerprints.get(&entry.path)),
             );
         }
         // Issue #44: the typed scan-entry evidence member flows into the
@@ -990,7 +1001,7 @@ fn build_document(
             "id": id,
             "symbol": symbol,
             "path": path,
-            "fingerprint": file_fingerprint(&fs, &path),
+            "fingerprint": fingerprints.get(&path),
         }));
     }
 
@@ -1083,6 +1094,29 @@ fn build_document(
             .transpose()
             .map_err(invalid_set)?
             .unwrap_or_default();
+        // Pre-index entry digests and native symbols once so route validation
+        // runs in O(routes * sources) instead of O(routes * sources * entries).
+        let entry_digests: std::collections::HashSet<(&str, &str)> = entries
+            .iter()
+            .filter_map(|entry| {
+                let digest = entry.evidence.as_ref()?.source_digest.as_deref()?;
+                Some((entry.path.as_str(), digest))
+            })
+            .collect();
+        let mut native_by_id: std::collections::HashMap<
+            &str,
+            &crate::native_symbols::NativeSymbol,
+        > = std::collections::HashMap::new();
+        for node in entries
+            .iter()
+            .filter_map(|entry| entry.evidence.as_ref())
+            .filter_map(|evidence| evidence.native_symbols.as_ref())
+            .flatten()
+        {
+            native_by_id.entry(node.native.as_str()).or_insert(node);
+        }
+        let mut authorized_policies: std::collections::HashMap<(String, String), bool> =
+            std::collections::HashMap::new();
         let mut endpoints = Vec::new();
         for (kind, entry, detail) in grouped.values().flatten() {
             let routes = if legacy_http {
@@ -1097,29 +1131,26 @@ fn build_document(
                 return Err(invalid_set("http-projection-carrier"));
             }
             for route in routes {
-                if !crate::http_routes::authorized_policy(
-                    &request.command.args,
-                    &route.provider,
-                    &route.policy_digest,
-                ) || route.handler_native != detail.native
+                let policy_ok = *authorized_policies
+                    .entry((route.provider.clone(), route.policy_digest.clone()))
+                    .or_insert_with(|| {
+                        crate::http_routes::authorized_policy(
+                            &request.command.args,
+                            &route.provider,
+                            &route.policy_digest,
+                        )
+                    });
+                if !policy_ok
+                    || route.handler_native != detail.native
                     || route.sources.iter().any(|source| {
-                        !entries.iter().any(|e| {
-                            e.path == source.path
-                                && e.evidence.as_ref().and_then(|v| v.source_digest.as_ref())
-                                    == Some(&source.source_digest)
-                        })
+                        !entry_digests
+                            .contains(&(source.path.as_str(), source.source_digest.as_str()))
                     })
                 {
                     return Err(invalid_set("http-source-custody"));
                 }
                 for native in [&route.handler_native, &route.application_native] {
-                    let Some(node) = entries
-                        .iter()
-                        .filter_map(|e| e.evidence.as_ref())
-                        .filter_map(|e| e.native_symbols.as_ref())
-                        .flatten()
-                        .find(|n| &n.native == native)
-                    else {
+                    let Some(node) = native_by_id.get(native.as_str()).copied() else {
                         return Err(invalid_set("http-native-identity"));
                     };
                     if !route.sources.iter().any(|s| s.path == node.path) {
@@ -1295,6 +1326,384 @@ mod envelope_tests {
         assert_eq!(
             propagated["policyRef"],
             crate::privacy::refs::POLICY_IDENTITY
+        );
+    }
+
+    fn build_synthetic_http_inventory(
+        root: &std::path::Path,
+        file_count: usize,
+        symbol_count: usize,
+        route_count: usize,
+        sources_per_route: usize,
+    ) -> (
+        wire::ResponseEnvelope,
+        ScanRequest<'static>,
+        super::super::types::ObservedIndex,
+    ) {
+        assert!(file_count >= sources_per_route.max(2));
+        assert!(route_count <= symbol_count);
+        let src_dir = root.join("src");
+        std::fs::create_dir_all(&src_dir).expect("create synthetic src dir");
+        let mut file_paths = Vec::with_capacity(file_count);
+        let mut file_digests = Vec::with_capacity(file_count);
+        for index in 0..file_count {
+            let rel = format!("src/mod_{index:03}.ts");
+            let content = format!("export const module_{index} = {index};\n");
+            std::fs::write(root.join(&rel), content.as_bytes()).expect("write synthetic source");
+            file_digests.push(crate::runtime::digest(content.as_bytes()));
+            file_paths.push(rel);
+        }
+        let providers = serde_json::json!([{ "id": "express", "state": "enabled" }]);
+        let policy_raw = serde_json::json!({
+            "schema": "lekalo/framework-policy",
+            "version": 1,
+            "providers": providers
+        })
+        .to_string();
+        let policy_digest = crate::runtime::digest(
+            &serde_json::to_vec(&serde_json::json!({ "providers": providers }))
+                .expect("serialize policy providers"),
+        );
+        let app_native = "native_00000".to_owned();
+        let app_path = file_paths[0].clone();
+        let app_digest = file_digests[0].clone();
+
+        let mut entries = Vec::with_capacity(symbol_count);
+        let mut index_symbols = Vec::with_capacity(symbol_count);
+        let mut index_endpoints = Vec::with_capacity(route_count);
+        let mut index_native_symbols = Vec::with_capacity(symbol_count);
+        let mut index_binding_evidence = Vec::with_capacity(symbol_count);
+        let mut index_tests = Vec::new();
+        let mut uncertainties = Vec::new();
+        let adapter_digest = crate::runtime::digest(b"synthetic-adapter");
+        let revision = crate::runtime::digest(b"synthetic-revision");
+
+        for i in 0..symbol_count {
+            let file_idx = i % file_count;
+            let path = &file_paths[file_idx];
+            let digest = &file_digests[file_idx];
+            let native = format!("native_{i:05}");
+            let semantic = format!("taskboard.sym_{i:05}");
+            let is_route = i > 0 && i <= route_count;
+            let kind_str = if is_route { "endpoint" } else { "entity" };
+            let kind = if is_route {
+                super::super::types::SymbolKind::Endpoint
+            } else {
+                super::super::types::SymbolKind::Entity
+            };
+            let test_ref =
+                (i < file_count * 2).then(|| format!("{}#case_{i}", file_paths[file_idx]));
+            let detail = match &test_ref {
+                Some(t) => serde_json::json!({"s": semantic, "n": native, "l": 1, "t": t}),
+                None => serde_json::json!({"s": semantic, "n": native, "l": 1}),
+            }
+            .to_string();
+            let node = crate::native_symbols::NativeSymbol {
+                native: native.clone(),
+                qualified_name: native.clone(),
+                family: "function".to_owned(),
+                path: path.clone(),
+                line: 1,
+                end_line: 1,
+                member_of: None,
+                slot: "static".to_owned(),
+                declaration_only: false,
+                signature: Some(digest.clone()),
+            };
+            let http_routes = if is_route {
+                let mut route_sources = std::collections::BTreeMap::new();
+                route_sources.insert(app_path.clone(), app_digest.clone());
+                route_sources.insert(path.clone(), digest.clone());
+                for offset in 0..sources_per_route {
+                    let s_idx = (file_idx + offset) % file_count;
+                    route_sources.insert(file_paths[s_idx].clone(), file_digests[s_idx].clone());
+                    if route_sources.len() >= sources_per_route {
+                        break;
+                    }
+                }
+                let sources: Vec<crate::http_routes::RouteSource> = route_sources
+                    .into_iter()
+                    .map(|(p, d)| crate::http_routes::RouteSource {
+                        path: p,
+                        source_digest: d,
+                    })
+                    .collect();
+                let route = crate::http_routes::HttpRouteEvidence {
+                    provider: "express".to_owned(),
+                    rules_revision: "1.0.0".to_owned(),
+                    policy_digest: policy_digest.clone(),
+                    method: "GET".to_owned(),
+                    path: format!("/items/{i}"),
+                    application_native: app_native.clone(),
+                    handler_native: native.clone(),
+                    operation_id: None,
+                    registration_path: path.clone(),
+                    registration_line: 1,
+                    sources,
+                    confidence: "high".to_owned(),
+                };
+                index_endpoints.push(super::super::types::EndpointRecord {
+                    id: route.stable_id("taskboard"),
+                    method: route.method.clone(),
+                    path: route.path.clone(),
+                    symbol: semantic.clone(),
+                    http_evidence: Some(route.clone()),
+                });
+                Some(vec![route])
+            } else {
+                None
+            };
+            entries.push(wire::ScanEntry {
+                path: path.clone(),
+                kind: kind_str.to_owned(),
+                detail: Some(detail),
+                evidence: Some(wire::ScanEntryEvidence {
+                    signature: Some(digest.clone()),
+                    references: Vec::new(),
+                    source_digest: Some(digest.clone()),
+                    native_symbols: Some(vec![node.clone()]),
+                    http_routes,
+                }),
+            });
+            let ev = super::super::types::Evidence {
+                signature: Some(digest.clone()),
+                ..Default::default()
+            };
+            index_binding_evidence.push(super::super::types::BindingEvidence {
+                symbol: semantic.clone(),
+                native: native.clone(),
+                evidence: ev.clone(),
+            });
+            index_native_symbols.push(node);
+            index_symbols.push(super::super::types::SymbolRecord {
+                id: semantic.clone(),
+                kind,
+                stable_key: Some(native.clone()),
+                location: Some(super::super::types::SourceLocation {
+                    path: path.clone(),
+                    line: Some(1),
+                }),
+                fingerprint: Some(digest.clone()),
+                status: super::super::types::BindingStatus::Inferred,
+                state: super::super::types::BindingState::Current,
+                promoted: false,
+                promotion: None,
+                evidence: ev,
+                provenance: super::super::types::Provenance {
+                    origin: super::super::types::Origin::Observed,
+                    confidence: super::super::types::Confidence::Medium,
+                    adapter: "synthetic-scanner".to_owned(),
+                    revision: revision.clone(),
+                },
+                native_tests: Vec::new(),
+                gates: Vec::new(),
+                history: Vec::new(),
+                candidates: vec![super::super::types::CandidateRecord {
+                    native,
+                    path: path.clone(),
+                    line: Some(1),
+                    fingerprint: Some(digest.clone()),
+                    confidence: super::super::types::Confidence::Medium,
+                }],
+            });
+            if let Some(t) = test_ref {
+                index_tests.push(super::super::types::TestBindingRecord {
+                    id: t,
+                    symbol: semantic,
+                    path: path.clone(),
+                    fingerprint: Some(digest.clone()),
+                    state: super::super::types::BindingState::Current,
+                });
+            }
+        }
+        for file_idx in 0..file_count.min(16) {
+            uncertainties.push(crate::native_symbols::NativeUncertainty {
+                path: file_paths[file_idx].clone(),
+                kind: "any-surface".to_owned(),
+                detail: "synthetic".to_owned(),
+                line: Some(1),
+                source_digest: file_digests[file_idx].clone(),
+            });
+        }
+        uncertainties.sort();
+        let response = wire::ResponseEnvelope {
+            protocol: crate::target_protocol::version::PROTOCOL_TOKEN.to_owned(),
+            protocol_version: crate::target_protocol::version::HTTP_SCAN_VERSION.to_owned(),
+            request_id: revision.clone(),
+            operation: wire::Operation::Scan,
+            status: wire::ResponseStatus::Ok,
+            evidence: wire::Evidence {
+                adapter: wire::AdapterIdentity {
+                    id: "synthetic-scanner".to_owned(),
+                    version: "1.0.0".to_owned(),
+                    digest: adapter_digest.clone(),
+                },
+                compiler_runtime: None,
+                plan_id: None,
+                watch_digest: None,
+                scan_profile_digest: Some(policy_digest),
+                native_uncertainty: Some(uncertainties.clone()),
+            },
+            capabilities: None,
+            result: Some(wire::OperationResult {
+                entries: Some(entries),
+                ..Default::default()
+            }),
+            writes: None,
+            progress: None,
+            error: None,
+        };
+        let request = ScanRequest {
+            target: "typescript",
+            profile: Some("standalone"),
+            command: AdapterCommand {
+                program: "unused".into(),
+                args: vec!["--lekalo-framework-policy-json".to_owned(), policy_raw],
+            },
+            limits: Default::default(),
+        };
+        index_symbols.sort_by(|a, b| a.id.cmp(&b.id));
+        index_endpoints.sort_by(|a, b| a.id.cmp(&b.id));
+        index_native_symbols.sort_by(|a, b| a.native.cmp(&b.native));
+        index_binding_evidence.sort_by(|a, b| (&a.symbol, &a.native).cmp(&(&b.symbol, &b.native)));
+        index_tests.sort_by(|a, b| (&a.id, &a.symbol).cmp(&(&b.id, &b.symbol)));
+        let mut index = super::super::types::ObservedIndex::empty(
+            "taskboard",
+            super::super::types::AdapterIdentity {
+                id: "synthetic-scanner".to_owned(),
+                version: "1.0.0".to_owned(),
+                digest: Some(adapter_digest),
+            },
+            &revision,
+        );
+        index.schema_version = super::super::version::HTTP_INDEX_SCHEMA_VERSION.to_owned();
+        index.identity = super::super::version::HTTP_INDEX_IDENTITY.to_owned();
+        index.target = Some("typescript".to_owned());
+        index.profile = Some("standalone".to_owned());
+        index.symbols = index_symbols;
+        index.endpoints = index_endpoints;
+        index.test_bindings = index_tests;
+        index.native_symbols = index_native_symbols;
+        index.binding_evidence = index_binding_evidence;
+        index.native_uncertainty = uncertainties;
+        (response, request, index)
+    }
+
+    #[test]
+    fn source_files_are_read_at_most_once_per_command() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file_count = 5;
+        let (response, request, index) =
+            build_synthetic_http_inventory(dir.path(), file_count, 50, 20, 4);
+        let fs = crate::project_fs::Fs::open(dir.path()).expect("open fs");
+        let entries = response
+            .result
+            .as_ref()
+            .unwrap()
+            .entries
+            .as_deref()
+            .unwrap();
+
+        let mut scan_cache = super::super::index::FingerprintCache::new(&fs);
+        let (document, _) = build_document_with_cache(
+            &mut scan_cache,
+            &response,
+            entries,
+            "taskboard",
+            &request,
+            EvidenceAdmission::Ephemeral,
+        )
+        .expect("scan document builds");
+        assert_eq!(scan_cache.read_count(), file_count);
+        let bytes = serde_json::to_vec(&document).expect("serialize scan");
+        let parsed = super::super::wire::parse_scan(&bytes, crate::loader::ModelVersion::Baseline)
+            .expect("scan wire parses");
+        assert_eq!(parsed.symbols.len(), 50);
+        assert_eq!(parsed.endpoints.len(), 20);
+
+        let canonical = super::super::index::canonical_bytes(&index).expect("canonical index");
+        let reparsed =
+            super::super::index::parse_index(canonical.as_bytes()).expect("index parses");
+        assert_eq!(reparsed.endpoints.len(), 20);
+
+        let mut staleness_cache = super::super::index::FingerprintCache::new(&fs);
+        let staleness = super::super::index::staleness_with_cache(&index, &mut staleness_cache)
+            .expect("staleness succeeds");
+        assert_eq!(staleness.current, 50);
+        assert_eq!(staleness_cache.read_count(), file_count);
+
+        let mut audit_cache = super::super::index::FingerprintCache::new(&fs);
+        let audit = super::super::bindings::audit_with_cache(&index, &mut audit_cache)
+            .expect("audit succeeds");
+        assert_eq!(audit.current, 50);
+        assert_eq!(audit_cache.read_count(), file_count);
+    }
+
+    #[test]
+    fn large_synthetic_inventory_completes_without_quadratic_blowup() {
+        let measure = |symbols: usize, routes: usize| {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let file_count = 64;
+            let (response, request, index) =
+                build_synthetic_http_inventory(dir.path(), file_count, symbols, routes, 8);
+            let fs = crate::project_fs::Fs::open(dir.path()).expect("open fs");
+            let entries = response
+                .result
+                .as_ref()
+                .unwrap()
+                .entries
+                .as_deref()
+                .unwrap();
+
+            let start = std::time::Instant::now();
+            let mut scan_cache = super::super::index::FingerprintCache::new(&fs);
+            let (document, _) = build_document_with_cache(
+                &mut scan_cache,
+                &response,
+                entries,
+                "taskboard",
+                &request,
+                EvidenceAdmission::Ephemeral,
+            )
+            .expect("synthetic document builds");
+            assert_eq!(document["symbols"].as_array().unwrap().len(), symbols);
+            assert_eq!(document["endpoints"].as_array().unwrap().len(), routes);
+            assert_eq!(scan_cache.read_count(), file_count);
+
+            let proposals = super::super::bindings::proposals_of(&index);
+            assert_eq!(proposals.len(), symbols);
+
+            let mut staleness_cache = super::super::index::FingerprintCache::new(&fs);
+            let staleness = super::super::index::staleness_with_cache(&index, &mut staleness_cache)
+                .expect("synthetic staleness succeeds");
+            assert_eq!(staleness.current, symbols);
+            assert_eq!(staleness_cache.read_count(), file_count);
+
+            let mut audit_cache = super::super::index::FingerprintCache::new(&fs);
+            let audit = super::super::bindings::audit_with_cache(&index, &mut audit_cache)
+                .expect("synthetic audit succeeds");
+            assert_eq!(audit.current, symbols);
+            assert_eq!(audit_cache.read_count(), file_count);
+
+            let card = super::super::view::inspect_card(&index, "taskboard.sym_00001")
+                .expect("inspect card builds");
+            assert_eq!(card.endpoints.len(), 1);
+            start.elapsed()
+        };
+
+        let small = measure(2_500, 500);
+        let full = measure(
+            super::super::version::MAX_SYMBOLS,
+            super::super::version::MAX_ENDPOINTS,
+        );
+        // 4x increase in both symbols and routes would scale by ~16x+ under
+        // the old O(routes * sources * entries) scans; linear/n-log-n scaling
+        // stays far below that even under noisy CI runners.
+        let small_ms = small.as_millis().max(1);
+        let full_ms = full.as_millis();
+        assert!(
+            full_ms < small_ms * 12 + 500,
+            "unexpected super-linear scaling: 2500/500 took {small_ms}ms, 10000/2000 took {full_ms}ms"
         );
     }
 }

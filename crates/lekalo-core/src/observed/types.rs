@@ -405,8 +405,8 @@ pub(crate) fn native_evidence_valid(
     {
         return false;
     }
-    let mut covered = std::collections::BTreeSet::new();
-    let nodes: std::collections::BTreeMap<_, _> = symbols.iter().map(|s| (&s.native, s)).collect();
+    let mut covered = std::collections::HashSet::with_capacity(bindings.len());
+    let nodes: std::collections::HashMap<_, _> = symbols.iter().map(|s| (&s.native, s)).collect();
     for binding in bindings {
         let Some(root) = nodes.get(&binding.native) else {
             return false;

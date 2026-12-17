@@ -89,11 +89,13 @@ pub fn inspect_card(index: &ObservedIndex, symbol_id: &str) -> Result<ObservedCa
         .unwrap_or_default()
         .to_owned();
     let native_symbols = native_subtrees(index, record);
+    let native_paths: std::collections::HashSet<&str> =
+        native_symbols.iter().map(|s| s.path.as_str()).collect();
     let native_uncertainty: Vec<_> = index
         .native_uncertainty
         .iter()
         .filter(|u| {
-            native_symbols.iter().any(|s| s.path == u.path)
+            native_paths.contains(u.path.as_str())
                 || (record.kind == super::types::SymbolKind::Endpoint
                     && u.kind == "framework-route")
         })
@@ -143,13 +145,13 @@ fn native_subtrees(
     index: &ObservedIndex,
     record: &SymbolRecord,
 ) -> Vec<crate::native_symbols::NativeSymbol> {
-    let roots: std::collections::BTreeSet<_> = record
+    let roots: std::collections::HashSet<_> = record
         .stable_key
         .iter()
         .map(String::as_str)
         .chain(record.candidates.iter().map(|c| c.native.as_str()))
         .collect();
-    let nodes: std::collections::BTreeMap<_, _> = index
+    let nodes: std::collections::HashMap<_, _> = index
         .native_symbols
         .iter()
         .map(|s| (s.native.as_str(), s))

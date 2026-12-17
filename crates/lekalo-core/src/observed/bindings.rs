@@ -25,7 +25,7 @@
 //!   adapter/version/fingerprint, and freshness state.
 
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::diagnostics::DiagnosticSet;
 use crate::project_fs::Fs;
@@ -208,7 +208,12 @@ fn ambiguous(candidates: &[CandidateRecord]) -> bool {
 /// symbol, kind, relation, target, profile, adapter, revision, and the
 /// full ranked candidate set). Any index change re-derives different
 /// identifiers, so a stale id is refused instead of misapplied.
-fn proposal_id(index: &ObservedIndex, symbol: &str, candidates: &[CandidateRecord]) -> String {
+fn proposal_id(
+    index: &ObservedIndex,
+    symbol: &str,
+    candidates: &[CandidateRecord],
+    binding_evidence: Option<&[&super::types::BindingEvidence]>,
+) -> String {
     let wire_candidates: Vec<serde_json::Value> = candidates
         .iter()
         .map(|candidate| {
@@ -230,15 +235,8 @@ fn proposal_id(index: &ObservedIndex, symbol: &str, candidates: &[CandidateRecor
         "profile": index.profile,
         "candidates": wire_candidates,
     });
-    if version::native_index(&index.schema_version) {
-        payload["binding_evidence"] = serde_json::to_value(
-            index
-                .binding_evidence
-                .iter()
-                .filter(|e| e.symbol == symbol)
-                .collect::<Vec<_>>(),
-        )
-        .unwrap_or_default();
+    if let Some(evidence) = binding_evidence {
+        payload["binding_evidence"] = serde_json::to_value(evidence).unwrap_or_default();
     }
     let bytes = serde_json::to_vec(&payload).unwrap_or_default();
     format!(
@@ -251,14 +249,15 @@ fn proposal_id(index: &ObservedIndex, symbol: &str, candidates: &[CandidateRecor
 /// Project one proposal from one inferred record; `None` for records
 /// with no native identity at all (a placeholder no confirmation could
 /// resolve).
-fn proposal_of(
+fn proposal_of_candidates(
     index: &ObservedIndex,
     record: &SymbolRecord,
+    candidates: Vec<CandidateRecord>,
     rule_subjects: &BTreeSet<&str>,
+    binding_evidence: Option<&[&super::types::BindingEvidence]>,
 ) -> Option<Proposal> {
-    let candidates = ranked_candidates(record);
     let first = candidates.first()?;
-    let id = proposal_id(index, &record.id, &candidates);
+    let id = proposal_id(index, &record.id, &candidates, binding_evidence);
     Some(Proposal {
         proposal: id,
         symbol: record.id.clone(),
@@ -294,9 +293,19 @@ fn proposal_of(
 /// index always produces the same proposals with the same identifiers.
 pub(crate) fn proposals_of(index: &ObservedIndex) -> Vec<Proposal> {
     let rule_subjects = super::evidence::rule_subjects(index);
+    let native = version::native_index(&index.schema_version);
+    let mut binding_evidence_by_symbol: HashMap<&str, Vec<&super::types::BindingEvidence>> =
+        HashMap::new();
+    if native {
+        for evidence in &index.binding_evidence {
+            binding_evidence_by_symbol
+                .entry(evidence.symbol.as_str())
+                .or_default()
+                .push(evidence);
+        }
+    }
     let mut proposals: Vec<Proposal> = Vec::new();
     for record in &index.symbols {
-        let native = version::native_index(&index.schema_version);
         let reconfirming = native
             && record.status == BindingStatus::Confirmed
             && record.state == BindingState::Stale;
@@ -305,17 +314,25 @@ pub(crate) fn proposals_of(index: &ObservedIndex) -> Vec<Proposal> {
             // have priority, and a confirmed binding is already owned.
             continue;
         }
-        if native
-            && !ranked_candidates(record).iter().any(|c| {
-                index
-                    .binding_evidence
-                    .iter()
-                    .any(|e| e.symbol == record.id && e.native == c.native)
-            })
+        let candidates = ranked_candidates(record);
+        let symbol_evidence = if native {
+            let slice = binding_evidence_by_symbol
+                .get(record.id.as_str())
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            if !candidates
+                .iter()
+                .any(|c| slice.iter().any(|e| e.native == c.native))
+            {
+                continue;
+            }
+            Some(slice)
+        } else {
+            None
+        };
+        if let Some(proposal) =
+            proposal_of_candidates(index, record, candidates, &rule_subjects, symbol_evidence)
         {
-            continue;
-        }
-        if let Some(proposal) = proposal_of(index, record, &rule_subjects) {
             proposals.push(proposal);
         }
     }
@@ -376,29 +393,32 @@ fn check_candidate_source(
     candidate: &CandidateRecord,
 ) -> Result<(), DiagnosticSet> {
     let fs = crate::project_fs::Fs::open(&ctx.root).map_err(|_| diagnostic::missing_index_set())?;
-    if !index::route_sources_current(&fs, index, &candidate.native)
-        || !super::evidence::candidate_sources_current(index, &fs, &candidate.native)
+    let mut fingerprints = index::FingerprintCache::new(&fs);
+    let mut route_index = index::RouteSourceIndex::new(index);
+    if !route_index.is_current(&candidate.native, &mut fingerprints)
+        || !super::evidence::candidate_sources_current_cached(
+            index,
+            &mut fingerprints,
+            &candidate.native,
+        )
     {
         return Err(diagnostic::plan_mismatch_set("candidate-source-drift"));
     }
     if candidate.fingerprint.is_some()
-        && index::read_fingerprint(&fs, &candidate.path)? != candidate.fingerprint
+        && fingerprints.get(&candidate.path) != candidate.fingerprint.as_deref()
     {
         return Err(diagnostic::plan_mismatch_set("candidate-source-drift"));
     }
     Ok(())
 }
 
-pub(crate) fn apply_confirmation(
+fn apply_confirmation_at(
     index: &mut ObservedIndex,
-    proposal: &Proposal,
+    symbol_pos: usize,
+    evidence_pos: Option<usize>,
     chosen: &CandidateRecord,
 ) -> Option<String> {
-    let fresh = index
-        .binding_evidence
-        .iter()
-        .find(|e| e.symbol == proposal.symbol && e.native == chosen.native)
-        .map(|e| e.evidence.clone());
+    let fresh = evidence_pos.map(|pos| index.binding_evidence[pos].evidence.clone());
     if version::native_index(&index.schema_version) && fresh.is_none() {
         return None;
     }
@@ -408,7 +428,8 @@ pub(crate) fn apply_confirmation(
         adapter: index.adapter.id.clone(),
         revision: index.revision.clone(),
     };
-    let record = index.symbols.iter_mut().find(|r| r.id == proposal.symbol)?;
+    let revision = index.revision.clone();
+    let record = index.symbols.get_mut(symbol_pos)?;
     let previous_path = record.location.as_ref().map(|l| l.path.clone());
     record.status = BindingStatus::Confirmed;
     record.state = BindingState::Current;
@@ -427,12 +448,25 @@ pub(crate) fn apply_confirmation(
     // predecessor confirmations retain the originally recorded provenance.
     record.history.push(super::types::HistoryEntry {
         event: super::types::HistoryEvent::Confirmed,
-        revision: index.revision.clone(),
+        revision,
         from: previous_path,
         to: Some(chosen.path.clone()),
     });
     index::trim_history(record);
     Some(record.id.clone())
+}
+
+pub(crate) fn apply_confirmation(
+    index: &mut ObservedIndex,
+    proposal: &Proposal,
+    chosen: &CandidateRecord,
+) -> Option<String> {
+    let evidence_pos = index
+        .binding_evidence
+        .iter()
+        .position(|e| e.symbol == proposal.symbol && e.native == chosen.native);
+    let symbol_pos = index.symbols.iter().position(|r| r.id == proposal.symbol)?;
+    apply_confirmation_at(index, symbol_pos, evidence_pos, chosen)
 }
 
 /// `bindings confirm PROPOSAL [--candidate NATIVE]`: confirm one
@@ -482,12 +516,17 @@ pub fn confirm(
 /// The confirmable subset of the proposals: unambiguous sets only. A
 /// batch never silently resolves an ambiguous mapping.
 fn confirmable(proposals: &[Proposal], index: &ObservedIndex) -> Vec<BatchEntry> {
+    let symbols_by_id: HashMap<&str, &SymbolRecord> = index
+        .symbols
+        .iter()
+        .map(|record| (record.id.as_str(), record))
+        .collect();
     let mut entries: Vec<BatchEntry> = Vec::new();
     for proposal in proposals {
         if proposal.ambiguous {
             continue;
         }
-        let Some(record) = index.symbols.iter().find(|r| r.id == proposal.symbol) else {
+        let Some(record) = symbols_by_id.get(proposal.symbol.as_str()).copied() else {
             continue;
         };
         let candidates = ranked_candidates(record);
@@ -546,22 +585,56 @@ pub fn confirm_batch(
     if batch_plan_id(&index, &entries) != expected {
         return Err(diagnostic::plan_mismatch_set("plan-id"));
     }
-    let mut confirmed: Vec<String> = Vec::new();
-    for entry in &entries {
-        let proposal = proposals
+    let resolved: Vec<(usize, Option<usize>, CandidateRecord)> = if entries.is_empty() {
+        Vec::new()
+    } else {
+        let fs =
+            crate::project_fs::Fs::open(&ctx.root).map_err(|_| diagnostic::missing_index_set())?;
+        let mut fingerprints = index::FingerprintCache::new(&fs);
+        let mut route_index = index::RouteSourceIndex::new(&index);
+        let facts_by_subject = super::evidence::FactsBySubject::new(&index);
+        let proposal_by_id: HashMap<&str, &Proposal> =
+            proposals.iter().map(|p| (p.proposal.as_str(), p)).collect();
+        let symbol_pos: HashMap<&str, usize> = index
+            .symbols
             .iter()
-            .find(|p| p.proposal == entry.proposal)
-            .expect("planned proposal exists");
-        let candidates = ranked_candidates(
-            index
-                .symbols
-                .iter()
-                .find(|r| r.id == proposal.symbol)
-                .expect("proposal source exists"),
-        );
-        let chosen = resolve_candidate(proposal, &candidates, None)?.clone();
-        check_candidate_source(ctx, &index, &chosen)?;
-        if let Some(symbol) = apply_confirmation(&mut index, proposal, &chosen) {
+            .enumerate()
+            .map(|(pos, record)| (record.id.as_str(), pos))
+            .collect();
+        let evidence_pos: HashMap<(&str, &str), usize> = index
+            .binding_evidence
+            .iter()
+            .enumerate()
+            .map(|(pos, e)| ((e.symbol.as_str(), e.native.as_str()), pos))
+            .collect();
+        let mut planned = Vec::with_capacity(entries.len());
+        for entry in &entries {
+            let proposal = proposal_by_id
+                .get(entry.proposal.as_str())
+                .copied()
+                .expect("planned proposal exists");
+            let pos = *symbol_pos
+                .get(proposal.symbol.as_str())
+                .expect("proposal source exists");
+            let candidates = ranked_candidates(&index.symbols[pos]);
+            let chosen = resolve_candidate(proposal, &candidates, None)?.clone();
+            if !route_index.is_current(&chosen.native, &mut fingerprints)
+                || !facts_by_subject.candidate_current(&chosen.native, &mut fingerprints)
+                || (chosen.fingerprint.is_some()
+                    && fingerprints.get(&chosen.path) != chosen.fingerprint.as_deref())
+            {
+                return Err(diagnostic::plan_mismatch_set("candidate-source-drift"));
+            }
+            let ev_pos = evidence_pos
+                .get(&(proposal.symbol.as_str(), chosen.native.as_str()))
+                .copied();
+            planned.push((pos, ev_pos, chosen));
+        }
+        planned
+    };
+    let mut confirmed: Vec<String> = Vec::with_capacity(resolved.len());
+    for (symbol_pos, ev_pos, chosen) in resolved {
+        if let Some(symbol) = apply_confirmation_at(&mut index, symbol_pos, ev_pos, &chosen) {
             confirmed.push(symbol);
         }
     }
@@ -607,12 +680,20 @@ pub struct AuditReceipt {
 pub fn audit(ctx: &super::ObservedContext) -> Result<AuditReceipt, DiagnosticSet> {
     let index = index::load_index(ctx)?.ok_or_else(diagnostic::missing_index_set)?;
     let fs = Fs::open(&ctx.root).map_err(|_| diagnostic::index_io_set("root-unreadable"))?;
+    let mut fingerprints = index::FingerprintCache::new(&fs);
+    audit_with_cache(&index, &mut fingerprints)
+}
+
+pub(super) fn audit_with_cache(
+    index: &ObservedIndex,
+    fingerprints: &mut index::FingerprintCache<'_>,
+) -> Result<AuditReceipt, DiagnosticSet> {
     let mut current = 0usize;
     let mut unknown = 0usize;
     let mut tests_current = 0usize;
     let mut tests_unknown = 0usize;
     let mut failures: Vec<(String, &'static str)> = Vec::new();
-    let stale_subjects = super::evidence::stale_subjects(&index, &fs);
+    let stale_subjects = super::evidence::stale_subjects_cached(index, fingerprints);
     for record in &index.symbols {
         if record.promoted {
             continue;
@@ -635,31 +716,31 @@ pub fn audit(ctx: &super::ObservedContext) -> Result<AuditReceipt, DiagnosticSet
             continue;
         }
         match (&record.fingerprint, &record.location) {
-            (Some(digest), Some(location)) => match index::read_fingerprint(&fs, &location.path) {
-                Ok(Some(actual)) if &actual == digest => current += 1,
-                Ok(Some(_)) => failures.push((record.id.clone(), "fingerprint-mismatch")),
-                Ok(None) | Err(_) => failures.push((record.id.clone(), "source-missing")),
+            (Some(digest), Some(location)) => match fingerprints.get(&location.path) {
+                Some(actual) if actual == digest.as_str() => current += 1,
+                Some(_) => failures.push((record.id.clone(), "fingerprint-mismatch")),
+                None => failures.push((record.id.clone(), "source-missing")),
             },
             _ => unknown += 1,
         }
     }
     for binding in &index.test_bindings {
         match &binding.fingerprint {
-            Some(digest) => match index::read_fingerprint(&fs, &binding.path) {
-                Ok(Some(actual)) if &actual == digest => tests_current += 1,
-                Ok(Some(_)) => failures.push((binding.id.clone(), "fingerprint-mismatch")),
-                Ok(None) | Err(_) => failures.push((binding.id.clone(), "source-missing")),
+            Some(digest) => match fingerprints.get(&binding.path) {
+                Some(actual) if actual == digest.as_str() => tests_current += 1,
+                Some(_) => failures.push((binding.id.clone(), "fingerprint-mismatch")),
+                None => failures.push((binding.id.clone(), "source-missing")),
             },
             None => tests_unknown += 1,
         }
     }
-    let mut checked_routes = std::collections::BTreeMap::new();
+    let mut route_index = index::RouteSourceIndex::new(index);
     for endpoint in &index.endpoints {
-        if endpoint.http_evidence.as_ref().is_some_and(|route| {
-            !*checked_routes
-                .entry(&route.handler_native)
-                .or_insert_with(|| index::route_sources_current(&fs, &index, &route.handler_native))
-        }) {
+        if endpoint
+            .http_evidence
+            .as_ref()
+            .is_some_and(|route| !route_index.is_current(&route.handler_native, fingerprints))
+        {
             failures.push((endpoint.symbol.clone(), "fingerprint-mismatch"));
         }
     }
@@ -796,7 +877,8 @@ pub fn list(ctx: &super::ObservedContext) -> Result<ListReceipt, DiagnosticSet> 
     let index = index::load_index(ctx)?.ok_or_else(diagnostic::missing_index_set)?;
     let stale_subjects = if index.evidence_groups.is_some() {
         let fs = Fs::open(&ctx.root).map_err(|_| diagnostic::index_io_set("root-unreadable"))?;
-        super::evidence::stale_subjects(&index, &fs)
+        let mut fingerprints = index::FingerprintCache::new(&fs);
+        super::evidence::stale_subjects_cached(&index, &mut fingerprints)
     } else {
         Default::default()
     };

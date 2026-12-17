@@ -7,7 +7,7 @@
 //! partial document. The scan is adapter-owned input, so it is never
 //! canonicalized here — only the persisted index has canonical bytes.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::version;
 use crate::loader::ModelVersion;
@@ -352,20 +352,29 @@ pub(super) fn parse_scan(
     if !crate::native_symbols::valid_uncertainty_for(&native_uncertainty, http_inventory) {
         return Err(diagnostic::scan_invalid_set("native-uncertainty", None));
     }
-    for endpoint in &endpoints {
-        if let Some(route) = &endpoint.http_evidence {
-            if !binding_evidence.iter().any(|binding| {
-                binding.symbol == endpoint.symbol && binding.native == route.handler_native
-            }) || [&route.handler_native, &route.application_native]
-                .iter()
-                .any(|id| {
-                    !native_symbols.iter().any(|node| {
-                        &node.native == *id
-                            && route.sources.iter().any(|source| source.path == node.path)
-                    })
-                })
-            {
-                return Err(diagnostic::scan_invalid_set("http-native-identity", None));
+    if endpoints.iter().any(|e| e.http_evidence.is_some()) {
+        let binding_pairs: HashSet<(&str, &str)> = binding_evidence
+            .iter()
+            .map(|binding| (binding.symbol.as_str(), binding.native.as_str()))
+            .collect();
+        let native_paths: HashMap<&str, &str> = native_symbols
+            .iter()
+            .map(|node| (node.native.as_str(), node.path.as_str()))
+            .collect();
+        for endpoint in &endpoints {
+            if let Some(route) = &endpoint.http_evidence {
+                if !binding_pairs
+                    .contains(&(endpoint.symbol.as_str(), route.handler_native.as_str()))
+                    || [&route.handler_native, &route.application_native]
+                        .iter()
+                        .any(|id| {
+                            native_paths.get(id.as_str()).is_none_or(|path| {
+                                !route.sources.iter().any(|source| source.path == *path)
+                            })
+                        })
+                {
+                    return Err(diagnostic::scan_invalid_set("http-native-identity", None));
+                }
             }
         }
     }
