@@ -980,10 +980,23 @@ pub(crate) fn tools_gates(facts: &GitFacts) -> Check {
     }
 }
 
-/// `platform.limits`: informational, never blocking. The case-sensitivity
-/// probe stats the case-flipped project root spelling (read-only); the
-/// remaining facts are static per target platform.
+/// `platform.limits`: informational on hosts with working adapter confinement,
+/// and `degraded` (`bubblewrap-missing`) on Linux hosts without `/usr/bin/bwrap`.
+/// The case-sensitivity probe stats the case-flipped project root spelling
+/// (read-only); the remaining facts are static per target platform.
 pub(crate) fn platform_limits(root: Option<&Path>) -> Check {
+    platform_limits_with_sandbox(
+        root,
+        cfg!(target_os = "linux"),
+        crate::target_protocol::linux_bubblewrap_available(),
+    )
+}
+
+pub(crate) fn platform_limits_with_sandbox(
+    root: Option<&Path>,
+    is_linux: bool,
+    linux_bwrap_available: bool,
+) -> Check {
     let mut notes: Vec<&'static str> = Vec::new();
     let case = root.and_then(case_sensitivity);
     notes.extend(case);
@@ -998,6 +1011,17 @@ pub(crate) fn platform_limits(root: Option<&Path>) -> Check {
     }
     notes.sort_unstable();
     notes.dedup();
+    if is_linux && !linux_bwrap_available {
+        return Check {
+            id: "platform.limits",
+            state: CheckState::Degraded,
+            required: false,
+            reason: Some("bubblewrap-missing"),
+            next_action: action("resolve-adapters"),
+            diagnostics: Vec::new(),
+            notes,
+        };
+    }
     Check {
         id: "platform.limits",
         state: CheckState::Ok,
@@ -1239,14 +1263,26 @@ pub(crate) fn panel(ctx: &PanelContext) -> Vec<Check> {
             upstream("lock.freshness"),
             upstream("model.references"),
             upstream("model.version"),
-            Check {
-                id: "platform.limits",
-                state: CheckState::Ok,
-                required: false,
-                reason: Some("informational"),
-                next_action: None,
-                diagnostics: Vec::new(),
-                notes: Vec::new(),
+            if cfg!(target_os = "linux") && !crate::target_protocol::linux_bubblewrap_available() {
+                Check {
+                    id: "platform.limits",
+                    state: CheckState::Degraded,
+                    required: false,
+                    reason: Some("bubblewrap-missing"),
+                    next_action: action("resolve-adapters"),
+                    diagnostics: Vec::new(),
+                    notes: Vec::new(),
+                }
+            } else {
+                Check {
+                    id: "platform.limits",
+                    state: CheckState::Ok,
+                    required: false,
+                    reason: Some("informational"),
+                    next_action: None,
+                    diagnostics: Vec::new(),
+                    notes: Vec::new(),
+                }
             },
             project_check.clone(),
             tools_gates(git),

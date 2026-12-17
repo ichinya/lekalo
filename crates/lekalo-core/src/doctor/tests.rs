@@ -494,3 +494,49 @@ fn recipe_catalog_is_closed() {
     }
     assert!(super::checks::recipe("delete-project").is_none());
 }
+
+#[test]
+fn platform_limits_degrades_on_linux_without_bubblewrap_and_summary_explains() {
+    let missing = super::checks::platform_limits_with_sandbox(None, true, false);
+    assert_eq!(missing.id, "platform.limits");
+    assert_eq!(missing.state, CheckState::Degraded);
+    assert!(!missing.required);
+    assert_eq!(missing.reason, Some("bubblewrap-missing"));
+    assert_eq!(missing.next_action, Some("resolve-adapters"));
+
+    let present = super::checks::platform_limits_with_sandbox(None, true, true);
+    assert_eq!(present.state, CheckState::Ok);
+    assert_eq!(present.reason, Some("informational"));
+    assert_eq!(present.next_action, None);
+
+    let non_linux = super::checks::platform_limits_with_sandbox(None, false, false);
+    assert_eq!(non_linux.state, CheckState::Ok);
+    assert_eq!(non_linux.reason, Some("informational"));
+
+    let selection = LoadSelection {
+        project: Some(fixture_selection()),
+    };
+    let (mut report, _) = run(&selection, &git_available(), &doctor_options());
+    let summary_ok = super::human_summary(ReportKind::Doctor, None, &report);
+    assert!(!summary_ok.contains("/usr/bin/bwrap"), "got: {summary_ok}");
+    if let Some(platform) = report
+        .checks
+        .iter_mut()
+        .find(|check| check.id == "platform.limits")
+    {
+        *platform = missing;
+    }
+    let summary_missing = super::human_summary(ReportKind::Doctor, None, &report);
+    assert!(
+        summary_missing.contains("adapter sandbox unavailable: /usr/bin/bwrap not found"),
+        "got: {summary_missing}"
+    );
+    assert!(
+        summary_missing.contains("bubblewrap"),
+        "got: {summary_missing}"
+    );
+    assert!(
+        summary_missing.contains("prlimit"),
+        "got: {summary_missing}"
+    );
+}

@@ -187,7 +187,7 @@ fn git_state_spelling(state: model::GitState) -> &'static str {
     }
 }
 
-/// The stable single-line human summary of one report.
+/// The stable human summary of one report.
 fn human_summary(kind: ReportKind, phase: Option<Phase>, report: &DoctorReport) -> String {
     let count = |state: model::CheckState| {
         report
@@ -196,7 +196,7 @@ fn human_summary(kind: ReportKind, phase: Option<Phase>, report: &DoctorReport) 
             .filter(|check| check.state == state)
             .count()
     };
-    match (kind, phase) {
+    let mut summary = match (kind, phase) {
         (ReportKind::Status, _) => format!(
             "status {} : lock {}, cache {}, bindings {}, artifacts {}",
             verdict_spelling(report.verdict),
@@ -222,7 +222,17 @@ fn human_summary(kind: ReportKind, phase: Option<Phase>, report: &DoctorReport) 
             count(model::CheckState::Degraded),
             count(model::CheckState::Blocked) + count(model::CheckState::Unknown),
         ),
+    };
+    if report
+        .checks
+        .iter()
+        .any(|check| check.id == "platform.limits" && check.reason == Some("bubblewrap-missing"))
+    {
+        summary.push_str(
+            "\nadapter sandbox unavailable: /usr/bin/bwrap not found (install bubblewrap; prlimit from util-linux is used for resource bounds)",
+        );
     }
+    summary
 }
 
 fn verdict_spelling(verdict: model::Verdict) -> &'static str {

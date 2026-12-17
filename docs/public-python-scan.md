@@ -11,10 +11,14 @@ copy, including explicit binding confirmation and stale-approval refusal.
 
 Start in the repository root. Building the CLI requires the native Rust linker
 toolchain; the standalone Python adapter requires **Rust 1.97 or newer**.
-Node 24 runs the acceptance recipe. No Python interpreter, pip packages,
-application dependencies, database or server are required: the adapter uses
-the pinned Ruff parser and never imports or executes the scanned application.
-It is a separate Cargo workspace, so a root workspace build does not build it.
+Node 24 runs the acceptance recipe. On Linux, confined adapter execution also
+requires `bubblewrap` (`/usr/bin/bwrap`; `prlimit` from `util-linux` applies
+optional resource bounds inside the namespace — see
+[adapter confinement](adapter-confinement.md)). No Python interpreter, pip
+packages, application dependencies, database or server are required: the
+adapter uses the pinned Ruff parser and never imports or executes the scanned
+application. It is a separate Cargo workspace, so a root workspace build does
+not build it.
 
 Provision locked dependencies once while network access is available:
 

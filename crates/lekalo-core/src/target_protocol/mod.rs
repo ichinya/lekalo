@@ -47,6 +47,13 @@ pub(crate) use native_host::{NativeSandbox, RuntimeHostProfile};
 pub use verification_host::run_confined_ownership_verification;
 pub use verification_host::run_confined_verification;
 
+/// Whether the Linux adapter sandbox binary (`/usr/bin/bwrap`) is present on
+/// this host. Returns `false` on non-Linux hosts.
+#[doc(hidden)]
+pub fn linux_bubblewrap_available() -> bool {
+    confinement::bwrap_available()
+}
+
 use std::sync::atomic::AtomicBool;
 
 use crate::adapter_package::budget::SessionBudget;
@@ -1356,17 +1363,5 @@ pub(crate) fn runtime_exchange_with_source(
         command
     };
     // This protocol never opts into a language-specific legacy bundle by header.
-    let result = sandbox.run_inner(command, request, limits, false, None, &[]);
-    #[cfg(target_os = "linux")]
-    if matches!(
-        result,
-        Err(TargetFailure::TransportFailed { detail: "spawn" })
-    ) && std::fs::metadata(confinement::BWRAP_PROGRAM)
-        .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
-    {
-        return Err(TargetFailure::TransportFailed {
-            detail: "bubblewrap-missing",
-        });
-    }
-    result
+    sandbox.run_inner(command, request, limits, false, None, &[])
 }

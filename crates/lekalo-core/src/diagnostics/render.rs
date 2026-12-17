@@ -43,6 +43,14 @@ pub fn diagnostic_lines(status: &str, diagnostic: &Diagnostic) -> Vec<String> {
                 }
             }
         }
+    } else if diagnostic.id() == "target.transport-failed" {
+        if let Some(super::types::DataValue::Token(detail)) = diagnostic.data.get("detail") {
+            if detail == "bubblewrap-missing" {
+                line.push_str(
+                    " (bubblewrap-missing: required Linux adapter sandbox /usr/bin/bwrap not found; install bubblewrap; prlimit from util-linux is used for resource bounds)",
+                );
+            }
+        }
     }
     lines.push(line);
     for related in &diagnostic.related_locations {
