@@ -9,7 +9,7 @@
 //! it atomically from a fully recomputed state, and every read verifies
 //! the exact canonical re-rendering before the index is used.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
@@ -143,6 +143,49 @@ pub fn parse_index(bytes: &[u8]) -> Result<ObservedIndex, DiagnosticSet> {
             && index.identity == version::NATIVE_INDEX_IDENTITY);
     let predecessor = index.schema_version == version::SCHEMA_VERSION
         && index.identity == version::INDEX_IDENTITY;
+    let native_checks_ok = if native_inventory {
+        let symbol_ids: HashSet<&str> = index.symbols.iter().map(|s| s.id.as_str()).collect();
+        super::types::native_evidence_valid(&index.native_symbols, &index.binding_evidence)
+            && !index
+                .binding_evidence
+                .iter()
+                .any(|e| !symbol_ids.contains(e.symbol.as_str()))
+            && crate::native_symbols::valid_uncertainty_for(
+                &index.native_uncertainty,
+                http_inventory,
+            )
+    } else {
+        true
+    };
+    let endpoints_ok = if index.endpoints.iter().any(|e| e.http_evidence.is_some()) {
+        let native_paths: HashMap<&str, &str> = index
+            .native_symbols
+            .iter()
+            .map(|n| (n.native.as_str(), n.path.as_str()))
+            .collect();
+        let binding_pairs: HashSet<(&str, &str)> = index
+            .binding_evidence
+            .iter()
+            .map(|b| (b.symbol.as_str(), b.native.as_str()))
+            .collect();
+        !index.endpoints.iter().any(|endpoint| {
+            endpoint.http_evidence.as_ref().is_some_and(|e| {
+                !http_inventory
+                    || !e.valid()
+                    || e.method != endpoint.method
+                    || e.path != endpoint.path
+                    || !binding_pairs
+                        .contains(&(endpoint.symbol.as_str(), e.handler_native.as_str()))
+                    || [&e.handler_native, &e.application_native].iter().any(|id| {
+                        native_paths
+                            .get(id.as_str())
+                            .is_none_or(|path| !e.sources.iter().any(|s| s.path == *path))
+                    })
+            })
+        })
+    } else {
+        true
+    };
     if (!native_inventory && !predecessor)
         || index.mode != version::MODE
         || (generic_inventory && !super::evidence::valid_index(&index))
@@ -152,44 +195,8 @@ pub fn parse_index(bytes: &[u8]) -> Result<ObservedIndex, DiagnosticSet> {
             && (!index.native_symbols.is_empty()
                 || !index.binding_evidence.is_empty()
                 || !index.native_uncertainty.is_empty()))
-        || (native_inventory
-            && (!super::types::native_evidence_valid(
-                &index.native_symbols,
-                &index.binding_evidence,
-            ) || index
-                .binding_evidence
-                .iter()
-                .any(|e| index.symbol(&e.symbol).is_none())
-                || !crate::native_symbols::valid_uncertainty_for(
-                    &index.native_uncertainty,
-                    http_inventory,
-                )))
-        || index.endpoints.iter().any(|endpoint| {
-            endpoint.http_evidence.as_ref().is_some_and(|e| {
-                !http_inventory
-                    || !e.valid()
-                    || e.method != endpoint.method
-                    || e.path != endpoint.path
-                    || !index
-                        .native_symbols
-                        .iter()
-                        .any(|n| n.native == e.handler_native)
-                    || !index
-                        .native_symbols
-                        .iter()
-                        .any(|n| n.native == e.application_native)
-                    || !index
-                        .binding_evidence
-                        .iter()
-                        .any(|b| b.symbol == endpoint.symbol && b.native == e.handler_native)
-                    || [&e.handler_native, &e.application_native].iter().any(|id| {
-                        !index
-                            .native_symbols
-                            .iter()
-                            .any(|n| &n.native == *id && e.sources.iter().any(|s| s.path == n.path))
-                    })
-            })
-        })
+        || !native_checks_ok
+        || !endpoints_ok
     {
         return Err(diagnostic::index_io_set("index-identity"));
     }
@@ -240,7 +247,7 @@ fn model_project(ctx: &super::ObservedContext) -> String {
 }
 
 /// The declared module ids of the loaded model.
-fn model_modules(ctx: &super::ObservedContext) -> Vec<&str> {
+fn model_modules(ctx: &super::ObservedContext) -> HashSet<&str> {
     ctx.model
         .modules
         .iter()
@@ -264,16 +271,17 @@ pub fn update_index(
     scan_bytes: &[u8],
 ) -> Result<UpdateReceipt, DiagnosticSet> {
     let scan = wire::parse_scan(scan_bytes, ctx.model.model_version)?;
-    merge_index(ctx, scan, None)
+    merge_index(ctx, scan, None, None)
 }
 
-pub(super) fn update_admitted(
+pub(super) fn update_admitted_with_cache(
     ctx: &super::ObservedContext,
     scan_bytes: &[u8],
     evidence: super::evidence::Admitted,
+    fingerprints: &mut FingerprintCache<'_>,
 ) -> Result<UpdateReceipt, DiagnosticSet> {
     let scan = wire::parse_scan(scan_bytes, ctx.model.model_version)?;
-    merge_index(ctx, scan, Some(evidence))
+    merge_index(ctx, scan, Some(evidence), Some(fingerprints))
 }
 
 pub(super) fn lock_index(
@@ -287,6 +295,7 @@ fn merge_index(
     ctx: &super::ObservedContext,
     scan: super::types::ScanDocument,
     evidence: Option<super::evidence::Admitted>,
+    fingerprints: Option<&mut FingerprintCache<'_>>,
 ) -> Result<UpdateReceipt, DiagnosticSet> {
     let modules = model_modules(ctx);
     for symbol in &scan.symbols {
@@ -433,14 +442,38 @@ fn merge_index(
             }
         }
     }
+    let previous_by_id: HashMap<&str, &SymbolRecord> = previous
+        .as_ref()
+        .map(|existing| {
+            existing
+                .symbols
+                .iter()
+                .map(|record| (record.id.as_str(), record))
+                .collect()
+        })
+        .unwrap_or_default();
+    let rule_fact_indexes = match (&evidence, &previous) {
+        (Some(ev), Some(prev)) => Some((
+            super::evidence::RuleFactIndex::new(
+                prev.evidence_groups.as_deref().unwrap_or_default(),
+            ),
+            ev.rule_fact_index(),
+        )),
+        _ => None,
+    };
     for symbol in &scan.symbols {
-        let previous_record = previous.as_ref().and_then(|index| index.symbol(&symbol.id));
-        if let (Some(evidence), Some(previous), Some(old)) = (&evidence, &previous, previous_record)
+        let previous_record = previous_by_id.get(symbol.id.as_str()).copied();
+        if let (Some(evidence), Some((prior_rules, current_rules)), Some(old)) =
+            (&evidence, &rule_fact_indexes, previous_record)
         {
             if old.status != BindingStatus::Inferred || old.promoted {
-                if let Some(unchanged) =
-                    evidence.owned_binding_current(previous, old, symbol, &scan.binding_evidence)
-                {
+                if let Some(unchanged) = evidence.owned_binding_current_indexed(
+                    prior_rules,
+                    current_rules,
+                    old,
+                    symbol,
+                    &scan.binding_evidence,
+                ) {
                     let mut retained = old.clone();
                     if old.status == BindingStatus::Confirmed && !old.promoted && !unchanged {
                         retained.state = BindingState::Stale;
@@ -539,17 +572,16 @@ fn merge_index(
         index.schema_version = version::EVIDENCE_INDEX_SCHEMA_VERSION.to_owned();
         index.identity = version::EVIDENCE_INDEX_IDENTITY.to_owned();
         index.http_projection = evidence.http_projection.clone();
-        index.evidence_groups = Some(
-            evidence
-                .merge(
-                    &ctx.root,
-                    previous
-                        .as_ref()
-                        .and_then(|i| i.evidence_groups.as_deref())
-                        .unwrap_or_default(),
-                )
-                .map_err(|detail| diagnostic::scan_invalid_set(detail, None))?,
-        );
+        let previous_groups = previous
+            .as_ref()
+            .and_then(|i| i.evidence_groups.as_deref())
+            .unwrap_or_default();
+        let merged = match fingerprints {
+            Some(cache) => evidence.merge_with_cache(cache, previous_groups),
+            None => evidence.merge(&ctx.root, previous_groups),
+        }
+        .map_err(|detail| diagnostic::scan_invalid_set(detail, None))?;
+        index.evidence_groups = Some(merged);
         if !super::evidence::valid_index(&index) {
             return Err(diagnostic::scan_invalid_set("evidence-index-invalid", None));
         }
@@ -757,6 +789,13 @@ pub fn bind_explicit(
         ));
     }
     let fs = Fs::open(&ctx.root).map_err(|_| diagnostic::index_io_set("root-unreadable"))?;
+    let mut fingerprints = FingerprintCache::new(&fs);
+    let mut route_index = RouteSourceIndex::new(&index);
+    let native_paths: HashMap<&str, &str> = index
+        .native_symbols
+        .iter()
+        .map(|n| (n.native.as_str(), n.path.as_str()))
+        .collect();
     for route in index
         .endpoints
         .iter()
@@ -764,16 +803,13 @@ pub fn bind_explicit(
         .filter_map(|e| e.http_evidence.as_ref())
     {
         if stable_key.unwrap_or(&route.handler_native) != route.handler_native
-            || !route_sources_current(&fs, &index, &route.handler_native)
-            || !index
-                .native_symbols
-                .iter()
-                .any(|n| n.native == route.handler_native && n.path == path)
+            || !route_index.is_current(&route.handler_native, &mut fingerprints)
+            || native_paths.get(route.handler_native.as_str()) != Some(&path)
         {
             return Err(diagnostic::plan_mismatch_set("http-handler-source-drift"));
         }
     }
-    let fingerprint = read_fingerprint(&fs, path)?;
+    let fingerprint = fingerprints.get_owned(path);
     let state = if fingerprint.is_some() {
         BindingState::Current
     } else {
@@ -841,12 +877,14 @@ pub fn confirm_binding(
         .position(|record| record.id == symbol_id)
         .ok_or_else(|| diagnostic::unknown_symbol_set(symbol_id))?;
     let fs = Fs::open(&ctx.root).map_err(|_| diagnostic::index_io_set("root-unreadable"))?;
+    let mut fingerprints = FingerprintCache::new(&fs);
+    let mut route_index = RouteSourceIndex::new(&index);
     if index
         .endpoints
         .iter()
         .filter(|e| e.symbol == symbol_id)
         .filter_map(|e| e.http_evidence.as_ref())
-        .any(|route| !route_sources_current(&fs, &index, &route.handler_native))
+        .any(|route| !route_index.is_current(&route.handler_native, &mut fingerprints))
     {
         return Err(diagnostic::plan_mismatch_set("http-handler-source-drift"));
     }
@@ -856,7 +894,9 @@ pub fn confirm_binding(
     if index.symbols[position]
         .stable_key
         .as_deref()
-        .is_some_and(|native| !super::evidence::candidate_sources_current(&index, &fs, native))
+        .is_some_and(|native| {
+            !super::evidence::candidate_sources_current_cached(&index, &mut fingerprints, native)
+        })
     {
         return Err(diagnostic::plan_mismatch_set("candidate-source-drift"));
     }
@@ -957,9 +997,27 @@ pub fn attach(
 pub fn staleness(ctx: &super::ObservedContext) -> Result<StalenessReceipt, DiagnosticSet> {
     let index = require_index(ctx)?;
     let fs = Fs::open(&ctx.root).map_err(|_| diagnostic::index_io_set("root-unreadable"))?;
-    if !super::evidence::check_sources(&index, &fs) {
+    let mut fingerprints = FingerprintCache::new(&fs);
+    staleness_with_cache(&index, &mut fingerprints)
+}
+
+pub(super) fn staleness_with_cache(
+    index: &ObservedIndex,
+    fingerprints: &mut FingerprintCache<'_>,
+) -> Result<StalenessReceipt, DiagnosticSet> {
+    if !super::evidence::check_sources_cached(index, fingerprints) {
         return Err(diagnostic::scan_invalid_set("evidence-source-stale", None));
     }
+    let mut endpoints_by_symbol: HashMap<&str, Vec<&str>> = HashMap::new();
+    for endpoint in &index.endpoints {
+        if let Some(route) = endpoint.http_evidence.as_ref() {
+            endpoints_by_symbol
+                .entry(endpoint.symbol.as_str())
+                .or_default()
+                .push(route.handler_native.as_str());
+        }
+    }
+    let mut route_index = RouteSourceIndex::new(index);
     let mut current = 0usize;
     let mut unknown = 0usize;
     let mut failures: Vec<(String, &'static str)> = Vec::new();
@@ -976,21 +1034,22 @@ pub fn staleness(ctx: &super::ObservedContext) -> Result<StalenessReceipt, Diagn
             failures.push((record.id.clone(), "state-stale"));
             continue;
         }
-        if index
-            .endpoints
-            .iter()
-            .filter(|e| e.symbol == record.id)
-            .filter_map(|e| e.http_evidence.as_ref())
-            .any(|route| !route_sources_current(&fs, &index, &route.handler_native))
+        if endpoints_by_symbol
+            .get(record.id.as_str())
+            .is_some_and(|handlers| {
+                handlers
+                    .iter()
+                    .any(|handler| !route_index.is_current(handler, fingerprints))
+            })
         {
             failures.push((record.id.clone(), "fingerprint-mismatch"));
             continue;
         }
         match (&record.fingerprint, &record.location) {
-            (Some(digest), Some(location)) => match read_fingerprint(&fs, &location.path) {
-                Ok(Some(actual)) if &actual == digest => current += 1,
-                Ok(Some(_)) => failures.push((record.id.clone(), "fingerprint-mismatch")),
-                Ok(None) | Err(_) => failures.push((record.id.clone(), "source-missing")),
+            (Some(digest), Some(location)) => match fingerprints.get(&location.path) {
+                Some(actual) if actual == digest.as_str() => current += 1,
+                Some(_) => failures.push((record.id.clone(), "fingerprint-mismatch")),
+                None => failures.push((record.id.clone(), "source-missing")),
             },
             _ => unknown += 1,
         }
@@ -1027,35 +1086,126 @@ fn require_index(ctx: &super::ObservedContext) -> Result<ObservedIndex, Diagnost
     load_index(ctx)?.ok_or_else(|| diagnostic::index_missing_set("observed"))
 }
 
-/// The sha256 of one project source file, through the confined fs; a
-/// missing file is `None`, an over-large file is unknown (`None`).
-pub(crate) fn route_sources_current(fs: &Fs, index: &ObservedIndex, native: &str) -> bool {
-    let mut sources = std::collections::BTreeMap::new();
-    for source in index
-        .endpoints
-        .iter()
-        .filter_map(|e| e.http_evidence.as_ref())
-        .filter(|e| e.handler_native == native)
-        .flat_map(|e| &e.sources)
-    {
-        if sources
-            .insert(&source.path, &source.source_digest)
-            .is_some_and(|old| old != &source.source_digest)
-        {
-            return false;
-        }
-    }
-    sources.into_iter().all(|(path, expected)| {
-        read_fingerprint(fs, path).ok().flatten().as_ref() == Some(expected)
-    })
+/// Per-command fingerprint cache: reads and SHA-256 hashes each logical
+/// project-relative source path at most once within one command.
+pub(super) struct FingerprintCache<'a> {
+    fs: &'a Fs,
+    entries: HashMap<String, Option<String>>,
+    #[cfg(test)]
+    reads: usize,
 }
 
-pub(crate) fn read_fingerprint(fs: &Fs, path: &str) -> Result<Option<String>, DiagnosticSet> {
+impl<'a> FingerprintCache<'a> {
+    pub(super) fn new(fs: &'a Fs) -> Self {
+        Self {
+            fs,
+            entries: HashMap::new(),
+            #[cfg(test)]
+            reads: 0,
+        }
+    }
+
+    pub(super) fn get(&mut self, path: &str) -> Option<&str> {
+        if !self.entries.contains_key(path) {
+            #[cfg(test)]
+            {
+                self.reads += 1;
+            }
+            let digest = read_fingerprint_uncached(self.fs, path);
+            self.entries.insert(path.to_owned(), digest);
+        }
+        self.entries.get(path).and_then(Option::as_deref)
+    }
+
+    pub(super) fn get_owned(&mut self, path: &str) -> Option<String> {
+        self.get(path).map(str::to_owned)
+    }
+
+    #[cfg(test)]
+    pub(super) fn read_count(&self) -> usize {
+        self.reads
+    }
+}
+
+enum HandlerSources<'a> {
+    Sources(Vec<(&'a str, &'a str)>),
+    Conflict,
+}
+
+/// Pre-indexed route sources by `handler_native`: replaces repeated
+/// O(endpoints) scans and shares per-command file fingerprints.
+pub(super) struct RouteSourceIndex<'a> {
+    by_handler: HashMap<&'a str, HandlerSources<'a>>,
+    verdicts: HashMap<&'a str, bool>,
+}
+
+impl<'a> RouteSourceIndex<'a> {
+    pub(super) fn new(index: &'a ObservedIndex) -> Self {
+        let mut grouped: HashMap<&'a str, Option<HashMap<&'a str, &'a str>>> = HashMap::new();
+        for route in index
+            .endpoints
+            .iter()
+            .filter_map(|e| e.http_evidence.as_ref())
+        {
+            let entry = grouped
+                .entry(route.handler_native.as_str())
+                .or_insert_with(|| Some(HashMap::new()));
+            let Some(sources) = entry else {
+                continue;
+            };
+            for source in &route.sources {
+                if sources
+                    .insert(source.path.as_str(), source.source_digest.as_str())
+                    .is_some_and(|old| old != source.source_digest.as_str())
+                {
+                    *entry = None;
+                    break;
+                }
+            }
+        }
+        let by_handler = grouped
+            .into_iter()
+            .map(|(handler, sources)| {
+                let value = match sources {
+                    Some(map) => HandlerSources::Sources(map.into_iter().collect()),
+                    None => HandlerSources::Conflict,
+                };
+                (handler, value)
+            })
+            .collect();
+        Self {
+            by_handler,
+            verdicts: HashMap::new(),
+        }
+    }
+
+    pub(super) fn is_current(
+        &mut self,
+        native: &str,
+        fingerprints: &mut FingerprintCache<'_>,
+    ) -> bool {
+        if let Some(&verdict) = self.verdicts.get(native) {
+            return verdict;
+        }
+        let Some((&key, sources)) = self.by_handler.get_key_value(native) else {
+            return true;
+        };
+        let verdict = match sources {
+            HandlerSources::Conflict => false,
+            HandlerSources::Sources(sources) => sources
+                .iter()
+                .all(|(path, expected)| fingerprints.get(path) == Some(*expected)),
+        };
+        self.verdicts.insert(key, verdict);
+        verdict
+    }
+}
+
+fn read_fingerprint_uncached(fs: &Fs, path: &str) -> Option<String> {
     let (dir, name) = split_logical(path);
     match fs.read_file_opt(dir, name, MAX_SOURCE_BYTES) {
-        Ok(Some(bytes)) => Ok(Some(sha256_hex(&bytes))),
-        Ok(None) => Ok(None),
-        Err(_) => Ok(None),
+        Ok(Some(bytes)) => Some(sha256_hex(&bytes)),
+        Ok(None) | Err(_) => None,
     }
 }
 
