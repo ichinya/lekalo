@@ -341,7 +341,7 @@ pub fn fingerprint_project_inputs(
     let read_sources = read_validated_sources(&root, false, None, None)?;
     let mut hasher = Sha256::new();
     let mut total_bytes = 0usize;
-    for source in &read_sources {
+    for (source, _) in &read_sources {
         total_bytes += source.bytes.len();
         hasher.update(source.logical_path.as_bytes());
         hasher.update([0x1f]);
@@ -368,7 +368,7 @@ fn read_validated_sources(
     ignore_format_journal: bool,
     document_overlay: Option<(&str, &[u8])>,
     own_change: Option<&str>,
-) -> Result<Vec<Source>, DomainResult> {
+) -> Result<Vec<(Source, DocKind)>, DomainResult> {
     let failure =
         |status, diagnostics: Vec<Diagnostic>| Err(diagnostic::failure(status, diagnostics));
 
@@ -466,7 +466,7 @@ fn read_validated_sources(
     sources.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
 
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
-    let mut read_sources: Vec<Source> = Vec::new();
+    let mut read_sources: Vec<(Source, DocKind)> = Vec::new();
     let mut total_bytes = 0usize;
     for (logical, kind) in &sources {
         let parent = logical
@@ -496,20 +496,26 @@ fn read_validated_sources(
                     diagnostics.push(diagnostic);
                     break;
                 }
-                read_sources.push(Source {
-                    logical_path: logical.clone(),
-                    bytes,
-                });
+                read_sources.push((
+                    Source {
+                        logical_path: logical.clone(),
+                        bytes,
+                    },
+                    *kind,
+                ));
             }
             // Absence is legal only for the seven optional kind files —
             // and for the overlaid document, whose buffer supplies it.
             Ok(None) if *kind == DocKind::Symbol => {
                 if let Some((_, overlay_bytes)) = document_overlay {
                     if overlaid {
-                        read_sources.push(Source {
-                            logical_path: logical.clone(),
-                            bytes: overlay_bytes.to_vec(),
-                        });
+                        read_sources.push((
+                            Source {
+                                logical_path: logical.clone(),
+                                bytes: overlay_bytes.to_vec(),
+                            },
+                            *kind,
+                        ));
                     }
                 }
             }
@@ -558,12 +564,8 @@ fn load_validated_root_inner(
     // Phase 3b: encoding gate, then Phase 4: parsing.
     let mut parsed_documents: Vec<Document> = Vec::new();
     let mut parse_diagnostics: Vec<Diagnostic> = Vec::new();
-    for source in &read_sources {
-        let kind = sources
-            .iter()
-            .find(|(logical, _)| *logical == source.logical_path)
-            .map(|(_, kind)| *kind)
-            .unwrap_or(DocKind::Symbol);
+    for (source, kind) in &read_sources {
+        let kind = *kind;
         if let Some(reuse) = reuse.as_deref_mut() {
             if let Some(document) = reuse(&source.logical_path, kind, &source.bytes) {
                 parsed_documents.push(document);
@@ -659,8 +661,8 @@ fn load_validated_root_inner(
             document: document.clone(),
             bytes: read_sources
                 .iter()
-                .find(|source| source.logical_path == document.path)
-                .map(|source| source.bytes.clone())
+                .find(|(source, _)| source.logical_path == document.path)
+                .map(|(source, _)| source.bytes.clone())
                 .unwrap_or_default(),
         })
         .collect();
