@@ -1127,16 +1127,21 @@ impl<'a> FingerprintCache<'a> {
     }
 }
 
+enum HandlerSources<'a> {
+    Sources(Vec<(&'a str, &'a str)>),
+    Conflict,
+}
+
 /// Pre-indexed route sources by `handler_native`: replaces repeated
 /// O(endpoints) scans and shares per-command file fingerprints.
 pub(super) struct RouteSourceIndex<'a> {
-    by_handler: HashMap<&'a str, Result<Vec<(&'a str, &'a str)>, ()>>,
+    by_handler: HashMap<&'a str, HandlerSources<'a>>,
     verdicts: HashMap<&'a str, bool>,
 }
 
 impl<'a> RouteSourceIndex<'a> {
     pub(super) fn new(index: &'a ObservedIndex) -> Self {
-        let mut grouped: HashMap<&'a str, Result<HashMap<&'a str, &'a str>, ()>> = HashMap::new();
+        let mut grouped: HashMap<&'a str, Option<HashMap<&'a str, &'a str>>> = HashMap::new();
         for route in index
             .endpoints
             .iter()
@@ -1144,8 +1149,8 @@ impl<'a> RouteSourceIndex<'a> {
         {
             let entry = grouped
                 .entry(route.handler_native.as_str())
-                .or_insert_with(|| Ok(HashMap::new()));
-            let Ok(sources) = entry else {
+                .or_insert_with(|| Some(HashMap::new()));
+            let Some(sources) = entry else {
                 continue;
             };
             for source in &route.sources {
@@ -1153,7 +1158,7 @@ impl<'a> RouteSourceIndex<'a> {
                     .insert(source.path.as_str(), source.source_digest.as_str())
                     .is_some_and(|old| old != source.source_digest.as_str())
                 {
-                    *entry = Err(());
+                    *entry = None;
                     break;
                 }
             }
@@ -1161,10 +1166,11 @@ impl<'a> RouteSourceIndex<'a> {
         let by_handler = grouped
             .into_iter()
             .map(|(handler, sources)| {
-                (
-                    handler,
-                    sources.map(|map| map.into_iter().collect::<Vec<_>>()),
-                )
+                let value = match sources {
+                    Some(map) => HandlerSources::Sources(map.into_iter().collect()),
+                    None => HandlerSources::Conflict,
+                };
+                (handler, value)
             })
             .collect();
         Self {
@@ -1185,8 +1191,8 @@ impl<'a> RouteSourceIndex<'a> {
             return true;
         };
         let verdict = match sources {
-            Err(()) => false,
-            Ok(sources) => sources
+            HandlerSources::Conflict => false,
+            HandlerSources::Sources(sources) => sources
                 .iter()
                 .all(|(path, expected)| fingerprints.get(path) == Some(*expected)),
         };

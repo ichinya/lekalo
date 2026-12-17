@@ -1616,7 +1616,7 @@ mod envelope_tests {
         .expect("scan document builds");
         assert_eq!(scan_cache.read_count(), file_count);
         let bytes = serde_json::to_vec(&document).expect("serialize scan");
-        let parsed = super::super::wire::parse_scan(&bytes, crate::loader::ModelVersion::Baseline)
+        let parsed = super::super::wire::parse_scan(&bytes, crate::loader::ModelVersion::Current)
             .expect("scan wire parses");
         assert_eq!(parsed.symbols.len(), 50);
         assert_eq!(parsed.endpoints.len(), 20);
