@@ -1912,9 +1912,9 @@ mod tests {
         catalog.core = catalog
             .core
             .with_group(lekalo_core::mcp::policy::GroupGrant {
-                id: "audit-only".to_owned(),
+                id: "planner-review".to_owned(),
                 project: "project".to_owned(),
-                modules: ["audit".to_owned()].into_iter().collect(),
+                modules: ["planner".to_owned()].into_iter().collect(),
             })
             .unwrap();
 
@@ -1938,7 +1938,7 @@ mod tests {
             ("lekalo_validate", json!({"projectId": "project"})),
             (
                 "lekalo_inspect",
-                json!({"projectId": "project", "groupId": "audit-only", "symbol": "audit.note"}),
+                json!({"projectId": "project", "groupId": "planner-review", "symbol": "planner.focus_task"}),
             ),
         ];
 
