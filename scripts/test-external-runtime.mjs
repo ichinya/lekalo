@@ -364,7 +364,7 @@ test('runtime lock names missing bubblewrap', {
 
       const scanJson = run(realProject, ['scan', '--target', 'typescript', '--project', '.', '--', process.execPath, adapter], scanCache);
       assert.equal(scanJson.status, 4, scanJson.stderr || scanJson.stdout);
-      const scanDoc = JSON.parse(scanJson.stderr);
+      const scanDoc = JSON.parse(scanJson.stdout);
       assert.equal(scanDoc.diagnostics[0].code, 'LEK-TGT-011');
       assert.equal(scanDoc.diagnostics[0].id, 'target.transport-failed');
       assert.equal(scanDoc.diagnostics[0].data.detail, 'bubblewrap-missing');
@@ -373,10 +373,10 @@ test('runtime lock names missing bubblewrap', {
         cwd: realProject, encoding: 'utf8', env: {...process.env, LEKALO_PACKAGE_HOME: scanCache}, timeout: 120_000,
       });
       assert.equal(scanHuman.status, 4, scanHuman.stderr || scanHuman.stdout);
-      assert.match(scanHuman.stderr, /LEK-TGT-011/);
-      assert.match(scanHuman.stderr, /\/usr\/bin\/bwrap/);
-      assert.match(scanHuman.stderr, /bubblewrap/);
-      assert.match(scanHuman.stderr, /prlimit/);
+      assert.match(scanHuman.stdout, /LEK-TGT-011/);
+      assert.match(scanHuman.stdout, /\/usr\/bin\/bwrap/);
+      assert.match(scanHuman.stdout, /bubblewrap/);
+      assert.match(scanHuman.stdout, /prlimit/);
     } finally {
       rmSync(scanScratch, {recursive: true, force: true});
     }
