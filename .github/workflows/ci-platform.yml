@@ -126,7 +126,7 @@ jobs:
         with:
           node-version: 24.x
           package-manager-cache: false
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.npm
@@ -538,7 +538,7 @@ jobs:
         with:
           node-version: 24.x
           package-manager-cache: false
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.npm
@@ -596,7 +596,7 @@ jobs:
         with:
           node-version: 24.x
           package-manager-cache: false
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.npm
@@ -657,7 +657,7 @@ jobs:
         with:
           node-version: 24.x
           package-manager-cache: false
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.npm
@@ -716,7 +716,7 @@ jobs:
         with:
           node-version: 24.x
           package-manager-cache: false
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.npm
@@ -764,7 +764,7 @@ jobs:
         with:
           node-version: 24.x
           package-manager-cache: false
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.npm
