@@ -1175,20 +1175,22 @@ impl<'a> RouteSourceIndex<'a> {
 
     pub(super) fn is_current(
         &mut self,
-        native: &'a str,
+        native: &str,
         fingerprints: &mut FingerprintCache<'_>,
     ) -> bool {
         if let Some(&verdict) = self.verdicts.get(native) {
             return verdict;
         }
-        let verdict = match self.by_handler.get(native) {
-            None => true,
-            Some(Err(())) => false,
-            Some(Ok(sources)) => sources
+        let Some((&key, sources)) = self.by_handler.get_key_value(native) else {
+            return true;
+        };
+        let verdict = match sources {
+            Err(()) => false,
+            Ok(sources) => sources
                 .iter()
                 .all(|(path, expected)| fingerprints.get(path) == Some(*expected)),
         };
-        self.verdicts.insert(native, verdict);
+        self.verdicts.insert(key, verdict);
         verdict
     }
 }
