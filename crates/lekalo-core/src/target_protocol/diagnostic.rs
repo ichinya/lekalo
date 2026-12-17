@@ -462,7 +462,7 @@ mod tests {
             detail: "bubblewrap-missing",
         });
         assert_eq!(result.status(), Status::Unavailable);
-        assert_eq!(result.exit_code(), 3);
+        assert_eq!(result.exit_code(), 4);
         let envelope: serde_json::Value = serde_json::from_str(&result.to_json_string()).unwrap();
         assert_eq!(envelope["diagnostics"][0]["code"], "LEK-TGT-011");
         assert_eq!(envelope["diagnostics"][0]["id"], "target.transport-failed");
