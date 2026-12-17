@@ -29,6 +29,20 @@ pub fn diagnostic_lines(status: &str, diagnostic: &Diagnostic) -> Vec<String> {
                 line.push_str(" (provenance.disposition accepts public-fixture, user-confirmed or unconfirmed)");
             }
         }
+    } else if diagnostic.id() == "ir.value-invalid" {
+        if let Some(super::types::DataValue::Token(detail)) = diagnostic.data.get("detail") {
+            if detail == "base-unknown" {
+                if let Some(super::types::DataValue::Token(value)) = diagnostic.data.get("value") {
+                    line.push_str(&format!(
+                        " (scalar base '{value}' is not admitted; allowed bases: string, number, boolean, date, datetime, uuid, uri)"
+                    ));
+                } else {
+                    line.push_str(
+                        " (allowed scalar bases: string, number, boolean, date, datetime, uuid, uri)",
+                    );
+                }
+            }
+        }
     }
     lines.push(line);
     for related in &diagnostic.related_locations {

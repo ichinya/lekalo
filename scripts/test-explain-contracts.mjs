@@ -59,11 +59,11 @@ for (const patch of [{ explanationRef: null }, { namespace: "core" }, { original
 // 1. The embedded catalog: schema-valid, closed, registry-pinned, complete.
 // ---------------------------------------------------------------------------
 const registry = read("contracts/diagnostic-registry.v0.8.0.json");
-const catalogPath = "contracts/explain-catalog.v1.3.0.json";
+const catalogPath = "contracts/explain-catalog.v1.3.4.json";
 const catalog = read(catalogPath);
 valid(catalogSchema, catalog, "explain-catalog");
 assert.equal(catalog.closed, true, "catalog is closed");
-assert.equal(catalog.catalogVersion, "1.3.0", "current catalog data revision");
+assert.equal(catalog.catalogVersion, "1.3.4", "current catalog data revision");
 assert.equal(catalog.registryIdentity, "dev.lekalo.diagnostic-registry@0.8.0", "catalog pins the registry union");
 const { createHash } = await import("node:crypto");
 assert.equal(
@@ -102,6 +102,19 @@ for (const entry of registry.entries.filter((e) => e.allowed_statuses.includes("
   const explanation = catalog.entries.find((candidate) => candidate.code === entry.code);
   assert.ok(explanation, `blocking diagnostic ${entry.code} (${entry.id}) has no explanation`);
   assert.ok(explanation.examples.length > 0, `blocking diagnostic ${entry.code} has no example`);
+}
+// Specific high-frequency code guidance (issues #226 and #231).
+const irValueInvalid = catalog.entries.find((candidate) => candidate.code === "LEK-IR-006");
+assert.ok(irValueInvalid, "LEK-IR-006 explanation present");
+const irValueText = JSON.stringify(irValueInvalid);
+for (const base of ["string", "number", "boolean", "date", "datetime", "uuid", "uri"]) {
+  assert.ok(irValueText.includes(base), `LEK-IR-006 must document scalar base ${base}`);
+}
+const transportFailed = catalog.entries.find((candidate) => candidate.code === "LEK-TGT-011");
+assert.ok(transportFailed, "LEK-TGT-011 explanation present");
+const transportText = JSON.stringify(transportFailed);
+for (const token of ["/usr/bin/bwrap", "bubblewrap", "prlimit"]) {
+  assert.ok(transportText.includes(token), `LEK-TGT-011 must mention ${token}`);
 }
 for (const entry of catalog.entries) {
   if (entry.executableRecipeId !== null) {

@@ -7,13 +7,14 @@ code: what the rule checks, why it matters, common root causes, fix options
 with closed risk classes, before/after examples, related rules, profile and
 severity behavior, target notes, versioned doc links and the waiver policy.
 The explanation lives in the embedded
-[explain-catalog](../contracts/explain-catalog.v1.3.0.json), versioned
+[explain-catalog](../contracts/explain-catalog.v1.3.4.json), versioned
 together with the [diagnostic registry](diagnostics.md) union it explains —
 one stable entry per registered code, resolved completely offline.
 
-Catalog data revision 1.3.0 adds ownership-transition explanations while
-retaining the 0.8.0 catalog and result wire schemas. The historical 0.8.0
-catalog remains available as a frozen artifact.
+Catalog data revision 1.3.4 adds explicit scalar-base guidance for `LEK-IR-006`
+and Linux sandbox (`bubblewrap`/`prlimit`) guidance for `LEK-TGT-011` while
+retaining the 0.8.0 catalog and result wire schemas. Historical 0.8.0 and 1.3.0
+catalogs remain available as frozen artifacts.
 
 ## Command surface
 
