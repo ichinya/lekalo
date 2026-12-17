@@ -455,4 +455,24 @@ mod tests {
             serde_json::json!(["versioning.protocol-unpublished"])
         );
     }
+
+    #[test]
+    fn missing_bubblewrap_transport_failure_names_required_sandbox_programs() {
+        let result = DomainResult::from(TargetFailure::TransportFailed {
+            detail: "bubblewrap-missing",
+        });
+        assert_eq!(result.status(), Status::Unavailable);
+        assert_eq!(result.exit_code(), 3);
+        let envelope: serde_json::Value = serde_json::from_str(&result.to_json_string()).unwrap();
+        assert_eq!(envelope["diagnostics"][0]["code"], "LEK-TGT-011");
+        assert_eq!(envelope["diagnostics"][0]["id"], "target.transport-failed");
+        assert_eq!(
+            envelope["diagnostics"][0]["data"]["detail"],
+            "bubblewrap-missing"
+        );
+        let human = result.to_human_string("lekalo");
+        assert!(human.contains("/usr/bin/bwrap"), "got: {human}");
+        assert!(human.contains("bubblewrap"), "got: {human}");
+        assert!(human.contains("prlimit"), "got: {human}");
+    }
 }

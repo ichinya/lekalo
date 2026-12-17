@@ -106,17 +106,17 @@ pub(super) fn lane_process_bound(lane: ReadOnlyLane, children_denied: bool) -> O
 }
 
 #[cfg(target_os = "linux")]
-pub(super) const BWRAP_PROGRAM: &str = "/usr/bin/bwrap";
+const BWRAP_PROGRAM: &str = "/usr/bin/bwrap";
 
 /// Whether the Linux bubblewrap sandbox binary exists (the namespace
 /// the prlimit bounds apply inside).
 #[cfg(target_os = "linux")]
-fn bwrap_available() -> bool {
+pub(super) fn bwrap_available() -> bool {
     Path::new(BWRAP_PROGRAM).is_file()
 }
 
 #[cfg(not(target_os = "linux"))]
-fn bwrap_available() -> bool {
+pub(super) fn bwrap_available() -> bool {
     false
 }
 
@@ -1062,7 +1062,19 @@ impl Sandbox {
         let result = self.run_macos(&command, request, limits, cancel, env);
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         let result = Err(transport::TransportFailure::Spawn);
-        result.map_err(super::transport_failure)
+        let result = result.map_err(super::transport_failure);
+        #[cfg(target_os = "linux")]
+        if matches!(
+            result,
+            Err(TargetFailure::TransportFailed { detail: "spawn" })
+        ) && std::fs::metadata(BWRAP_PROGRAM)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        {
+            return Err(TargetFailure::TransportFailed {
+                detail: "bubblewrap-missing",
+            });
+        }
+        result
     }
 
     #[cfg(target_os = "linux")]
