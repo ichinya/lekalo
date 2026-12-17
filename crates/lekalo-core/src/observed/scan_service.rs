@@ -753,7 +753,7 @@ fn build_document_with_cache(
             .as_ref()
             .and_then(|e| e.source_digest.as_ref())
         {
-            if fingerprints.get(&entry.path) != Some(expected.as_str()) {
+            if file_fingerprint(fingerprints, &entry.path) != Some(expected.as_str()) {
                 return Err(invalid_set("entry-custody"));
             }
         }
@@ -873,7 +873,9 @@ fn build_document_with_cache(
         return Err(invalid_set("native-uncertainty"));
     }
     for uncertainty in native_uncertainty {
-        if fingerprints.get(&uncertainty.path) != Some(uncertainty.source_digest.as_str()) {
+        if file_fingerprint(fingerprints, &uncertainty.path)
+            != Some(uncertainty.source_digest.as_str())
+        {
             return Err(invalid_set("native-uncertainty-custody"));
         }
     }
@@ -896,7 +898,7 @@ fn build_document_with_cache(
                 "native": detail.native,
                 "path": entry.path,
                 "line": detail.line,
-                "fingerprint": fingerprints.get(&entry.path),
+                "fingerprint": file_fingerprint(fingerprints, &entry.path),
                 "confidence": detail.confidence,
             }));
         }
@@ -923,7 +925,7 @@ fn build_document_with_cache(
             symbol.insert("location".to_owned(), Json::Object(location));
             symbol.insert(
                 "fingerprint".to_owned(),
-                serde_json::json!(fingerprints.get(&entry.path)),
+                serde_json::json!(file_fingerprint(fingerprints, &entry.path)),
             );
         }
         // Issue #44: the typed scan-entry evidence member flows into the
@@ -1001,7 +1003,7 @@ fn build_document_with_cache(
             "id": id,
             "symbol": symbol,
             "path": path,
-            "fingerprint": fingerprints.get(&path),
+            "fingerprint": file_fingerprint(fingerprints, &path),
         }));
     }
 
@@ -1178,6 +1180,13 @@ fn build_document_with_cache(
         document.insert("testBindings".to_owned(), Json::Array(test_bindings));
     }
     Ok((Json::Object(document), admitted))
+}
+
+fn file_fingerprint<'a>(
+    fingerprints: &'a mut super::index::FingerprintCache<'_>,
+    relative: &str,
+) -> Option<&'a str> {
+    fingerprints.get(relative)
 }
 
 #[cfg(test)]
