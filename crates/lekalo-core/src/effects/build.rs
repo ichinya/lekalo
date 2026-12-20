@@ -53,6 +53,7 @@ pub fn build_with_classification(
     project: &CompiledProject,
     resolution: Option<&Resolution>,
 ) -> Result<EffectGraph, DiagnosticSet> {
+    let _span = crate::timings::span("effects.build");
     let mut builder = Builder {
         project,
         kinds: definition_kinds(project),

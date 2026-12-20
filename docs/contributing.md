@@ -332,3 +332,9 @@ Keep build output, installed dependencies and temporary execution material under
 ## External integration services
 
 Before running adoption, requirements or trace integration tests, provision and build the pinned standalone services and set `LEKALO_SERVICES` as shown in [external services](external-services.md#development-and-ci). Their implementation is not compiled into the host.
+
+## Performance timing traces
+
+Set `LEKALO_TIMINGS=1` to emit a single `lekalo.timings/v1` JSON phase-breakdown record to `stderr`, or set `LEKALO_TIMINGS_FILE=<path>` to write that record to a file without mixing it with stderr diagnostics. Tracing is disabled by default and never modifies `stdout`, exit codes, or SQLite cache contents.
+
+Run `node scripts/bench-cli-timings.mjs` against a built release CLI to benchmark `load`, `validate`, `inspect`, `impact`, `context`, `scan`, and `verify` across small (`examples/planner-shared`), medium (`tests/fixtures/inspect/planner`), and synthetic large (20 modules, 141 YAML files) projects. The non-blocking [Perf Baseline](../.github/workflows/perf-baseline.yml) workflow publishes per-OS artifacts and a combined cross-OS comparison report against the previous `main` baseline.

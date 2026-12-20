@@ -135,6 +135,7 @@ impl CompiledProject {
 /// diagnostics (`invalid`, exit 1); a model that fails here never reaches an
 /// adapter as a half-typed value.
 pub fn compile(model: &NormalizedModel) -> Result<Compilation, IrFailure> {
+    let _span = crate::timings::span("ir.compile");
     decode::compile(model)
 }
 

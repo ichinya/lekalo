@@ -305,6 +305,7 @@ const SCHEMA_CACHE_LIMIT: usize = 256;
 pub(crate) fn compile_schema(
     value: &Value,
 ) -> std::result::Result<Arc<jsonschema::Validator>, SchemaError> {
+    let _span = crate::timings::span("schema.compile");
     use std::result::Result;
     fn admit(value: &Value) -> Result<(), SchemaError> {
         match value {

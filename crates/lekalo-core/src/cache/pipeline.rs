@@ -57,6 +57,7 @@ impl Session {
     /// structure scan has passed: the cache never races the scan that
     /// governs its own home.
     pub fn open(selection: &LoadSelection, bypass: bool) -> Result<Session, DomainResult> {
+        let _span = crate::timings::span("cache.session_open");
         if bypass {
             return Ok(Self::inactive());
         }
@@ -130,7 +131,10 @@ impl Session {
             let Some(store) = store_cell.as_ref() else {
                 return;
             };
-            match store.contains(&key_digest) {
+            match {
+                let _span = crate::timings::span("cache.sqlite_read");
+                store.contains(&key_digest)
+            } {
                 Ok(true) => return,
                 Ok(false) => {
                     let pending = [PendingWrite {
@@ -156,9 +160,12 @@ impl Session {
             return;
         }
         let mut owned: Vec<(Record, Record, Vec<u8>)> = Vec::with_capacity(decoded.len());
-        for (doc_index, raw_digest) in decoded {
-            let document = &documents[*doc_index];
-            owned.push(build_parsed_records(document, raw_digest));
+        {
+            let _span = crate::timings::span("cache.snapshot_encode");
+            for (doc_index, raw_digest) in decoded {
+                let document = &documents[*doc_index];
+                owned.push(build_parsed_records(document, raw_digest));
+            }
         }
         let mut pending: Vec<PendingWrite<'_>> = Vec::with_capacity(owned.len() * 2);
         for (source_record, parse_record, mirror_bytes) in &owned {
@@ -363,47 +370,51 @@ impl Session {
         let root = crate::loader::root_for_selection(selection)?;
 
         // Phase 2: accepted #4 structure validation.
-        let report = match crate::project_fs::Fs::validate_project(&root) {
-            crate::project_fs::StructureOutcome::Valid(report) => report,
-            crate::project_fs::StructureOutcome::Invalid(reasons) => {
-                return Err(structure_failure(
-                    crate::project_fs::StructureOutcome::Invalid(reasons),
-                ))
+        let (report, fs) = {
+            let _span = crate::timings::span("fs.structure_validate");
+            let report = match crate::project_fs::Fs::validate_project(&root) {
+                crate::project_fs::StructureOutcome::Valid(report) => report,
+                crate::project_fs::StructureOutcome::Invalid(reasons) => {
+                    return Err(structure_failure(
+                        crate::project_fs::StructureOutcome::Invalid(reasons),
+                    ))
+                }
+                crate::project_fs::StructureOutcome::Denied(reasons) => {
+                    return Err(structure_failure(
+                        crate::project_fs::StructureOutcome::Denied(reasons),
+                    ))
+                }
+            };
+            let fs = match crate::project_fs::Fs::open(&root) {
+                Ok(fs) => fs,
+                Err(_) => {
+                    return failure(
+                        Status::Invalid,
+                        vec![Diagnostic::new("structure.root-unreadable")],
+                    )
+                }
+            };
+
+            // Phase 2b (issue #9): migration journal / runtime lock gate.
+            if let Some(code) = crate::versioning::migration_recovery_code(&fs) {
+                return failure(Status::Invalid, vec![Diagnostic::new(code)]);
             }
-            crate::project_fs::StructureOutcome::Denied(reasons) => {
-                return Err(structure_failure(
-                    crate::project_fs::StructureOutcome::Denied(reasons),
-                ))
+
+            // Phase 2c (issue #94): an interrupted formatter transaction
+            // blocks cached reads exactly like it blocks the loader.
+            if let Some(code) = crate::format::transaction::recovery_code(&fs) {
+                return failure(Status::Invalid, vec![Diagnostic::new(code)]);
             }
+
+            // Issue #73: the same fail-closed reader barrier for interrupted
+            // change transactions under `.lekalo/cache/change`. The rule is
+            // admitted for the denied class, so the barrier escalates the
+            // reader outcome to denied instead of invalid.
+            if let Some(code) = crate::change::recovery_barrier_code(&fs) {
+                return failure(Status::Denied, vec![Diagnostic::new(code)]);
+            }
+            (report, fs)
         };
-        let fs = match crate::project_fs::Fs::open(&root) {
-            Ok(fs) => fs,
-            Err(_) => {
-                return failure(
-                    Status::Invalid,
-                    vec![Diagnostic::new("structure.root-unreadable")],
-                )
-            }
-        };
-
-        // Phase 2b (issue #9): migration journal / runtime lock gate.
-        if let Some(code) = crate::versioning::migration_recovery_code(&fs) {
-            return failure(Status::Invalid, vec![Diagnostic::new(code)]);
-        }
-
-        // Phase 2c (issue #94): an interrupted formatter transaction
-        // blocks cached reads exactly like it blocks the loader.
-        if let Some(code) = crate::format::transaction::recovery_code(&fs) {
-            return failure(Status::Invalid, vec![Diagnostic::new(code)]);
-        }
-
-        // Issue #73: the same fail-closed reader barrier for interrupted
-        // change transactions under `.lekalo/cache/change`. The rule is
-        // admitted for the denied class, so the barrier escalates the
-        // reader outcome to denied instead of invalid.
-        if let Some(code) = crate::change::recovery_barrier_code(&fs) {
-            return failure(Status::Denied, vec![Diagnostic::new(code)]);
-        }
 
         // The structure gates have passed: now — and only now — the store
         // opens, so the cache never races the scan that governs its home.
@@ -411,82 +422,86 @@ impl Session {
 
         // Phase 3: capability-safe enumeration and reads (the cache always
         // re-reads and re-hashes: content digests, never mtime).
-        let mut sources: Vec<(String, DocKind)> =
-            vec![("lekalo/project.yaml".to_owned(), DocKind::Project)];
-        let mut module_directories = report.modules.clone();
-        module_directories.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
-        for directory in &module_directories {
-            sources.push((
-                format!("lekalo/modules/{directory}/module.yaml"),
-                DocKind::Module,
-            ));
-            for stem in crate::project_fs::KIND_STEMS {
+        let read_sources = {
+            let _span = crate::timings::span("fs.read_files");
+            let mut sources: Vec<(String, DocKind)> =
+                vec![("lekalo/project.yaml".to_owned(), DocKind::Project)];
+            let mut module_directories = report.modules.clone();
+            module_directories.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
+            for directory in &module_directories {
                 sources.push((
-                    format!("lekalo/modules/{directory}/{stem}.yaml"),
-                    DocKind::Symbol,
+                    format!("lekalo/modules/{directory}/module.yaml"),
+                    DocKind::Module,
                 ));
-            }
-        }
-        sources.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
-
-        let mut diagnostics: Vec<Diagnostic> = Vec::new();
-        let mut read_sources: Vec<(Source, DocKind)> = Vec::new();
-        let mut total_bytes = 0usize;
-        for (logical, kind) in &sources {
-            let parent = logical
-                .rsplit_once('/')
-                .map(|(parent, _)| parent)
-                .unwrap_or_default();
-            let name = logical.rsplit('/').next().unwrap_or_default();
-            match fs.read_file_opt(parent, name, MAX_DOCUMENT_BYTES) {
-                Ok(Some(bytes)) => {
-                    total_bytes += bytes.len();
-                    if let Err(diagnostic) = check_total_limit(total_bytes) {
-                        diagnostics.push(diagnostic.with_path(logical.clone()));
-                        break;
-                    }
-                    if let Err(diagnostic) = check_document_limit(logical, bytes.len()) {
-                        diagnostics.push(diagnostic);
-                        break;
-                    }
-                    read_sources.push((
-                        Source {
-                            logical_path: logical.clone(),
-                            bytes,
-                        },
-                        *kind,
+                for stem in crate::project_fs::KIND_STEMS {
+                    sources.push((
+                        format!("lekalo/modules/{directory}/{stem}.yaml"),
+                        DocKind::Symbol,
                     ));
                 }
-                Ok(None) if *kind == DocKind::Symbol => {}
-                Ok(None) => {
-                    diagnostics.push(
-                        Diagnostic::new("loader.io")
-                            .with_path(logical.clone())
-                            .with_data(serde_json::json!({ "detail": "document-missing" })),
-                    );
-                }
-                Err(crate::project_fs::FsErrorKind::NotFound) if *kind == DocKind::Symbol => {}
-                Err(crate::project_fs::FsErrorKind::Limit { max, .. }) => {
-                    diagnostics.push(
-                        Diagnostic::new("loader.limit-exceeded")
-                            .with_path(logical.clone())
-                            .with_data(
-                                serde_json::json!({ "limit": "document-bytes", "max": max }),
-                            ),
-                    );
-                }
-                Err(_) => {
-                    diagnostics.push(
-                        Diagnostic::new("loader.io")
-                            .with_path(logical.clone())
-                            .with_data(serde_json::json!({ "detail": "read-failed" })),
-                    );
+            }
+            sources.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
+
+            let mut diagnostics: Vec<Diagnostic> = Vec::new();
+            let mut read_sources: Vec<(Source, DocKind)> = Vec::new();
+            let mut total_bytes = 0usize;
+            for (logical, kind) in &sources {
+                let parent = logical
+                    .rsplit_once('/')
+                    .map(|(parent, _)| parent)
+                    .unwrap_or_default();
+                let name = logical.rsplit('/').next().unwrap_or_default();
+                match fs.read_file_opt(parent, name, MAX_DOCUMENT_BYTES) {
+                    Ok(Some(bytes)) => {
+                        total_bytes += bytes.len();
+                        if let Err(diagnostic) = check_total_limit(total_bytes) {
+                            diagnostics.push(diagnostic.with_path(logical.clone()));
+                            break;
+                        }
+                        if let Err(diagnostic) = check_document_limit(logical, bytes.len()) {
+                            diagnostics.push(diagnostic);
+                            break;
+                        }
+                        read_sources.push((
+                            Source {
+                                logical_path: logical.clone(),
+                                bytes,
+                            },
+                            *kind,
+                        ));
+                    }
+                    Ok(None) if *kind == DocKind::Symbol => {}
+                    Ok(None) => {
+                        diagnostics.push(
+                            Diagnostic::new("loader.io")
+                                .with_path(logical.clone())
+                                .with_data(serde_json::json!({ "detail": "document-missing" })),
+                        );
+                    }
+                    Err(crate::project_fs::FsErrorKind::NotFound) if *kind == DocKind::Symbol => {}
+                    Err(crate::project_fs::FsErrorKind::Limit { max, .. }) => {
+                        diagnostics.push(
+                            Diagnostic::new("loader.limit-exceeded")
+                                .with_path(logical.clone())
+                                .with_data(
+                                    serde_json::json!({ "limit": "document-bytes", "max": max }),
+                                ),
+                        );
+                    }
+                    Err(_) => {
+                        diagnostics.push(
+                            Diagnostic::new("loader.io")
+                                .with_path(logical.clone())
+                                .with_data(serde_json::json!({ "detail": "read-failed" })),
+                        );
+                    }
                 }
             }
-        }
-        if !diagnostics.is_empty() {
-            return failure(Status::Invalid, diagnostics);
-        }
+            if !diagnostics.is_empty() {
+                return failure(Status::Invalid, diagnostics);
+            }
+            read_sources
+        };
 
         // Phases 3b/4 with the parsed-fragment seam: unchanged documents
         // are restored from the cache-owned snapshot; the rest decode
@@ -505,12 +520,16 @@ impl Session {
             let store_cell = self.store.borrow();
             let store = store_cell.as_ref();
             for (source, kind) in &read_sources {
-                let raw_digest = sha256_digest(&source.bytes);
-                let parsed_key = Key::ParsedFragment {
-                    path: source.logical_path.clone(),
-                    raw_digest: raw_digest.clone(),
+                let (raw_digest, parsed_key, key_digest) = {
+                    let _span = crate::timings::span("cache.hash");
+                    let raw_digest = sha256_digest(&source.bytes);
+                    let parsed_key = Key::ParsedFragment {
+                        path: source.logical_path.clone(),
+                        raw_digest: raw_digest.clone(),
+                    };
+                    let key_digest = parsed_key.digest();
+                    (raw_digest, parsed_key, key_digest)
                 };
-                let key_digest = parsed_key.digest();
                 let outcome = if saw_corrupt {
                     RestoreOutcome::Miss
                 } else {
@@ -575,55 +594,60 @@ impl Session {
         stats.parsed_key_digests = parsed_key_digests;
 
         // Phase 5/6: the exact version gate over all documents.
-        let mut unsupported: Vec<(String, String)> = Vec::new();
-        let mut versions: Vec<(String, String)> = Vec::new();
-        for document in &parsed_documents {
-            if ModelVersion::parse_exact(&document.version).is_none() {
-                unsupported.push((document.path.clone(), document.version.clone()));
+        let model_version = {
+            let _span = crate::timings::span("loader.version_gate");
+            let mut unsupported: Vec<(String, String)> = Vec::new();
+            let mut versions: Vec<(String, String)> = Vec::new();
+            for document in &parsed_documents {
+                if ModelVersion::parse_exact(&document.version).is_none() {
+                    unsupported.push((document.path.clone(), document.version.clone()));
+                }
+                versions.push((document.path.clone(), document.version.clone()));
             }
-            versions.push((document.path.clone(), document.version.clone()));
-        }
-        if !unsupported.is_empty() {
-            unsupported.sort();
-            return failure(
-                Status::UnsupportedVersion,
-                vec![Diagnostic::new("versioning.unsupported-version").with_data(
-                    serde_json::json!({
-                        "documents": unsupported
-                            .into_iter()
-                            .map(|(path, version)| serde_json::json!({ "path": path, "version": version }))
-                            .collect::<Vec<_>>(),
-                    }),
-                )],
-            );
-        }
-        let mut distinct: Vec<&str> = versions
-            .iter()
-            .map(|(_, version)| version.as_str())
-            .collect();
-        distinct.sort_unstable();
-        distinct.dedup();
-        if distinct.len() > 1 {
-            let mut sorted = versions;
-            sorted.sort();
-            return failure(
-                Status::Invalid,
-                vec![Diagnostic::new("versioning.mixed-versions").with_data(
-                    serde_json::json!({
-                        "documents": sorted
-                            .into_iter()
-                            .map(|(path, version)| serde_json::json!({ "path": path, "version": version }))
-                            .collect::<Vec<_>>(),
-                    }),
-                )],
-            );
-        }
-        let model_version = ModelVersion::parse_exact(distinct[0]).expect("gated exact literal");
+            if !unsupported.is_empty() {
+                unsupported.sort();
+                return failure(
+                    Status::UnsupportedVersion,
+                    vec![Diagnostic::new("versioning.unsupported-version").with_data(
+                        serde_json::json!({
+                            "documents": unsupported
+                                .into_iter()
+                                .map(|(path, version)| serde_json::json!({ "path": path, "version": version }))
+                                .collect::<Vec<_>>(),
+                        }),
+                    )],
+                );
+            }
+            let mut distinct: Vec<&str> = versions
+                .iter()
+                .map(|(_, version)| version.as_str())
+                .collect();
+            distinct.sort_unstable();
+            distinct.dedup();
+            if distinct.len() > 1 {
+                let mut sorted = versions;
+                sorted.sort();
+                return failure(
+                    Status::Invalid,
+                    vec![Diagnostic::new("versioning.mixed-versions").with_data(
+                        serde_json::json!({
+                            "documents": sorted
+                                .into_iter()
+                                .map(|(path, version)| serde_json::json!({ "path": path, "version": version }))
+                                .collect::<Vec<_>>(),
+                        }),
+                    )],
+                );
+            }
+            let model_version =
+                ModelVersion::parse_exact(distinct[0]).expect("gated exact literal");
 
-        // Phase 6b (issue #9): the shared support-policy gate.
-        if let Some(failure) = crate::versioning::gate_loaded_model_version(model_version) {
-            return Err(failure);
-        }
+            // Phase 6b (issue #9): the shared support-policy gate.
+            if let Some(failure) = crate::versioning::gate_loaded_model_version(model_version) {
+                return Err(failure);
+            }
+            model_version
+        };
 
         // Phases 7-8: always run in memory over the reused documents.
         let model = crate::loader::build_normalized_model(model_version, parsed_documents)?;
@@ -633,6 +657,7 @@ impl Session {
 
 /// The canonical IR bytes digest of one compilation.
 fn ir_digest(compilation: &crate::ir::Compilation) -> String {
+    let _span = crate::timings::span("cache.hash");
     sha256_digest(compilation.project.to_canonical_json().as_bytes())
 }
 
@@ -653,6 +678,7 @@ fn model_identity(model_version: &str) -> &'static str {
 /// `open_create`; B-tree corruption encountered on reads/writes and periodic
 /// post-write checks also quarantine and rebuild the store.
 fn open_store(home: &CacheHome) -> Option<SqliteStore> {
+    let _span = crate::timings::span("cache.sqlite_open");
     let Ok(path) = home.database_path() else {
         return None;
     };
@@ -679,6 +705,7 @@ fn open_store(home: &CacheHome) -> Option<SqliteStore> {
 /// reaches `QUICK_CHECK_WRITE_INTERVAL`. Returns `true` when corruption was
 /// detected and the caller must quarantine and reopen the store.
 fn flush_writes(store: &SqliteStore, pending: &[PendingWrite<'_>]) -> bool {
+    let _span = crate::timings::span("cache.sqlite_write");
     match store.put_batch(pending) {
         Ok(outcome) => {
             if outcome.inserted > 0
@@ -727,31 +754,40 @@ fn restore_parsed(store: Option<&SqliteStore>, key: &Key, key_digest: &str) -> R
     if !key.is_well_formed() {
         return RestoreOutcome::Miss;
     }
-    let entry = match store.get(key_digest) {
+    let entry = match {
+        let _span = crate::timings::span("cache.sqlite_read");
+        store.get(key_digest)
+    } {
         Ok(Some(entry)) => entry,
         Ok(None) => return RestoreOutcome::Miss,
         Err(StoreError::Corrupt) => return RestoreOutcome::Corrupt,
         Err(_) => return RestoreOutcome::Miss,
     };
-    if sha256_digest(&entry.payload) != entry.payload_digest {
-        return RestoreOutcome::Miss;
-    }
-    if entry.record_kind != RecordKind::ParsedFragment.as_str() {
-        return RestoreOutcome::Miss;
-    }
-    if entry.key_bytes != canonical_bytes(key) {
-        return RestoreOutcome::Miss;
-    }
-    // The summary payload must bind the snapshot bytes exactly.
-    let Ok(summary) = serde_json::from_slice::<super::record::PayloadValue>(&entry.payload) else {
-        return RestoreOutcome::Miss;
+    let snapshot = {
+        let _span = crate::timings::span("cache.hash");
+        if sha256_digest(&entry.payload) != entry.payload_digest {
+            return RestoreOutcome::Miss;
+        }
+        if entry.record_kind != RecordKind::ParsedFragment.as_str() {
+            return RestoreOutcome::Miss;
+        }
+        if entry.key_bytes != canonical_bytes(key) {
+            return RestoreOutcome::Miss;
+        }
+        // The summary payload must bind the snapshot bytes exactly.
+        let Ok(summary) = serde_json::from_slice::<super::record::PayloadValue>(&entry.payload)
+        else {
+            return RestoreOutcome::Miss;
+        };
+        let Some(snapshot) = entry.snapshot.as_deref() else {
+            return RestoreOutcome::Miss;
+        };
+        if sha256_digest(snapshot) != summary.digest {
+            return RestoreOutcome::Miss;
+        }
+        snapshot
     };
-    let Some(snapshot) = entry.snapshot.as_deref() else {
-        return RestoreOutcome::Miss;
-    };
-    if sha256_digest(snapshot) != summary.digest {
-        return RestoreOutcome::Miss;
-    }
+    let _span = crate::timings::span("cache.snapshot_decode");
     let Ok(mirror) = serde_json::from_slice::<super::snapshot::DocumentMirror>(snapshot) else {
         return RestoreOutcome::Miss;
     };

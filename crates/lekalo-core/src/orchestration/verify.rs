@@ -320,8 +320,11 @@ fn collect_scenario_trace_run(selection: &LoadSelection) -> Result<DomainResult,
 
 fn run(request: VerifyRequest<'_>) -> Result<DomainResult, DomainResult> {
     let limits = super::generate::effective_limits(request.timeout_ms);
-    let prepared = Prepared::prepare(request.selection)
-        .map_err(|failure| DomainResult::from(&Failure::Artifact(failure)))?;
+    let prepared = {
+        let _span = crate::timings::span("verify.prepare");
+        Prepared::prepare(request.selection)
+            .map_err(|failure| DomainResult::from(&Failure::Artifact(failure)))?
+    };
     let compilation = compile(request.selection)?;
     let project_id = compilation
         .project
@@ -377,7 +380,10 @@ fn run(request: VerifyRequest<'_>) -> Result<DomainResult, DomainResult> {
     // Required: the core structural/semantic validation.
     components.push(model_component(&compilation));
     // Required: the ownership drift gate.
-    components.push(drift_component(request.selection));
+    components.push({
+        let _span = crate::timings::span("verify.ownership");
+        drift_component(request.selection)
+    });
 
     // Per-target adapter validation, isolated; without an explicit
     // selection every locked adapter is verified, and a lock that pins
@@ -395,15 +401,18 @@ fn run(request: VerifyRequest<'_>) -> Result<DomainResult, DomainResult> {
     }
     if let Some(supply) = request.supply.as_ref() {
         for target in &targets {
-            components.push(adapter_component(
-                &prepared,
-                &compilation,
-                supply,
-                target,
-                ir_digest,
-                limits,
-                request.locked,
-            ));
+            components.push({
+                let _span = crate::timings::span("verify.adapter");
+                adapter_component(
+                    &prepared,
+                    &compilation,
+                    supply,
+                    target,
+                    ir_digest,
+                    limits,
+                    request.locked,
+                )
+            });
         }
     } else if !targets.is_empty() {
         for target in &targets {
@@ -417,25 +426,29 @@ fn run(request: VerifyRequest<'_>) -> Result<DomainResult, DomainResult> {
     }
 
     // Optional components.
-    components.push(bindings_component(request.selection));
-    components.push(scenarios_component(&compilation, &scope));
-    components.push(scenarios_execution_component(&prepared, &project_id));
-    components.push(Component::state(
-        "native.gates",
-        false,
-        ComponentState::Unsupported,
-        Some("core.capability-unavailable"),
-    ));
-    if let Some(trace) = request.trace.as_deref() {
-        components.push(trace_component(&prepared, trace));
-    } else {
+    {
+        let _span = crate::timings::span("verify.scenarios_and_trace");
+        components.push(bindings_component(request.selection));
+        components.push(scenarios_component(&compilation, &scope));
+        components.push(scenarios_execution_component(&prepared, &project_id));
         components.push(Component::state(
-            "trace.summary",
+            "native.gates",
             false,
-            ComponentState::Absent,
-            None,
+            ComponentState::Unsupported,
+            Some("core.capability-unavailable"),
         ));
+        if let Some(trace) = request.trace.as_deref() {
+            components.push(trace_component(&prepared, trace));
+        } else {
+            components.push(Component::state(
+                "trace.summary",
+                false,
+                ComponentState::Absent,
+                None,
+            ));
+        }
     }
+    let _assemble_span = crate::timings::span("verify.receipt_assemble");
     components.sort_by(|left, right| left.receipt.id.cmp(&right.receipt.id));
 
     // The verdict: any failure blocks; a required component that is

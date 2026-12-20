@@ -93,6 +93,8 @@ mod search;
 mod storage;
 #[path = "task_links.rs"]
 mod task_links;
+#[path = "timings.rs"]
+mod timings;
 #[path = "trace.rs"]
 mod trace;
 #[path = "trace_assessment.rs"]

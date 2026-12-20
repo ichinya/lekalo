@@ -2639,12 +2639,31 @@ fn main() -> ExitCode {
 }
 
 fn runtime() -> u8 {
+    let mut timing_session = lekalo_core::timings::Session::from_env();
+    let code = runtime_inner(&mut timing_session);
+    let _ = timing_session.finish(code);
+    code
+}
+
+fn runtime_inner(timing_session: &mut lekalo_core::timings::Session) -> u8 {
     let json_requested = std::env::args_os()
         .skip(1)
         .take_while(|argument| argument != OsStr::new("--"))
         .any(|argument| argument == OsStr::new("--json"));
+    if let Some(subcommand) = std::env::args()
+        .skip(1)
+        .take_while(|argument| argument != "--")
+        .find(|argument| !argument.starts_with('-'))
+    {
+        timing_session.set_command(subcommand);
+    }
 
-    let result = match Cli::try_parse() {
+    let parsed = {
+        let _span = lekalo_core::timings::span("cli.parse");
+        Cli::try_parse()
+    };
+
+    let result = match parsed {
         Ok(cli) => match cli.command {
             Commands::Workspace { command } => workspace::run(command, cli.no_cache),
             Commands::Runtime { command } => return runtime_config::run(command, json_requested),
@@ -3082,6 +3101,7 @@ fn runtime() -> u8 {
 /// and unsupported-version classes render on stderr, everything else on
 /// stdout. Human and JSON are projections of the same object.
 fn emit(result: DomainResult, json: bool) -> u8 {
+    let _span = lekalo_core::timings::span("cli.emit");
     let exit_code = result.exit_code();
     #[allow(clippy::let_and_return)]
     let rendered = if json {

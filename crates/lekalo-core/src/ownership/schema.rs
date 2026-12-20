@@ -5,6 +5,7 @@ use super::*;
 use std::sync::OnceLock;
 
 fn compile(bytes: &[u8]) -> jsonschema::Validator {
+    let _span = crate::timings::span("schema.compile");
     let schema: serde_json::Value =
         serde_json::from_slice(bytes).expect("embedded ownership schema");
     jsonschema::validator_for(&schema).expect("offline ownership validator")

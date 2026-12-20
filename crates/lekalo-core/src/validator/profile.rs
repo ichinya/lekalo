@@ -142,6 +142,7 @@ impl ValidationProfile {
     /// pins. The frozen 0.6.4 pins select the embedded registry; the issue
     /// #113 0.8.0 boundary pins select the module successor registry.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, ProfileError> {
+        let _span = crate::timings::span("validator.profile_load");
         let wire: ProfileWire =
             serde_json::from_slice(bytes).map_err(|_| ProfileError::Malformed)?;
         let (schema_version, identity, version) = match wire.diagnostic_registry_version.as_str() {
