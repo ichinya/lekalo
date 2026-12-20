@@ -37,6 +37,7 @@ pub fn build_with_registry(
     project: &CompiledProject,
     registry: &GraphRegistry,
 ) -> Result<DependencyGraph, DiagnosticSet> {
+    let _span = crate::timings::span("graph.build");
     build_internal(project, registry, None).map(|(graph, _)| graph)
 }
 

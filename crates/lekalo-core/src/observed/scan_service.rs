@@ -266,6 +266,7 @@ pub fn run(
     // handshake before the refusal, and manifested scans get the
     // consistency check the orchestration surfaces already run).
     let gate_manifest = {
+        let _span = crate::timings::span("scan.policy_and_trust");
         let entry = request
             .command
             .args
@@ -326,7 +327,10 @@ pub fn run(
         client.set_scan_exclusions(profile.exclusions.clone());
     }
     client.set_budget(budget);
-    let discovered = Discovery::run(&mut client, &request.command, &ctx.root)?;
+    let discovered = {
+        let _span = crate::timings::span("scan.adapter_exchange");
+        Discovery::run(&mut client, &request.command, &ctx.root)?
+    };
     if let Some(policy) = &policy {
         policy
             .authorize(discovered.negotiated_version, &discovered.adapter)
@@ -415,28 +419,32 @@ pub fn run(
             detail: "project-root",
         })
     })?;
-    let outcome = client.call(
-        &request.command,
-        CallRequest {
-            operation: wire::Operation::Scan,
-            target: Some(request.target),
-            profile: request.profile,
-            profile_resolution: None,
-            ir_path: None,
-            dry_run: None,
-            plan_id: None,
-            native_request: None,
+    let outcome = {
+        let _span = crate::timings::span("scan.adapter_exchange");
+        client.call(
+            &request.command,
+            CallRequest {
+                operation: wire::Operation::Scan,
+                target: Some(request.target),
+                profile: request.profile,
+                profile_resolution: None,
+                ir_path: None,
+                dry_run: None,
+                plan_id: None,
+                native_request: None,
 
-            lint_request: None,
-        },
-        &ctx.root,
-        &fs,
-        None,
-    )?;
+                lint_request: None,
+            },
+            &ctx.root,
+            &fs,
+            None,
+        )?
+    };
 
     // 4. Translate the inventory into the typed observed-scan document,
     // sharing one per-command fingerprint cache across scan validation and
     // index/evidence merge so every source path is hashed at most once.
+    let _merge_span = crate::timings::span("scan.merge_and_persist");
     let entries = outcome
         .response
         .result

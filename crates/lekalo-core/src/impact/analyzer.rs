@@ -60,6 +60,7 @@ pub fn analyze(
     changed: Option<&ChangedInputSet>,
     observed: Option<&crate::observed::view::ObservedView>,
 ) -> Result<ImpactResult, ImpactFailure> {
+    let _span = crate::timings::span("impact.analyze");
     let surface = Surface::collect(project, graph);
     let filter = build_filter(graph, request).map_err(ImpactFailure::Invalid)?;
 

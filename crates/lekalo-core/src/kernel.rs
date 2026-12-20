@@ -39,6 +39,7 @@ pub mod result;
 pub mod runtime;
 pub mod scenario;
 pub mod target_protocol;
+pub mod timings;
 pub mod trace;
 pub mod unique_json;
 pub mod validator;

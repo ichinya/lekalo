@@ -13,8 +13,8 @@ pub use lekalo_kernel::{
     adapter_package, adoption, artifacts, change, classification, contracted, diagnostics, diff,
     digest, error_contract, format, graph, http_routes, init, ir, loader, lockfile, managed,
     native_gate, native_symbols, observed, ownership, privacy, project_fs, project_schema, result,
-    runtime, scenario, target_protocol, trace, validator, versioning, Capability, DataObject,
-    DomainResult, ReasonCode, Status, CAPABILITY_UNAVAILABLE, CLI_USAGE,
+    runtime, scenario, target_protocol, timings, trace, validator, versioning, Capability,
+    DataObject, DomainResult, ReasonCode, Status, CAPABILITY_UNAVAILABLE, CLI_USAGE,
 };
 pub use lekalo_workflows::{
     adapter_conformance, ai_lint, authorization, client_sdk, coupling, nfr, openapi, orchestration,

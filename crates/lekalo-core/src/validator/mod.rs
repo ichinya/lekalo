@@ -129,9 +129,19 @@ fn run(
             return Err(module_unresolved(scope));
         }
     }
-    rules::resolution_phase(&mut context, profile);
-    rules::semantic_phase(&mut context, profile);
-    rules::portability_phase(&mut context, profile);
+    {
+        let _span = crate::timings::span("validator.resolution");
+        rules::resolution_phase(&mut context, profile);
+    }
+    {
+        let _span = crate::timings::span("validator.semantic");
+        rules::semantic_phase(&mut context, profile);
+    }
+    {
+        let _span = crate::timings::span("validator.portability");
+        rules::portability_phase(&mut context, profile);
+    }
+    let _span = crate::timings::span("validator.normalize_diags");
     let mut diagnostics = context.finish();
     if let Some(scope) = module_scope {
         diagnostics.retain(|diagnostic| {

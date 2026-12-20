@@ -1,0 +1,119 @@
+name: Perf Baseline
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: perf-baseline-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  bench:
+    name: CLI Perf (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: perf-baseline-release-${{ matrix.os }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Build release CLI
+        run: cargo build --release -p lekalo-cli --bin lekalo --locked
+
+      - name: Run CLI timing baseline
+        env:
+          PERF_OS_LABEL: ${{ matrix.os }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/perf-out"
+          node scripts/bench-cli-timings.mjs \
+            --label "${{ matrix.os }}" \
+            --out-json "$RUNNER_TEMP/perf-out/perf-${{ matrix.os }}.json" \
+            --out-md "$RUNNER_TEMP/perf-out/perf-${{ matrix.os }}.md"
+          cat "$RUNNER_TEMP/perf-out/perf-${{ matrix.os }}.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload per-OS performance artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-baseline-${{ matrix.os }}
+          path: ${{ runner.temp }}/perf-out/
+          retention-days: 30
+          if-no-files-found: error
+
+  report:
+    name: Perf Summary Report
+    needs: [bench]
+    if: always() && needs.bench.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Download per-OS performance artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: perf-baseline-*
+          path: perf-inputs
+
+      - name: Fetch previous main baseline artifact (best-effort)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        run: |
+          mkdir -p perf-baseline-main
+          RUN_ID=$(gh api "repos/${REPO}/actions/workflows/perf-baseline.yml/runs?branch=main&status=success&per_page=10" \
+            --jq "[.workflow_runs[] | select((.id | tostring) != \"${CURRENT_RUN_ID}\")][0].id // empty" || true)
+          if [ -z "$RUN_ID" ]; then
+            echo "No prior successful main perf-baseline run found; skipping delta comparison."
+            exit 0
+          fi
+          ARTIFACT_ID=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts" \
+            --jq '.artifacts[] | select(.name == "perf-baseline-report" and .expired == false) | .id' | head -n 1 || true)
+          if [ -z "$ARTIFACT_ID" ]; then
+            echo "No non-expired perf-baseline-report artifact on run ${RUN_ID}; skipping delta comparison."
+            exit 0
+          fi
+          echo "Downloading previous main baseline artifact ${ARTIFACT_ID} from run ${RUN_ID}"
+          gh api "repos/${REPO}/actions/artifacts/${ARTIFACT_ID}/zip" > "$RUNNER_TEMP/main-baseline.zip" || exit 0
+          unzip -q -o "$RUNNER_TEMP/main-baseline.zip" -d perf-baseline-main || true
+
+      - name: Build combined cross-OS performance report
+        run: |
+          mkdir -p perf-report
+          node scripts/perf-baseline-report.mjs \
+            --input-dir perf-inputs \
+            --baseline-dir perf-baseline-main \
+            --out-json perf-report/perf-baseline-report.json \
+            --out-md perf-report/perf-baseline-report.md
+          cat perf-report/perf-baseline-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload combined performance report artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-baseline-report
+          path: perf-report/
+          retention-days: 90
+          if-no-files-found: error

@@ -67,15 +67,18 @@ pub fn plan(
     let project = &compilation.project;
     let graph = crate::graph::build(project)?;
     let effects = crate::effects::build(project)?;
-    let inner = select::plan(
-        scope,
-        budget,
-        spans,
-        project,
-        compilation.source_map.entries(),
-        &graph,
-        &effects,
-    )?;
+    let inner = {
+        let _span = crate::timings::span("context.select");
+        select::plan(
+            scope,
+            budget,
+            spans,
+            project,
+            compilation.source_map.entries(),
+            &graph,
+            &effects,
+        )?
+    };
     Ok(Capsule { inner })
 }
 
@@ -87,11 +90,13 @@ impl Capsule {
     /// `{"status":"valid","context":{...}}` — the payload stays
     /// producer-owned exactly as in the accepted #7/#13/#14 seams.
     pub fn to_canonical_json(&self) -> String {
+        let _span = crate::timings::span("context.render");
         render::json(&self.inner)
     }
 
     /// The deterministic Markdown document.
     pub fn to_markdown(&self) -> String {
+        let _span = crate::timings::span("context.render");
         render::markdown(&self.inner)
     }
 

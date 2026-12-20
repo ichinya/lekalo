@@ -148,19 +148,27 @@ pub fn decode_document_bytes(
     kind: DocKind,
     bytes: &[u8],
 ) -> Result<Document, Vec<Diagnostic>> {
-    let text = Source::validate_encoding(path, bytes).map_err(|diagnostic| vec![diagnostic])?;
-    let index = LineIndex::new(&text);
-    let parsed = match frontends::parse_document(&text, &index) {
-        Ok(parsed) => parsed,
-        Err(mut errors) => {
-            for diagnostic in errors.iter_mut() {
-                if diagnostic.path.is_none() {
-                    diagnostic.path = Some(path.to_owned());
+    let (text, index) = {
+        let _span = crate::timings::span("parse.encoding");
+        let text = Source::validate_encoding(path, bytes).map_err(|diagnostic| vec![diagnostic])?;
+        let index = LineIndex::new(&text);
+        (text, index)
+    };
+    let parsed = {
+        let _span = crate::timings::span("parse.yaml");
+        match frontends::parse_document(&text, &index) {
+            Ok(parsed) => parsed,
+            Err(mut errors) => {
+                for diagnostic in errors.iter_mut() {
+                    if diagnostic.path.is_none() {
+                        diagnostic.path = Some(path.to_owned());
+                    }
                 }
+                return Err(errors);
             }
-            return Err(errors);
         }
     };
+    let _span = crate::timings::span("parse.decode");
     decode(path, kind, &parsed)
 }
 
@@ -201,6 +209,7 @@ pub fn resolve_selection_root(selection: &LoadSelection) -> Result<PathBuf, Doma
 /// recover a crashed transaction before the loader's fail-closed gate.
 #[doc(hidden)]
 pub fn root_for_selection(selection: &LoadSelection) -> Result<PathBuf, DomainResult> {
+    let _span = crate::timings::span("fs.root_resolve");
     let failure =
         |status, diagnostics: Vec<Diagnostic>| Err(diagnostic::failure(status, diagnostics));
     match &selection.project {
@@ -373,63 +382,67 @@ fn read_validated_sources(
         |status, diagnostics: Vec<Diagnostic>| Err(diagnostic::failure(status, diagnostics));
 
     // Phase 2: accepted #4 structure validation.
-    let validation = crate::project_fs::Fs::validate_project(root);
-    let report = match validation {
-        crate::project_fs::StructureOutcome::Valid(report) => report,
-        crate::project_fs::StructureOutcome::Invalid(reasons) => {
-            return Err(structure_failure(
-                crate::project_fs::StructureOutcome::Invalid(reasons),
-            ))
-        }
-        crate::project_fs::StructureOutcome::Denied(reasons) => {
-            return Err(structure_failure(
-                crate::project_fs::StructureOutcome::Denied(reasons),
-            ))
-        }
-    };
+    let (report, fs) = {
+        let _span = crate::timings::span("fs.structure_validate");
+        let validation = crate::project_fs::Fs::validate_project(root);
+        let report = match validation {
+            crate::project_fs::StructureOutcome::Valid(report) => report,
+            crate::project_fs::StructureOutcome::Invalid(reasons) => {
+                return Err(structure_failure(
+                    crate::project_fs::StructureOutcome::Invalid(reasons),
+                ))
+            }
+            crate::project_fs::StructureOutcome::Denied(reasons) => {
+                return Err(structure_failure(
+                    crate::project_fs::StructureOutcome::Denied(reasons),
+                ))
+            }
+        };
 
-    let fs = match crate::project_fs::Fs::open(root) {
-        Ok(fs) => fs,
-        Err(_) => {
-            return failure(
-                Status::Invalid,
-                vec![Diagnostic::new("structure.root-unreadable")],
-            )
-        }
-    };
+        let fs = match crate::project_fs::Fs::open(root) {
+            Ok(fs) => fs,
+            Err(_) => {
+                return failure(
+                    Status::Invalid,
+                    vec![Diagnostic::new("structure.root-unreadable")],
+                )
+            }
+        };
 
-    // Phase 2b (issue #9): fail closed while a migration journal or runtime
-    // migration lock exists; readers never observe a half-migrated project.
-    // Issue #73 extends the same barrier to interrupted change transactions
-    // under `.lekalo/cache/change`.
-    if let Some(code) = crate::versioning::migration_recovery_code(&fs) {
-        return failure(Status::Invalid, vec![Diagnostic::new(code)]);
-    }
-    if let Some(code) = crate::ownership::recovery_code(&fs) {
-        return failure(Status::Invalid, vec![Diagnostic::new(code)]);
-    }
-    if let Some(code) = crate::change::recovery_barrier_code(&fs) {
-        // The change rule is admitted for the denied class: the barrier
-        // outcome is denied (exit 3) instead of invalid.
-        let own_only = own_change.is_some_and(|id| {
-            crate::change::transaction::pending_transactions(root) == [id.to_owned()]
-        });
-        if !own_only {
-            return failure(Status::Denied, vec![Diagnostic::new(code)]);
-        }
-    }
-
-    // Phase 2c (issue #94): the same fail-closed rule for an interrupted
-    // formatter transaction; readers refuse, only an explicit mutating
-    // format recovers. The recovering owner's own post-restore oracle
-    // (finding r4 5) is journal-neutral by construction: it runs after
-    // every pinned preimage has been restored, while the journal that
-    // authorizes the restore is still in place.
-    if let Some(code) = crate::format::transaction::recovery_code(&fs) {
-        if !ignore_format_journal {
+        // Phase 2b (issue #9): fail closed while a migration journal or runtime
+        // migration lock exists; readers never observe a half-migrated project.
+        // Issue #73 extends the same barrier to interrupted change transactions
+        // under `.lekalo/cache/change`.
+        if let Some(code) = crate::versioning::migration_recovery_code(&fs) {
             return failure(Status::Invalid, vec![Diagnostic::new(code)]);
         }
-    }
+        if let Some(code) = crate::ownership::recovery_code(&fs) {
+            return failure(Status::Invalid, vec![Diagnostic::new(code)]);
+        }
+        if let Some(code) = crate::change::recovery_barrier_code(&fs) {
+            // The change rule is admitted for the denied class: the barrier
+            // outcome is denied (exit 3) instead of invalid.
+            let own_only = own_change.is_some_and(|id| {
+                crate::change::transaction::pending_transactions(root) == [id.to_owned()]
+            });
+            if !own_only {
+                return failure(Status::Denied, vec![Diagnostic::new(code)]);
+            }
+        }
+
+        // Phase 2c (issue #94): the same fail-closed rule for an interrupted
+        // formatter transaction; readers refuse, only an explicit mutating
+        // format recovers. The recovering owner's own post-restore oracle
+        // (finding r4 5) is journal-neutral by construction: it runs after
+        // every pinned preimage has been restored, while the journal that
+        // authorizes the restore is still in place.
+        if let Some(code) = crate::format::transaction::recovery_code(&fs) {
+            if !ignore_format_journal {
+                return failure(Status::Invalid, vec![Diagnostic::new(code)]);
+            }
+        }
+        (report, fs)
+    };
 
     // NOTE (issue #73 r8, devin F1/F3 + omp F3): an interrupted adoption
     // installation deliberately does NOT gate this reader path. The
@@ -447,6 +460,7 @@ fn read_validated_sources(
     // state it exists to resolve.
 
     // Phase 3: capability-safe enumeration and reads.
+    let _read_span = crate::timings::span("fs.read_files");
     let mut sources: Vec<(String, DocKind)> =
         vec![("lekalo/project.yaml".to_owned(), DocKind::Project)];
     let mut module_directories = report.modules.clone();
@@ -572,19 +586,30 @@ fn load_validated_root_inner(
                 continue;
             }
         }
-        let text = match Source::validate_encoding(&source.logical_path, &source.bytes) {
-            Ok(text) => text,
-            Err(diagnostic) => {
-                parse_diagnostics.push(diagnostic);
-                continue;
-            }
+        let (text, index) = {
+            let _span = crate::timings::span("parse.encoding");
+            let text = match Source::validate_encoding(&source.logical_path, &source.bytes) {
+                Ok(text) => text,
+                Err(diagnostic) => {
+                    parse_diagnostics.push(diagnostic);
+                    continue;
+                }
+            };
+            let index = LineIndex::new(&text);
+            (text, index)
         };
-        let index = LineIndex::new(&text);
-        match frontends::parse_document(&text, &index) {
-            Ok(parsed) => match decode(&source.logical_path, kind, &parsed) {
-                Ok(document) => parsed_documents.push(document),
-                Err(errors) => parse_diagnostics.extend(errors),
-            },
+        let parsed = {
+            let _span = crate::timings::span("parse.yaml");
+            frontends::parse_document(&text, &index)
+        };
+        match parsed {
+            Ok(parsed) => {
+                let _span = crate::timings::span("parse.decode");
+                match decode(&source.logical_path, kind, &parsed) {
+                    Ok(document) => parsed_documents.push(document),
+                    Err(errors) => parse_diagnostics.extend(errors),
+                }
+            }
             Err(mut errors) => {
                 for diagnostic in errors.iter_mut() {
                     if diagnostic.path.is_none() {
@@ -600,58 +625,62 @@ fn load_validated_root_inner(
     }
 
     // Phase 5/6: version gate across all documents.
-    let mut unsupported: Vec<(String, String)> = Vec::new();
-    let mut versions: Vec<(String, String)> = Vec::new();
-    for document in &parsed_documents {
-        if ModelVersion::parse_exact(&document.version).is_none() {
-            unsupported.push((document.path.clone(), document.version.clone()));
+    let model_version = {
+        let _span = crate::timings::span("loader.version_gate");
+        let mut unsupported: Vec<(String, String)> = Vec::new();
+        let mut versions: Vec<(String, String)> = Vec::new();
+        for document in &parsed_documents {
+            if ModelVersion::parse_exact(&document.version).is_none() {
+                unsupported.push((document.path.clone(), document.version.clone()));
+            }
+            versions.push((document.path.clone(), document.version.clone()));
         }
-        versions.push((document.path.clone(), document.version.clone()));
-    }
-    if !unsupported.is_empty() {
-        unsupported.sort();
-        return failure(
-            Status::UnsupportedVersion,
-            vec![Diagnostic::new("versioning.unsupported-version").with_data(
-                serde_json::json!({
-                    "documents": unsupported
-                        .into_iter()
-                        .map(|(path, version)| serde_json::json!({ "path": path, "version": version }))
-                        .collect::<Vec<_>>(),
-                }),
-            )],
-        );
-    }
-    let mut distinct: Vec<&str> = versions
-        .iter()
-        .map(|(_, version)| version.as_str())
-        .collect();
-    distinct.sort_unstable();
-    distinct.dedup();
-    if distinct.len() > 1 {
-        let mut sorted = versions;
-        sorted.sort();
-        return failure(
-            Status::Invalid,
-            vec![Diagnostic::new("versioning.mixed-versions").with_data(
-                serde_json::json!({
-                    "documents": sorted
-                        .into_iter()
-                        .map(|(path, version)| serde_json::json!({ "path": path, "version": version }))
-                        .collect::<Vec<_>>(),
-                }),
-            )],
-        );
-    }
-    let model_version = ModelVersion::parse_exact(distinct[0]).expect("gated exact literal");
+        if !unsupported.is_empty() {
+            unsupported.sort();
+            return failure(
+                Status::UnsupportedVersion,
+                vec![Diagnostic::new("versioning.unsupported-version").with_data(
+                    serde_json::json!({
+                        "documents": unsupported
+                            .into_iter()
+                            .map(|(path, version)| serde_json::json!({ "path": path, "version": version }))
+                            .collect::<Vec<_>>(),
+                    }),
+                )],
+            );
+        }
+        let mut distinct: Vec<&str> = versions
+            .iter()
+            .map(|(_, version)| version.as_str())
+            .collect();
+        distinct.sort_unstable();
+        distinct.dedup();
+        if distinct.len() > 1 {
+            let mut sorted = versions;
+            sorted.sort();
+            return failure(
+                Status::Invalid,
+                vec![Diagnostic::new("versioning.mixed-versions").with_data(
+                    serde_json::json!({
+                        "documents": sorted
+                            .into_iter()
+                            .map(|(path, version)| serde_json::json!({ "path": path, "version": version }))
+                            .collect::<Vec<_>>(),
+                    }),
+                )],
+            );
+        }
+        let model_version = ModelVersion::parse_exact(distinct[0]).expect("gated exact literal");
 
-    // Phase 6b (issue #9): the shared support-policy gate. Deprecated stays
-    // loadable; unregistered and retired versions fail closed with exit 5
-    // before any canonicalization or write. One check serves load, IR, and
-    // migrate alike; there is no second IR-only gate.
-    if let Some(failure) = crate::versioning::gate_loaded_model_version(model_version) {
-        return Err(failure);
-    }
+        // Phase 6b (issue #9): the shared support-policy gate. Deprecated stays
+        // loadable; unregistered and retired versions fail closed with exit 5
+        // before any canonicalization or write. One check serves load, IR, and
+        // migrate alike; there is no second IR-only gate.
+        if let Some(failure) = crate::versioning::gate_loaded_model_version(model_version) {
+            return Err(failure);
+        }
+        model_version
+    };
 
     // Pin the loaded documents with their exact bytes for the issue #9
     // migration planner before the aggregate consumes them.
@@ -681,6 +710,7 @@ pub fn build_normalized_model(
     model_version: ModelVersion,
     parsed_documents: Vec<Document>,
 ) -> Result<NormalizedModel, DomainResult> {
+    let _span = crate::timings::span("loader.normalize");
     let failure =
         |status, diagnostics: Vec<Diagnostic>| Err(diagnostic::failure(status, diagnostics));
     // Phase 7: version-dispatched decoding: collisions, imports, graph.
@@ -1077,6 +1107,7 @@ pub fn model_envelope_payload(model: &NormalizedModel) -> String {
 /// same bytes the load envelope renders (phase 9) and the same digest
 /// input the Model-custody pins bind to.
 pub fn canonical_model_bytes(model: &NormalizedModel) -> String {
+    let _span = crate::timings::span("loader.render");
     let project_canonical = model
         .project
         .as_ref()

@@ -93,6 +93,8 @@ mod search;
 mod storage;
 #[path = "task_links.rs"]
 mod task_links;
+#[path = "timings.rs"]
+mod timings;
 #[path = "trace.rs"]
 mod trace;
 #[path = "trace_assessment.rs"]
@@ -162,6 +164,7 @@ fn all_cli_integration_test_files_are_registered() {
         "search.rs",
         "storage.rs",
         "task_links.rs",
+        "timings.rs",
         "trace.rs",
         "trace_assessment.rs",
         "transport.rs",

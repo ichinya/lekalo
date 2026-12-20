@@ -100,6 +100,7 @@ pub fn run(
     effects: &crate::effects::EffectGraph,
     request: &InspectRequest,
 ) -> Result<InspectOutcome, DiagnosticSet> {
+    let _span = crate::timings::span("inspect.project");
     let selection = selector::resolve(&compilation.project, &request.selector)?;
     let projection = sections::project(
         compilation,

@@ -14,8 +14,8 @@ pub(crate) use lekalo_analysis::{
 pub(crate) use lekalo_kernel::{
     adapter_package, adoption, artifacts, change, classification, diagnostics, diff, digest,
     error_contract, format, graph, ir, literal, loader, lockfile, observed, privacy, project_fs,
-    project_writer, result, runtime, scenario, target_protocol, trace, validator, versioning,
-    DomainResult,
+    project_writer, result, runtime, scenario, target_protocol, timings, trace, validator,
+    versioning, DomainResult,
 };
 #[cfg(test)]
 #[allow(unused_imports)]
