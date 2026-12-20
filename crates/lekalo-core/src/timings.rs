@@ -215,7 +215,7 @@ impl Session {
         let total_ns = duration_ns(self.start.elapsed());
 
         let phases_map = COLLECTOR.with(|cell| {
-            let mut collector = cell.borrow_mut();
+            let collector = &mut *cell.borrow_mut();
             // Unwind any lingering frames defensively.
             while let Some(frame) = collector.stack.pop() {
                 record_frame(&mut collector.stack, &mut collector.phases, frame);
@@ -287,7 +287,7 @@ impl Drop for SpanGuard {
             return;
         }
         COLLECTOR.with(|cell| {
-            let mut collector = cell.borrow_mut();
+            let collector = &mut *cell.borrow_mut();
             if !collector.active {
                 return;
             }
