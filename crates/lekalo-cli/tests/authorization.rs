@@ -204,3 +204,189 @@ fn hostile_non_object_ownership_entry_is_invalid_not_a_panic() {
         assert_eq!(stderr_text(&output), stderr_text(&again), "determinism");
     }
 }
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("create sandbox dir");
+    for entry in std::fs::read_dir(from).expect("read fixture dir") {
+        let entry = entry.expect("fixture entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("entry type").is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).expect("copy fixture file");
+        }
+    }
+}
+
+/// Regression for #333: Model 1.3.6 projects (including `base: integer`)
+/// pass `lekalo validate --strict` with `lekalo/authorization.yaml` pinning
+/// `model_ref.schema_version: "1.3.6"` and the compiled IR digest under both
+/// `lekalo/authorization/v0.2.16` and `lekalo/authorization/v1.3.6`, while
+/// still failing closed on stale model pins (`LEK-AUTH-010`) and unknown
+/// model versions (`LEK-AUTH-001`).
+#[test]
+fn model_1_3_6_passes_strict_authorization_and_refuses_stale_or_unknown_model_version() {
+    let target_dir = workspace_root().join("target");
+    let sandbox = target_dir.join(format!("auth-136-cli-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&sandbox);
+    let project_dir = sandbox.join("proj");
+    copy_tree(
+        &workspace_root().join(FIXTURES).join("planner"),
+        &project_dir,
+    );
+
+    // Upgrade every canonical model document to schema_version 1.3.6 and add
+    // a Model 1.3.6 `base: integer` scalar.
+    for rel in [
+        "lekalo/project.yaml",
+        "lekalo/modules/planner/module.yaml",
+        "lekalo/modules/planner/entities.yaml",
+        "lekalo/modules/planner/commands.yaml",
+        "lekalo/modules/planner/queries.yaml",
+        "lekalo/modules/planner/policies.yaml",
+    ] {
+        let path = project_dir.join(rel);
+        let text = std::fs::read_to_string(&path).expect("read yaml");
+        let mut updated = text.replace("schema_version: \"0.2.16\"", "schema_version: \"1.3.6\"");
+        if rel == "lekalo/modules/planner/entities.yaml" {
+            updated.push_str(
+                "\n  - id: planner.priority\n    kind: scalar\n    version: 1\n    base: integer\n",
+            );
+        }
+        std::fs::write(&path, updated).expect("write upgraded yaml");
+    }
+
+    // Without authorization.yaml, strict blocks with LEK-AUTH-009.
+    let auth_path = project_dir.join("lekalo/authorization.yaml");
+    let original_auth = std::fs::read_to_string(&auth_path).expect("read authorization.yaml");
+    std::fs::remove_file(&auth_path).expect("remove authorization.yaml");
+    let no_auth = lekalo_in(
+        &sandbox,
+        &["validate", "--strict", "--json", "--project", "proj"],
+    );
+    assert_eq!(exit_code(&no_auth), 3, "stdout: {}", stdout_text(&no_auth));
+    assert!(stdout_text(&no_auth).contains("LEK-AUTH-009"));
+
+    // Load IR and compute the canonical IR digest.
+    let loaded = lekalo_in(&sandbox, &["load", "--ir", "--json", "--project", "proj"]);
+    assert_eq!(exit_code(&loaded), 0, "stderr: {}", stderr_text(&loaded));
+    let loaded_json: serde_json::Value =
+        serde_json::from_str(&stdout_text(&loaded)).expect("load json");
+    assert_eq!(loaded_json["ir"]["modelVersion"], "1.3.6");
+    let canonical_ir = serde_json::to_string(&loaded_json["ir"]).expect("canonical ir json");
+    let ir_digest = format!(
+        "sha256:{}",
+        lekalo_core::digest::sha256_hex(canonical_ir.as_bytes())
+    );
+
+    let replace_model_ref = |base: &str, model_version: &str, digest: &str| {
+        base.replace(
+            "  schema_version: \"0.2.16\"",
+            &format!("  schema_version: \"{model_version}\""),
+        )
+        .replace(
+            "  ir_digest: \"sha256:e909626a8419929d0515ce0545240e638eeed6c425f362853475f087e15ca58a\"",
+            &format!("  ir_digest: \"{digest}\""),
+        )
+    };
+
+    // 1. Existing v0.2.16 authorization document with model_ref 1.3.6 passes strict.
+    std::fs::write(
+        &auth_path,
+        replace_model_ref(&original_auth, "1.3.6", &ir_digest),
+    )
+    .expect("write v0.2.16 auth");
+    let pass_v0216 = lekalo_in(
+        &sandbox,
+        &["validate", "--strict", "--json", "--project", "proj"],
+    );
+    assert_eq!(
+        exit_code(&pass_v0216),
+        0,
+        "v0.2.16 stdout: {} stderr: {}",
+        stdout_text(&pass_v0216),
+        stderr_text(&pass_v0216)
+    );
+
+    // 2. Additive v1.3.6 authorization document with model_ref 1.3.6 passes strict.
+    let v136_auth = replace_model_ref(&original_auth, "1.3.6", &ir_digest)
+        .replace(
+            "lekalo/authorization/v0.2.16",
+            "lekalo/authorization/v1.3.6",
+        )
+        .replace(
+            "dev.lekalo.authorization@0.2.16",
+            "dev.lekalo.authorization@1.3.6",
+        );
+    std::fs::write(&auth_path, &v136_auth).expect("write v1.3.6 auth");
+    let pass_v136 = lekalo_in(
+        &sandbox,
+        &["validate", "--strict", "--json", "--project", "proj"],
+    );
+    assert_eq!(
+        exit_code(&pass_v136),
+        0,
+        "v1.3.6 stdout: {} stderr: {}",
+        stdout_text(&pass_v136),
+        stderr_text(&pass_v136)
+    );
+
+    // 3. Stale model_ref.schema_version ("0.2.16" against 1.3.6 IR) still denies with LEK-AUTH-010.
+    std::fs::write(
+        &auth_path,
+        replace_model_ref(&original_auth, "0.2.16", &ir_digest),
+    )
+    .expect("write stale version auth");
+    let stale_version = lekalo_in(
+        &sandbox,
+        &["validate", "--strict", "--json", "--project", "proj"],
+    );
+    assert_eq!(
+        exit_code(&stale_version),
+        3,
+        "stdout: {}",
+        stdout_text(&stale_version)
+    );
+    assert!(stdout_text(&stale_version).contains("LEK-AUTH-010"));
+    assert!(stdout_text(&stale_version).contains("stale-model"));
+
+    // 4. Stale ir_digest with model_ref 1.3.6 still denies with LEK-AUTH-010.
+    let wrong_digest = format!("sha256:{}", "0".repeat(64));
+    std::fs::write(
+        &auth_path,
+        replace_model_ref(&original_auth, "1.3.6", &wrong_digest),
+    )
+    .expect("write stale digest auth");
+    let stale_digest = lekalo_in(
+        &sandbox,
+        &["validate", "--strict", "--json", "--project", "proj"],
+    );
+    assert_eq!(
+        exit_code(&stale_digest),
+        3,
+        "stdout: {}",
+        stdout_text(&stale_digest)
+    );
+    assert!(stdout_text(&stale_digest).contains("LEK-AUTH-010"));
+
+    // 5. Unknown model_ref.schema_version fails parse with exit 1 and LEK-AUTH-001 (model-version).
+    std::fs::write(
+        &auth_path,
+        replace_model_ref(&original_auth, "9.9.9", &ir_digest),
+    )
+    .expect("write unknown version auth");
+    let unknown_version = lekalo_in(
+        &sandbox,
+        &["validate", "--strict", "--json", "--project", "proj"],
+    );
+    assert_eq!(
+        exit_code(&unknown_version),
+        1,
+        "stderr: {}",
+        stderr_text(&unknown_version)
+    );
+    assert!(stderr_text(&unknown_version).contains("LEK-AUTH-001"));
+    assert!(stderr_text(&unknown_version).contains("model-version"));
+
+    let _ = std::fs::remove_dir_all(&sandbox);
+}

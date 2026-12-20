@@ -11,7 +11,7 @@ use super::document::{
     Operand, Ownership, Policy, Predicate, Relation, ScopeAnchor, ScopeMap, ScopeSource,
     SymbolDecl,
 };
-use super::version::{IDENTITY, PROFILE_IDENTITY, SCHEMA_VERSION};
+use super::version::PROFILE_IDENTITY;
 use crate::digest::sha256_hex;
 use serde_json::{json, Map, Value as Json};
 
@@ -201,12 +201,12 @@ fn composition_json(composition: &Composition) -> Json {
     Json::Object(object)
 }
 
-fn mapping_json(mapping: &Mapping) -> Json {
+fn mapping_json(mapping: &Mapping, contract_identity: &str) -> Json {
     let mut object = Map::new();
     object.insert("target".to_owned(), Json::String(mapping.target.clone()));
     object.insert(
         "authorization_contract_ref".to_owned(),
-        Json::String(IDENTITY.to_owned()),
+        Json::String(contract_identity.to_owned()),
     );
     object.insert(
         "semantic_policy_ref".to_owned(),
@@ -236,9 +236,12 @@ impl Document {
         let mut object = Map::new();
         object.insert(
             "schema_version".to_owned(),
-            Json::String(SCHEMA_VERSION.to_owned()),
+            Json::String(self.schema_version().to_owned()),
         );
-        object.insert("identity".to_owned(), Json::String(IDENTITY.to_owned()));
+        object.insert(
+            "identity".to_owned(),
+            Json::String(self.identity().to_owned()),
+        );
         object.insert("model_ref".to_owned(), model_ref_json(&self.model_ref));
         object.insert(
             "profile_ref".to_owned(),
@@ -267,9 +270,15 @@ impl Document {
             );
         }
         if !self.mappings.is_empty() {
+            let identity = self.identity();
             object.insert(
                 "mappings".to_owned(),
-                Json::Array(self.mappings.iter().map(mapping_json).collect()),
+                Json::Array(
+                    self.mappings
+                        .iter()
+                        .map(|mapping| mapping_json(mapping, identity))
+                        .collect(),
+                ),
             );
         }
         Json::Object(object)

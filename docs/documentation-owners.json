@@ -3403,6 +3403,15 @@
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },
     {
+      "id": "contract:contracts/authorization.schema.v1.3.6.json",
+      "kind": "contract",
+      "source": "contracts/authorization.schema.v1.3.6.json",
+      "sourceDigest": "sha256:293e609878ed1c539c1dc577d3dce26177253bdeb680910bd9bb66f24df41cb3",
+      "owner": "docs/authorization.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
       "id": "contract:contracts/cache.schema.v0.2.16.json",
       "kind": "contract",
       "source": "contracts/cache.schema.v0.2.16.json",

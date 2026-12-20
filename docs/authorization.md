@@ -3,13 +3,16 @@
 Issue #25 makes authorization an explicit part of the semantic model: an
 operation cannot be generated or implemented without a declared actor,
 scope, and policy. The contract is an independent version family —
-discriminator `lekalo/authorization/v0.2.16`, identity
-`dev.lekalo.authorization@0.2.16` — independent of the product release,
-the Model/IR/graph/effect/protocol contract versions, the diagnostic
-registry, and the strict review profile (`dev.lekalo.authorization-profile@0.2.16`)
-by design.
+frozen predecessor `lekalo/authorization/v0.2.16`
+(`dev.lekalo.authorization@0.2.16`) and additive successor
+`lekalo/authorization/v1.3.6` (`dev.lekalo.authorization@1.3.6`), which
+admits all registered Model versions (`0.2.16`, `0.8.0`, `1.3.6`) —
+independent of the product release, the Model/IR/graph/effect/protocol
+contract versions, the diagnostic registry, and the strict review profile
+(`dev.lekalo.authorization-profile@0.2.16`) by design.
 
-- [`contracts/authorization.schema.v0.2.16.json`](../contracts/authorization.schema.v0.2.16.json) — the closed wire schema,
+- [`contracts/authorization.schema.v1.3.6.json`](../contracts/authorization.schema.v1.3.6.json) — the current closed wire schema (Model `0.2.16`, `0.8.0`, `1.3.6`),
+- [`contracts/authorization.schema.v0.2.16.json`](../contracts/authorization.schema.v0.2.16.json) — the frozen predecessor wire schema,
 - [`docs/adr/0021-authorization.md`](adr/0021-authorization.md) — the owner decisions,
 
 ## Canonical source
