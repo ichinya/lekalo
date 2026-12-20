@@ -2,8 +2,8 @@
   "status": "valid",
   "operation": "generate",
   "mode": "check",
-  "manifestDigest": "sha256:cf7381ad36f3a9bb058188943288d016fd9f4552cec446df692c51914a3073db",
-  "lockDigest": "sha256:af93af06470e61f708ca01b440405c70b9564dd2ba915076f980f6bf965274aa",
+  "manifestDigest": "sha256:2123e7906fee4d3ba6361cdd63205f095c6d30fce610b41276b6377fa33a2944",
+  "lockDigest": "sha256:97a3e5b782c08fa65d3e132166a0b54e4976c62b7e7862aac0f4e74a74be96be",
   "verdict": "reported",
   "counts": {
     "artifacts": 1,
