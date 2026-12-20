@@ -179,7 +179,10 @@ GitHub's rerun scheduling. Compatible `lekalo-ci-reports-*` and
 Measure Windows CI from workflow creation through the last mandatory Windows
 job, including queue, setup, transfer and post steps. Record full workflow
 wall-clock and other OS results separately; execution times of parallel jobs
-must not be added together or substituted for that measurement.
+must not be added together or substituted for that measurement. See
+[ADR-0049](adr/0049-ci-pr-os-matrix.md) for the 60-day OS-specific failure audit,
+mandatory platform-specific PR gates, and the decision to preserve the three-OS
+matrix on code PRs, `main`, and releases alongside `#194` path filtering.
 
 For the Rust workspace:
 
