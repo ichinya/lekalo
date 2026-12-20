@@ -108,6 +108,7 @@ pub(crate) fn from_value(json: &Json) -> Result<TransportDocument, DiagnosticSet
     let source_version = match object.get("schemaVersion").and_then(Json::as_str) {
         Some(version::SCHEMA_VERSION) => crate::loader::ModelVersion::Current,
         Some("lekalo/transport-http/v0.8.0") => crate::loader::ModelVersion::Successor,
+        Some("lekalo/transport-http/v1.3.6") => crate::loader::ModelVersion::V1_3_6,
         _ => return Err(diagnostic::input_invalid("schema-version")),
     };
     if object.get("identity").and_then(Json::as_str) != Some(version::identity_for(source_version))

@@ -101,6 +101,7 @@ pub(crate) fn from_value(json: &Json) -> Result<QueryModelAttachment, Diagnostic
     let source_version = match object.get("schemaVersion").and_then(Json::as_str) {
         Some(version::SCHEMA_VERSION) => crate::loader::ModelVersion::Current,
         Some("lekalo/query-model/v0.8.0") => crate::loader::ModelVersion::Successor,
+        Some("lekalo/query-model/v1.3.6") => crate::loader::ModelVersion::V1_3_6,
         _ => return Err(diagnostic::input_invalid("schema-version")),
     };
     if object.get("identity").and_then(Json::as_str) != Some(version::identity_for(source_version))
@@ -443,7 +444,7 @@ fn parameters(
             .ok_or_else(|| diagnostic::input_invalid("parameter-shape"))?;
         for key in object.keys() {
             if !(matches!(key.as_str(), "name" | "type")
-                || source_version == crate::loader::ModelVersion::Successor
+                || source_version.relations_supported()
                     && matches!(key.as_str(), "required" | "default"))
             {
                 return Err(diagnostic::input_invalid("parameter-field"));
@@ -466,7 +467,7 @@ fn parameters(
                 .ok_or_else(|| diagnostic::input_invalid("parameter-type"))?,
             source_version,
         )?;
-        let required = if source_version == crate::loader::ModelVersion::Successor {
+        let required = if source_version.relations_supported() {
             Some(
                 object
                     .get("required")
@@ -507,7 +508,7 @@ fn type_expression(
     text: &str,
     source_version: crate::loader::ModelVersion,
 ) -> Result<String, DiagnosticSet> {
-    let successor = source_version == crate::loader::ModelVersion::Successor;
+    let successor = source_version.relations_supported();
     if text.is_empty() || text.len() > if successor { 256 } else { 128 } {
         return Err(diagnostic::input_invalid("type-expression"));
     }

@@ -25,6 +25,28 @@ pub const IDENTITY: &str = "dev.lekalo.inspect@0.8.0";
 /// The exact wire discriminator of the inspect contract.
 pub const SCHEMA_VERSION: &str = "lekalo/inspect/v0.8.0";
 
+/// Model 1.3.6 inspect contract identity (admitting scalar base `integer`).
+pub const V1_3_6_IDENTITY: &str = "dev.lekalo.inspect@1.3.6";
+
+/// Model 1.3.6 inspect wire discriminator.
+pub const V1_3_6_SCHEMA_VERSION: &str = "lekalo/inspect/v1.3.6";
+
+/// The exact contract identity for a compiled source Model version.
+pub fn identity_for_model(model_version: &str) -> &'static str {
+    match model_version {
+        "1.3.6" => V1_3_6_IDENTITY,
+        _ => IDENTITY,
+    }
+}
+
+/// The exact wire discriminator for a compiled source Model version.
+pub fn schema_version_for_model(model_version: &str) -> &'static str {
+    match model_version {
+        "1.3.6" => V1_3_6_SCHEMA_VERSION,
+        _ => SCHEMA_VERSION,
+    }
+}
+
 /// The maximum number of items one bounded section may return.
 pub const MAX_SECTION_ITEMS: usize = 256;
 
@@ -56,6 +78,10 @@ mod tests {
         assert_eq!(FAMILY, "dev.lekalo.inspect");
         assert_eq!(VERSION, "0.8.0");
         assert_eq!(SCHEMA_VERSION, "lekalo/inspect/v0.8.0");
+        assert_eq!(identity_for_model("0.2.16"), IDENTITY);
+        assert_eq!(identity_for_model("0.8.0"), IDENTITY);
+        assert_eq!(identity_for_model("1.3.6"), V1_3_6_IDENTITY);
+        assert_eq!(schema_version_for_model("1.3.6"), V1_3_6_SCHEMA_VERSION);
     }
 
     #[test]

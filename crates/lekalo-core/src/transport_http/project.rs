@@ -69,7 +69,7 @@ pub fn project(
     context: &ValidationContext<'_>,
     namespace: &str,
 ) -> Result<RouteSurface, DiagnosticSet> {
-    if context.project.model_version == crate::loader::ModelVersion::Successor {
+    if context.project.model_version.relations_supported() {
         super::validate(document, context)?;
     }
     if !NAMESPACES.contains(&namespace) {

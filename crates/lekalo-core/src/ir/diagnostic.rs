@@ -148,4 +148,76 @@ mod tests {
             assert!(human.contains(base), "missing base {base} in: {human}");
         }
     }
+
+    #[test]
+    fn model_0_8_0_refuses_integer_scalar_base_with_upgrade_hint() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("lekalo/modules/game")).expect("mkdir");
+        std::fs::write(
+            dir.path().join("lekalo/project.yaml"),
+            "schema_version: \"0.8.0\"\ndefinitions:\n  - id: game_app\n    kind: project\n    version: 1\n    description: \"Game project\"\n",
+        )
+        .expect("write project");
+        std::fs::write(
+            dir.path().join("lekalo/modules/game/module.yaml"),
+            "schema_version: \"0.8.0\"\ndefinitions:\n  - id: game\n    kind: module\n    version: 1\n    description: \"Game module\"\n",
+        )
+        .expect("write module");
+        std::fs::write(
+            dir.path().join("lekalo/modules/game/entities.yaml"),
+            "schema_version: \"0.8.0\"\ndefinitions:\n  - id: game.rubles\n    kind: scalar\n    version: 1\n    base: integer\n",
+        )
+        .expect("write entities");
+
+        let model = crate::loader::normalize_captured_root(dir.path()).expect("model normalizes");
+        let failure = crate::ir::compile(&model).expect_err("0.8.0 must refuse integer base");
+        let output = failure.into_result();
+        let human = output.to_human_string("lekalo");
+        assert!(human.contains("1.3.6"), "got: {human}");
+    }
+
+    #[test]
+    fn model_1_3_6_admits_integer_scalar_base_and_validates_defaults() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("lekalo/modules/game")).expect("mkdir");
+        std::fs::write(
+            dir.path().join("lekalo/project.yaml"),
+            "schema_version: \"1.3.6\"\ndefinitions:\n  - id: game_app\n    kind: project\n    version: 1\n    description: \"Game project\"\n",
+        )
+        .expect("write project");
+        std::fs::write(
+            dir.path().join("lekalo/modules/game/module.yaml"),
+            "schema_version: \"1.3.6\"\ndefinitions:\n  - id: game\n    kind: module\n    version: 1\n    description: \"Game module\"\n",
+        )
+        .expect("write module");
+        std::fs::write(
+            dir.path().join("lekalo/modules/game/entities.yaml"),
+            "schema_version: \"1.3.6\"\ndefinitions:\n  - id: game.rubles\n    kind: scalar\n    version: 1\n    base: integer\n  - id: game.wallet\n    kind: value-object\n    version: 1\n    fields:\n      - name: balance\n        type: game.rubles\n        required: true\n        default: 42\n",
+        )
+        .expect("write entities");
+
+        let model = crate::loader::normalize_captured_root(dir.path()).expect("model normalizes");
+        assert_eq!(model.model_version, crate::loader::ModelVersion::V1_3_6);
+        let compiled = crate::ir::compile(&model).expect("1.3.6 compiles integer scalar");
+        assert!(compiled.project.has_integer_scalars());
+        let json = compiled.project.to_canonical_json();
+        assert!(json.contains("\"contract\":\"dev.lekalo.ir@1.3.6\""));
+        assert!(json.contains("\"modelVersion\":\"1.3.6\""));
+        assert!(json.contains("\"base\":\"integer\""));
+
+        // Non-integer default (e.g. string) on an integer scalar must fail semantic validation.
+        std::fs::write(
+            dir.path().join("lekalo/modules/game/entities.yaml"),
+            "schema_version: \"1.3.6\"\ndefinitions:\n  - id: game.rubles\n    kind: scalar\n    version: 1\n    base: integer\n  - id: game.wallet\n    kind: value-object\n    version: 1\n    fields:\n      - name: balance\n        type: game.rubles\n        required: true\n        default: \"42\"\n",
+        )
+        .expect("write entities with string default");
+        let bad_model =
+            crate::loader::normalize_captured_root(dir.path()).expect("model normalizes");
+        let failure =
+            crate::ir::compile(&bad_model).expect_err("string default must fail integer base");
+        assert_eq!(
+            failure.into_result().status(),
+            crate::result::Status::Invalid
+        );
+    }
 }

@@ -981,7 +981,9 @@ fn decode_fields(node: &Node, pointer: &str, cx: &mut Context) -> Option<Vec<Fie
         cx.record(&base, item.span, None);
         let allowed: &[&str] = match cx.version {
             ModelVersion::Current => &["name", "type", "required", "description"],
-            ModelVersion::Successor => &["name", "type", "required", "description", "default"],
+            ModelVersion::Successor | ModelVersion::V1_3_6 => {
+                &["name", "type", "required", "description", "default"]
+            }
         };
         let Some(found) = cx.scan(item, &base, allowed) else {
             ok = false;
@@ -1642,11 +1644,9 @@ fn decode_symbol(
             &["fields", "identity", "relations", "uniqueConstraints"]
         }
         "entity" => &["fields", "identity"],
-        "command" if cx.version == ModelVersion::Successor => {
-            &["input", "effects", "emits", "returns"]
-        }
+        "command" if cx.version.relations_supported() => &["input", "effects", "emits", "returns"],
         "command" => &["input", "effects"],
-        "query" if cx.version == ModelVersion::Successor => &["input", "reads", "returns"],
+        "query" if cx.version.relations_supported() => &["input", "reads", "returns"],
         "query" => &["reads", "returns"],
         "policy" => &["applies_to", "decision"],
         "event" => &["payload"],
@@ -1657,7 +1657,7 @@ fn decode_symbol(
         _ => unreachable!("closed kind set"),
     };
     let mut keys = common_keys(extra, cx.version);
-    if cx.version == ModelVersion::Successor {
+    if cx.version.relations_supported() {
         // The successor allows symbol rename claims, while project and
         // module containers remain immutable (their decoders do not add it).
         keys.push("renamed_from");
@@ -1669,19 +1669,36 @@ fn decode_symbol(
     match kind {
         "scalar" => {
             let base = cx.require(&found, "base")?;
-            let base = cx.literal(
-                &base.value,
-                "base-unknown",
-                [
-                    ("string", ScalarBase::String),
-                    ("number", ScalarBase::Number),
-                    ("boolean", ScalarBase::Boolean),
-                    ("date", ScalarBase::Date),
-                    ("datetime", ScalarBase::Datetime),
-                    ("uuid", ScalarBase::Uuid),
-                    ("uri", ScalarBase::Uri),
-                ],
-            )?;
+            let base = if cx.version.integer_scalar_supported() {
+                cx.literal(
+                    &base.value,
+                    "base-unknown",
+                    [
+                        ("string", ScalarBase::String),
+                        ("number", ScalarBase::Number),
+                        ("integer", ScalarBase::Integer),
+                        ("boolean", ScalarBase::Boolean),
+                        ("date", ScalarBase::Date),
+                        ("datetime", ScalarBase::Datetime),
+                        ("uuid", ScalarBase::Uuid),
+                        ("uri", ScalarBase::Uri),
+                    ],
+                )?
+            } else {
+                cx.literal(
+                    &base.value,
+                    "base-unknown",
+                    [
+                        ("string", ScalarBase::String),
+                        ("number", ScalarBase::Number),
+                        ("boolean", ScalarBase::Boolean),
+                        ("date", ScalarBase::Date),
+                        ("datetime", ScalarBase::Datetime),
+                        ("uuid", ScalarBase::Uuid),
+                        ("uri", ScalarBase::Uri),
+                    ],
+                )?
+            };
             Some(Definition::Scalar(ScalarDef {
                 id: SymbolId(id),
                 common,
@@ -1954,7 +1971,9 @@ fn decode_enum_values(node: &Node, pointer: &str, cx: &mut Context) -> Option<Ve
         cx.record(&base, item.span, None);
         let allowed: &[&str] = match cx.version {
             ModelVersion::Current => &["value", "description"],
-            ModelVersion::Successor => &["value", "description", "wire_value"],
+            ModelVersion::Successor | ModelVersion::V1_3_6 => {
+                &["value", "description", "wire_value"]
+            }
         };
         let Some(found) = cx.scan(item, &base, allowed) else {
             ok = false;

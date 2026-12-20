@@ -23,10 +23,15 @@ pub const SCHEMA_VERSION: &str = "lekalo/effects/v0.2.16";
 pub const SUCCESSOR_IDENTITY: &str = "dev.lekalo.effects@0.8.0";
 pub const SUCCESSOR_SCHEMA_VERSION: &str = "lekalo/effects/v0.8.0";
 
+/// Model 1.3.6 effect projection.
+pub const V1_3_6_IDENTITY: &str = "dev.lekalo.effects@1.3.6";
+pub const V1_3_6_SCHEMA_VERSION: &str = "lekalo/effects/v1.3.6";
+
 pub const fn identity_for(version: crate::loader::ModelVersion) -> &'static str {
     match version {
         crate::loader::ModelVersion::Current => IDENTITY,
         crate::loader::ModelVersion::Successor => SUCCESSOR_IDENTITY,
+        crate::loader::ModelVersion::V1_3_6 => V1_3_6_IDENTITY,
     }
 }
 
@@ -34,6 +39,7 @@ pub const fn schema_version_for(version: crate::loader::ModelVersion) -> &'stati
     match version {
         crate::loader::ModelVersion::Current => SCHEMA_VERSION,
         crate::loader::ModelVersion::Successor => SUCCESSOR_SCHEMA_VERSION,
+        crate::loader::ModelVersion::V1_3_6 => V1_3_6_SCHEMA_VERSION,
     }
 }
 

@@ -298,6 +298,8 @@ pub enum ScalarMapping {
     String,
     /// A JSON number.
     Number,
+    /// An exact integer scalar (Model 1.3.6+).
+    Integer,
     /// True/false.
     Boolean,
     /// An ISO `date` string — never a runtime date type.
@@ -320,6 +322,7 @@ impl ScalarMapping {
         match self {
             Self::String => "string",
             Self::Number => "number",
+            Self::Integer => "integer",
             Self::Boolean => "boolean",
             Self::Date => "date",
             Self::Datetime => "datetime",
@@ -437,6 +440,7 @@ mod tests {
     #[test]
     fn decimal_mapping_is_explicit() {
         assert_eq!(ScalarMapping::DecimalString.as_str(), "decimal-string");
+        assert_eq!(ScalarMapping::Integer.as_str(), "integer");
         assert_eq!(ScalarMapping::Date.as_str(), "date");
     }
 

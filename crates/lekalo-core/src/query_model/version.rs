@@ -27,6 +27,7 @@ pub const fn identity_for(version: crate::loader::ModelVersion) -> &'static str 
     match version {
         crate::loader::ModelVersion::Current => IDENTITY,
         crate::loader::ModelVersion::Successor => "dev.lekalo.query-model@0.8.0",
+        crate::loader::ModelVersion::V1_3_6 => "dev.lekalo.query-model@1.3.6",
     }
 }
 
@@ -34,6 +35,7 @@ pub const fn schema_version_for(version: crate::loader::ModelVersion) -> &'stati
     match version {
         crate::loader::ModelVersion::Current => SCHEMA_VERSION,
         crate::loader::ModelVersion::Successor => "lekalo/query-model/v0.8.0",
+        crate::loader::ModelVersion::V1_3_6 => "lekalo/query-model/v1.3.6",
     }
 }
 
@@ -50,7 +52,7 @@ pub const MAX_PARAMETERS: usize = 64;
 pub const fn max_parameters_for(version: crate::loader::ModelVersion) -> usize {
     match version {
         crate::loader::ModelVersion::Current => MAX_PARAMETERS,
-        crate::loader::ModelVersion::Successor => 256,
+        crate::loader::ModelVersion::Successor | crate::loader::ModelVersion::V1_3_6 => 256,
     }
 }
 

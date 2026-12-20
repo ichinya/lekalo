@@ -62,9 +62,9 @@ const ARTIFACT_KEYS: &[&str] = &["symbol", "kind", "path", "lifecycle", "digest"
 /// The closed shape member set (issue #45).
 const SHAPE_KEYS: &[&str] = &["fields", "base", "values"];
 
-/// The closed scalar base vocabulary (issue #45).
+/// The closed scalar base vocabulary (issue #45; `integer` added in Model 1.3.6).
 const SCALAR_BASES: &[&str] = &[
-    "string", "number", "boolean", "date", "datetime", "uuid", "uri",
+    "string", "number", "integer", "boolean", "date", "datetime", "uuid", "uri",
 ];
 
 /// The closed effect-kind keys (the #14 effect-kind wire words).

@@ -584,6 +584,7 @@ fn model_version(text: &str) -> Result<ModelVersion, ArtifactFailure> {
     match text {
         "0.2.16" => Ok(ModelVersion::Current),
         "0.8.0" => Ok(ModelVersion::Successor),
+        "1.3.6" => Ok(ModelVersion::V1_3_6),
         _ => Err(ArtifactFailure::ManifestInvalid),
     }
 }

@@ -197,7 +197,7 @@ fn run(request: GenerateRequest<'_>) -> Result<GenerateReceipt, DomainResult> {
         Ok(Some(attachment)) => {
             let query_model = crate::client_sdk::source::read_query_model(prepared.root())
                 .map_err(DomainResult::invalid)?;
-            if model.model_version == ModelVersion::Successor {
+            if model.model_version.relations_supported() {
                 attachment
                     .validate_model_pin(&model)
                     .map_err(DomainResult::invalid)?;

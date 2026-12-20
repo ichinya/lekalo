@@ -85,9 +85,9 @@ const ENDPOINT_KEYS: &[&str] = &["id", "method", "path", "symbol"];
 /// The closed endpoint methods (the Model endpoint grammar).
 const METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE"];
 
-/// The closed scalar bases (the Model scalar grammar).
+/// The closed scalar bases (the Model scalar grammar; `integer` added in Model 1.3.6).
 const BASES: &[&str] = &[
-    "string", "number", "boolean", "date", "datetime", "uuid", "uri",
+    "string", "number", "integer", "boolean", "date", "datetime", "uuid", "uri",
 ];
 
 /// The closed schema-record member set.

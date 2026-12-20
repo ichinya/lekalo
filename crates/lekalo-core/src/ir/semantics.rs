@@ -227,6 +227,7 @@ fn validate_defaults(
                 Some(Definition::Scalar(s)) => match s.base {
                     super::ScalarBase::Boolean => value.is_boolean(),
                     super::ScalarBase::Number => value.is_number(),
+                    super::ScalarBase::Integer => value.is_i64() || value.is_u64(),
                     super::ScalarBase::String
                     | super::ScalarBase::Date
                     | super::ScalarBase::Datetime

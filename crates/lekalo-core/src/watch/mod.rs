@@ -1343,7 +1343,7 @@ impl WatchService {
         match crate::transport_http::read_document(root) {
             Err(set) => return (set.as_slice().to_vec(), Status::Invalid),
             Ok(Some(attachment)) => {
-                let query_model = if model.model_version == crate::loader::ModelVersion::Successor {
+                let query_model = if model.model_version.relations_supported() {
                     if let Err(set) = attachment.validate_model_pin(model) {
                         return (set.as_slice().to_vec(), Status::Invalid);
                     }

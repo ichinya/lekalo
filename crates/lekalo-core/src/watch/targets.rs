@@ -540,7 +540,7 @@ fn scan_target(
     // A legacy fallback has no way to bind successor Model semantics.
     // Refuse before either scan or validate rather than disclose new IR
     // under a predecessor pin or silently down-convert it.
-    if model.model_version == crate::loader::ModelVersion::Successor && !selective {
+    if model.model_version.relations_supported() && !selective {
         return Err(unsupported("watch-successor-pins"));
     }
     let input_pins = crate::target_protocol::watch::WatchPins::for_compilation(compilation);

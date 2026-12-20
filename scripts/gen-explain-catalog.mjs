@@ -18,7 +18,7 @@ export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const version = "0.8.0";
 // The data revision follows the release that expands coverage; the unchanged
 // wire grammar and versioned explanation links retain their own 0.8.0 identity.
-export const catalogVersion = "1.3.4";
+export const catalogVersion = "1.3.6";
 const registryPath = "contracts/diagnostic-registry.v0.8.0.json";
 const catalogPath = `contracts/explain-catalog.v${catalogVersion}.json`;
 
@@ -1427,7 +1427,7 @@ for (const [family, profile] of Object.entries(families)) {
 const codeOverrides = {
   "LEK-IR-006": {
     causes: [
-      "a scalar definition declares an unsupported base (such as base: integer); admitted scalar bases are: string, number, boolean, date, datetime, uuid, uri",
+      "a scalar definition declares an unsupported base (admitted bases are: string, number, boolean, date, datetime, uuid, uri; plus integer starting in Model 1.3.6)",
       "a definition field violates its closed literal vocabulary, identifier grammar, or numeric range",
       "an endpoint method, visibility, portability, or decision value is outside the admitted Model grammar",
     ],
@@ -1436,13 +1436,13 @@ const codeOverrides = {
         class: "manual-only",
         recipeId: null,
         description:
-          "Replace the invalid value with an admitted grammar token. For scalar definitions (detail: base-unknown), set base to one of: string, number, boolean, date, datetime, uuid, uri (use number for integer or decimal quantities).",
+          "Replace the invalid value with an admitted grammar token. For scalar definitions (detail: base-unknown), set base to one of: string, number, boolean, date, datetime, uuid, uri — or upgrade schema_version to \"1.3.6\" when using base: integer.",
       },
     ],
     examples: [
       {
-        before: `schema_version: "0.2.16"\ndefinitions:\n  - id: game.rubles\n    kind: scalar\n    version: 1\n    base: integer`,
-        after: `# Admitted scalar bases: string, number, boolean, date, datetime, uuid, uri\nschema_version: "0.2.16"\ndefinitions:\n  - id: game.rubles\n    kind: scalar\n    version: 1\n    base: number`,
+        before: `schema_version: "0.8.0"\ndefinitions:\n  - id: game.rubles\n    kind: scalar\n    version: 1\n    base: integer`,
+        after: `# Upgrade to Model 1.3.6 to use base: integer (or use base: number in 0.2.16/0.8.0)\nschema_version: "1.3.6"\ndefinitions:\n  - id: game.rubles\n    kind: scalar\n    version: 1\n    base: integer`,
       },
     ],
   },

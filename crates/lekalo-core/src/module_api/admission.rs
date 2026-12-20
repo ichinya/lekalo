@@ -494,7 +494,7 @@ fn admit_export(export: &PublicExport, producer: &str) -> Result<(), DiagnosticS
     if let Some(base) = &export.base {
         if !matches!(
             base.as_str(),
-            "string" | "number" | "boolean" | "date" | "datetime" | "uuid" | "uri"
+            "string" | "number" | "integer" | "boolean" | "date" | "datetime" | "uuid" | "uri"
         ) {
             return Err(invalid("scalar-base"));
         }

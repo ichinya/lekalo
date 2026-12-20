@@ -98,7 +98,7 @@ pub fn render(
             "0.8.0",
         ));
     }
-    if context.project.model_version == crate::loader::ModelVersion::Successor {
+    if context.project.model_version.relations_supported() {
         crate::transport_http::validate(document, context)?;
     }
     let version = config.version;
@@ -1226,7 +1226,7 @@ fn command_input<'a>(
             }
             Definition::Query(query)
                 if query.id.as_str() == operation
-                    && project.model_version == crate::loader::ModelVersion::Successor =>
+                    && project.model_version.relations_supported() =>
             {
                 Some(&query.input)
             }

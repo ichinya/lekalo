@@ -20,9 +20,13 @@ use crate::loader::canonical::write_json_string;
 /// Serialize the whole inspect result to canonical payload bytes.
 pub(crate) fn payload_bytes(result: &InspectResult) -> String {
     let mut json = String::from("{\"schemaVersion\":");
-    json.push_str(&quote(super::version::SCHEMA_VERSION));
+    json.push_str(&quote(super::version::schema_version_for_model(
+        &result.model_version,
+    )));
     json.push_str(",\"identity\":");
-    json.push_str(&quote(super::version::IDENTITY));
+    json.push_str(&quote(super::version::identity_for_model(
+        &result.model_version,
+    )));
     json.push_str(",\"modelVersion\":");
     json.push_str(&quote(&result.model_version));
     json.push_str(",\"project\":");

@@ -33,12 +33,18 @@ pub fn diagnostic_lines(status: &str, diagnostic: &Diagnostic) -> Vec<String> {
         if let Some(super::types::DataValue::Token(detail)) = diagnostic.data.get("detail") {
             if detail == "base-unknown" {
                 if let Some(super::types::DataValue::Token(value)) = diagnostic.data.get("value") {
-                    line.push_str(&format!(
-                        " (scalar base '{value}' is not admitted; allowed bases: string, number, boolean, date, datetime, uuid, uri)"
-                    ));
+                    if value == "integer" {
+                        line.push_str(
+                            " (scalar base 'integer' requires Model 1.3.6+; allowed bases in 0.2.16/0.8.0: string, number, boolean, date, datetime, uuid, uri)",
+                        );
+                    } else {
+                        line.push_str(&format!(
+                            " (scalar base '{value}' is not admitted; allowed bases: string, number, integer (Model 1.3.6+), boolean, date, datetime, uuid, uri)"
+                        ));
+                    }
                 } else {
                     line.push_str(
-                        " (allowed scalar bases: string, number, boolean, date, datetime, uuid, uri)",
+                        " (allowed scalar bases: string, number, integer (Model 1.3.6+), boolean, date, datetime, uuid, uri)",
                     );
                 }
             }
