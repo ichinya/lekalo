@@ -75,6 +75,8 @@ mod nfr;
 mod observed;
 #[path = "openapi.rs"]
 mod openapi;
+#[path = "parallel_determinism.rs"]
+mod parallel_determinism;
 #[path = "pilot.rs"]
 mod pilot;
 #[path = "portability.rs"]
@@ -155,6 +157,7 @@ fn all_cli_integration_test_files_are_registered() {
         "nfr.rs",
         "observed.rs",
         "openapi.rs",
+        "parallel_determinism.rs",
         "pilot.rs",
         "portability.rs",
         "provider.rs",

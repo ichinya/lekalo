@@ -750,6 +750,13 @@ fn build_document_with_cache(
 ) -> Result<(Json, Option<super::evidence::Admitted>), DomainResult> {
     let native_inventory =
         crate::target_protocol::version::supports_native_scan(&response.protocol_version);
+    if entries
+        .iter()
+        .all(|entry| crate::project_fs::source_path_violation(&entry.path).is_none())
+    {
+        let _span = crate::timings::span("observed.fingerprint");
+        fingerprints.prefetch(entries.iter().map(|entry| entry.path.as_str()));
+    }
     let mut parsed = Vec::with_capacity(entries.len());
     let mut native_symbols = Vec::new();
     for entry in entries {

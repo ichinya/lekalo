@@ -679,6 +679,14 @@ pub(super) fn check_sources_cached(
     index: &ObservedIndex,
     fingerprints: &mut FingerprintCache<'_>,
 ) -> bool {
+    {
+        let _span = crate::timings::span("observed.fingerprint");
+        fingerprints.prefetch(
+            current_facts(index)
+                .flat_map(|fact| &fact.sources)
+                .map(|source| source.path.as_str()),
+        );
+    }
     current_facts(index).all(|fact| sources_current(fact, fingerprints))
 }
 
@@ -726,6 +734,14 @@ pub(super) fn stale_subjects_cached<'a>(
     index: &'a ObservedIndex,
     fingerprints: &mut FingerprintCache<'_>,
 ) -> BTreeSet<&'a str> {
+    {
+        let _span = crate::timings::span("observed.fingerprint");
+        fingerprints.prefetch(
+            current_facts(index)
+                .flat_map(|fact| &fact.sources)
+                .map(|source| source.path.as_str()),
+        );
+    }
     current_facts(index)
         .filter(|fact| !sources_current(fact, fingerprints))
         .map(|fact| fact.subject.as_str())

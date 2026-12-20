@@ -694,6 +694,44 @@ pub(super) fn audit_with_cache(
     let mut tests_unknown = 0usize;
     let mut failures: Vec<(String, &'static str)> = Vec::new();
     let stale_subjects = super::evidence::stale_subjects_cached(index, fingerprints);
+    {
+        let _span = crate::timings::span("observed.fingerprint");
+        let mut paths: Vec<&str> = Vec::new();
+        for record in &index.symbols {
+            if record.promoted {
+                continue;
+            }
+            if record
+                .stable_key
+                .as_deref()
+                .is_some_and(|native| stale_subjects.contains(native))
+            {
+                continue;
+            }
+            if (index.schema_version == version::HTTP_INDEX_SCHEMA_VERSION
+                || index.evidence_groups.is_some())
+                && record.state == BindingState::Stale
+            {
+                continue;
+            }
+            if let (Some(_), Some(location)) = (&record.fingerprint, &record.location) {
+                paths.push(location.path.as_str());
+            }
+        }
+        for binding in &index.test_bindings {
+            if binding.fingerprint.is_some() {
+                paths.push(binding.path.as_str());
+            }
+        }
+        for endpoint in &index.endpoints {
+            if let Some(route) = endpoint.http_evidence.as_ref() {
+                for source in &route.sources {
+                    paths.push(source.path.as_str());
+                }
+            }
+        }
+        fingerprints.prefetch(paths);
+    }
     for record in &index.symbols {
         if record.promoted {
             continue;

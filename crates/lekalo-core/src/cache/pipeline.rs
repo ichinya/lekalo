@@ -26,7 +26,7 @@ use super::path::{CacheHome, HomeFailure};
 use super::record::{Binding, PayloadField, PayloadValue, Record};
 use super::snapshot::{document_mirror, document_restore, normalized_digest};
 use super::sqlite::{PendingWrite, SqliteStore};
-use super::StoreError;
+use super::{StoreError, StoredEntry};
 
 /// Per-run statistics for the cache tests and benchmark harnesses; never
 /// persisted, never part of any semantic output. The lib path itself
@@ -160,14 +160,12 @@ impl Session {
         if decoded.is_empty() {
             return;
         }
-        let mut owned: Vec<(Record, Record, Vec<u8>)> = Vec::with_capacity(decoded.len());
-        {
+        let owned: Vec<(Record, Record, Vec<u8>)> = {
             let _span = crate::timings::span("cache.snapshot_encode");
-            for (doc_index, raw_digest) in decoded {
-                let document = &documents[*doc_index];
-                owned.push(build_parsed_records(document, raw_digest));
-            }
-        }
+            crate::parallel::map_ordered(decoded, 8, |(doc_index, raw_digest)| {
+                build_parsed_records(&documents[*doc_index], raw_digest)
+            })
+        };
         let mut pending: Vec<PendingWrite<'_>> = Vec::with_capacity(owned.len() * 2);
         for (source_record, parse_record, mirror_bytes) in &owned {
             pending.push(PendingWrite {
@@ -421,9 +419,12 @@ impl Session {
         // opens, so the cache never races the scan that governs its home.
         self.ensure_store();
 
-        // Phase 3: capability-safe enumeration and reads (the cache always
-        // re-reads and re-hashes: content digests, never mtime).
+        // Phase 3: capability-safe enumeration and wave-bounded parallel reads
+        // (the cache always re-reads and re-hashes: content digests, never mtime).
         let read_sources = {
+            const READ_WAVE_SIZE: usize = 64;
+            const PARALLEL_READ_MIN_FILES: usize = 16;
+
             let _span = crate::timings::span("fs.read_files");
             let mut sources: Vec<(String, DocKind)> =
                 vec![("lekalo/project.yaml".to_owned(), DocKind::Project)];
@@ -446,55 +447,62 @@ impl Session {
             let mut diagnostics: Vec<Diagnostic> = Vec::new();
             let mut read_sources: Vec<(Source, DocKind)> = Vec::new();
             let mut total_bytes = 0usize;
-            for (logical, kind) in &sources {
-                let parent = logical
-                    .rsplit_once('/')
-                    .map(|(parent, _)| parent)
-                    .unwrap_or_default();
-                let name = logical.rsplit('/').next().unwrap_or_default();
-                match fs.read_file_opt(parent, name, MAX_DOCUMENT_BYTES) {
-                    Ok(Some(bytes)) => {
-                        total_bytes += bytes.len();
-                        if let Err(diagnostic) = check_total_limit(total_bytes) {
-                            diagnostics.push(diagnostic.with_path(logical.clone()));
-                            break;
+            'waves: for wave in sources.chunks(READ_WAVE_SIZE) {
+                let wave_results =
+                    crate::parallel::map_ordered(wave, PARALLEL_READ_MIN_FILES, |(logical, _)| {
+                        let parent = logical
+                            .rsplit_once('/')
+                            .map(|(parent, _)| parent)
+                            .unwrap_or_default();
+                        let name = logical.rsplit('/').next().unwrap_or_default();
+                        fs.read_file_opt(parent, name, MAX_DOCUMENT_BYTES)
+                    });
+                for ((logical, kind), outcome) in wave.iter().zip(wave_results) {
+                    match outcome {
+                        Ok(Some(bytes)) => {
+                            total_bytes += bytes.len();
+                            if let Err(diagnostic) = check_total_limit(total_bytes) {
+                                diagnostics.push(diagnostic.with_path(logical.clone()));
+                                break 'waves;
+                            }
+                            if let Err(diagnostic) = check_document_limit(logical, bytes.len()) {
+                                diagnostics.push(diagnostic);
+                                break 'waves;
+                            }
+                            read_sources.push((
+                                Source {
+                                    logical_path: logical.clone(),
+                                    bytes,
+                                },
+                                *kind,
+                            ));
                         }
-                        if let Err(diagnostic) = check_document_limit(logical, bytes.len()) {
-                            diagnostics.push(diagnostic);
-                            break;
+                        Ok(None) if *kind == DocKind::Symbol => {}
+                        Ok(None) => {
+                            diagnostics.push(
+                                Diagnostic::new("loader.io")
+                                    .with_path(logical.clone())
+                                    .with_data(serde_json::json!({ "detail": "document-missing" })),
+                            );
                         }
-                        read_sources.push((
-                            Source {
-                                logical_path: logical.clone(),
-                                bytes,
-                            },
-                            *kind,
-                        ));
-                    }
-                    Ok(None) if *kind == DocKind::Symbol => {}
-                    Ok(None) => {
-                        diagnostics.push(
-                            Diagnostic::new("loader.io")
-                                .with_path(logical.clone())
-                                .with_data(serde_json::json!({ "detail": "document-missing" })),
-                        );
-                    }
-                    Err(crate::project_fs::FsErrorKind::NotFound) if *kind == DocKind::Symbol => {}
-                    Err(crate::project_fs::FsErrorKind::Limit { max, .. }) => {
-                        diagnostics.push(
-                            Diagnostic::new("loader.limit-exceeded")
-                                .with_path(logical.clone())
-                                .with_data(
-                                    serde_json::json!({ "limit": "document-bytes", "max": max }),
-                                ),
-                        );
-                    }
-                    Err(_) => {
-                        diagnostics.push(
-                            Diagnostic::new("loader.io")
-                                .with_path(logical.clone())
-                                .with_data(serde_json::json!({ "detail": "read-failed" })),
-                        );
+                        Err(crate::project_fs::FsErrorKind::NotFound)
+                            if *kind == DocKind::Symbol => {}
+                        Err(crate::project_fs::FsErrorKind::Limit { max, .. }) => {
+                            diagnostics.push(
+                                Diagnostic::new("loader.limit-exceeded")
+                                    .with_path(logical.clone())
+                                    .with_data(
+                                        serde_json::json!({ "limit": "document-bytes", "max": max }),
+                                    ),
+                            );
+                        }
+                        Err(_) => {
+                            diagnostics.push(
+                                Diagnostic::new("loader.io")
+                                    .with_path(logical.clone())
+                                    .with_data(serde_json::json!({ "detail": "read-failed" })),
+                            );
+                        }
                     }
                 }
             }
@@ -507,66 +515,135 @@ impl Session {
         // Phases 3b/4 with the parsed-fragment seam: unchanged documents
         // are restored from the cache-owned snapshot; the rest decode
         // exactly as the loader decodes them and flush together in one
-        // atomic SQLite transaction.
+        // atomic SQLite transaction. Pure CPU steps (hashing, snapshot
+        // verification/restore, and miss YAML decode) scale across bounded
+        // workers while preserving exact source order.
         let mut stats = LoadStats {
             sources: read_sources.len(),
             ..LoadStats::default()
         };
+        let key_infos: Vec<(String, Key, String)> = {
+            let _span = crate::timings::span("cache.hash");
+            crate::parallel::map_ordered(&read_sources, 16, |(source, _)| {
+                let raw_digest = sha256_digest(&source.bytes);
+                let parsed_key = Key::ParsedFragment {
+                    path: source.logical_path.clone(),
+                    raw_digest: raw_digest.clone(),
+                };
+                let key_digest = parsed_key.digest();
+                (raw_digest, parsed_key, key_digest)
+            })
+        };
+
+        let mut saw_corrupt = false;
+        let fetched: Vec<Option<StoredEntry>> = {
+            let store_cell = self.store.borrow();
+            let store = store_cell.as_ref();
+            let mut entries = Vec::with_capacity(key_infos.len());
+            for (_, parsed_key, key_digest) in &key_infos {
+                if saw_corrupt {
+                    entries.push(None);
+                    continue;
+                }
+                match fetch_stored_entry(store, parsed_key, key_digest) {
+                    FetchOutcome::Found(entry) => entries.push(Some(entry)),
+                    FetchOutcome::Miss => entries.push(None),
+                    FetchOutcome::Corrupt => {
+                        saw_corrupt = true;
+                        entries.push(None);
+                    }
+                }
+            }
+            entries
+        };
+
+        let mut restored_slots: Vec<Option<Document>> = Vec::with_capacity(read_sources.len());
+        restored_slots.resize_with(read_sources.len(), || None);
+
+        let hit_indices: Vec<usize> = fetched
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, entry)| entry.is_some().then_some(idx))
+            .collect();
+        if !hit_indices.is_empty() {
+            let decoded_hits = {
+                let _span = crate::timings::span("cache.snapshot_decode");
+                crate::parallel::map_ordered(&hit_indices, 8, |&idx| {
+                    let entry = fetched[idx].as_ref().expect("present hit");
+                    verify_and_restore_entry(entry, &key_infos[idx].1)
+                })
+            };
+            for (idx, maybe_doc) in hit_indices.into_iter().zip(decoded_hits) {
+                restored_slots[idx] = maybe_doc;
+            }
+        }
+
+        let miss_indices: Vec<usize> = restored_slots
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, slot)| slot.is_none().then_some(idx))
+            .collect();
+        let mut decoded_misses: Vec<Option<Result<Document, Vec<Diagnostic>>>> =
+            Vec::with_capacity(read_sources.len());
+        decoded_misses.resize_with(read_sources.len(), || None);
+        if !miss_indices.is_empty() {
+            let use_parallel_decode =
+                crate::parallel::worker_count() > 1 && miss_indices.len() >= 8;
+            let miss_results = if use_parallel_decode {
+                let _span = crate::timings::span("parse.yaml");
+                crate::parallel::map_ordered(&miss_indices, 8, |&idx| {
+                    let (source, kind) = &read_sources[idx];
+                    crate::loader::decode_document_bytes(&source.logical_path, *kind, &source.bytes)
+                })
+            } else {
+                miss_indices
+                    .iter()
+                    .map(|&idx| {
+                        let (source, kind) = &read_sources[idx];
+                        crate::loader::decode_document_bytes(
+                            &source.logical_path,
+                            *kind,
+                            &source.bytes,
+                        )
+                    })
+                    .collect()
+            };
+            for (idx, result) in miss_indices.into_iter().zip(miss_results) {
+                decoded_misses[idx] = Some(result);
+            }
+        }
+
         let mut parsed_documents: Vec<Document> = Vec::with_capacity(read_sources.len());
         let mut parsed_key_digests: Vec<String> = Vec::with_capacity(read_sources.len());
         let mut parse_diagnostics: Vec<Diagnostic> = Vec::new();
         let mut pending_to_store: Vec<(usize, String)> = Vec::new();
-        let mut saw_corrupt = false;
+        for (idx, ((restored, decoded), (raw_digest, _, key_digest))) in restored_slots
+            .into_iter()
+            .zip(decoded_misses)
+            .zip(key_infos.iter())
+            .enumerate()
         {
-            let store_cell = self.store.borrow();
-            let store = store_cell.as_ref();
-            for (source, kind) in &read_sources {
-                let (raw_digest, parsed_key, key_digest) = {
-                    let _span = crate::timings::span("cache.hash");
-                    let raw_digest = sha256_digest(&source.bytes);
-                    let parsed_key = Key::ParsedFragment {
-                        path: source.logical_path.clone(),
-                        raw_digest: raw_digest.clone(),
-                    };
-                    let key_digest = parsed_key.digest();
-                    (raw_digest, parsed_key, key_digest)
-                };
-                let outcome = if saw_corrupt {
-                    RestoreOutcome::Miss
-                } else {
-                    restore_parsed(store, &parsed_key, &key_digest)
-                };
+            if let Some(document) = restored {
+                stats.restored += 1;
+                parsed_documents.push(document);
+                parsed_key_digests.push(key_digest.clone());
+            } else if let Some(outcome) = decoded {
+                stats.decoded += 1;
                 match outcome {
-                    RestoreOutcome::Hit(document) => {
-                        stats.restored += 1;
+                    Ok(document) => {
+                        let doc_index = parsed_documents.len();
                         parsed_documents.push(document);
-                        parsed_key_digests.push(key_digest);
+                        parsed_key_digests.push(key_digest.clone());
+                        pending_to_store.push((doc_index, raw_digest.clone()));
                     }
-                    RestoreOutcome::Miss | RestoreOutcome::Corrupt => {
-                        if matches!(outcome, RestoreOutcome::Corrupt) {
-                            saw_corrupt = true;
-                        }
-                        stats.decoded += 1;
-                        match crate::loader::decode_document_bytes(
-                            &source.logical_path,
-                            *kind,
-                            &source.bytes,
-                        ) {
-                            Ok(document) => {
-                                let doc_index = parsed_documents.len();
-                                parsed_documents.push(document);
-                                parsed_key_digests.push(key_digest);
-                                pending_to_store.push((doc_index, raw_digest));
-                            }
-                            Err(mut errors) => {
-                                for diagnostic in errors.iter_mut() {
-                                    if diagnostic.path.is_none() {
-                                        diagnostic.path = Some(source.logical_path.clone());
-                                    }
-                                }
-                                parse_diagnostics.extend(errors);
+                    Err(mut errors) => {
+                        let path = &read_sources[idx].0.logical_path;
+                        for diagnostic in errors.iter_mut() {
+                            if diagnostic.path.is_none() {
+                                diagnostic.path = Some(path.clone());
                             }
                         }
+                        parse_diagnostics.extend(errors);
                     }
                 }
             }
@@ -577,9 +654,9 @@ impl Session {
             // document from this run once the parse gate passes.
             if parse_diagnostics.is_empty() {
                 pending_to_store.clear();
-                for (index, (source, _)) in read_sources.iter().enumerate() {
+                for (index, (raw_digest, _, _)) in key_infos.iter().enumerate() {
                     if index < parsed_documents.len() {
-                        pending_to_store.push((index, sha256_digest(&source.bytes)));
+                        pending_to_store.push((index, raw_digest.clone()));
                     }
                 }
             }
@@ -740,60 +817,53 @@ const SIDECARS: [&str; 3] = [
     ".lekalo/cache/cache.sqlite-shm",
 ];
 
-enum RestoreOutcome {
-    Hit(Document),
+enum FetchOutcome {
+    Found(StoredEntry),
     Miss,
     Corrupt,
 }
 
-/// Restore one parsed fragment; validation failures demote to a miss while
-/// SQLite-level `StoreError::Corrupt` signals whole-store quarantine.
-fn restore_parsed(store: Option<&SqliteStore>, key: &Key, key_digest: &str) -> RestoreOutcome {
+/// Fetch one raw stored entry from SQLite; SQLite-level `StoreError::Corrupt`
+/// signals whole-store quarantine.
+fn fetch_stored_entry(store: Option<&SqliteStore>, key: &Key, key_digest: &str) -> FetchOutcome {
     let Some(store) = store else {
-        return RestoreOutcome::Miss;
+        return FetchOutcome::Miss;
     };
     if !key.is_well_formed() {
-        return RestoreOutcome::Miss;
+        return FetchOutcome::Miss;
     }
     let loaded = {
         let _span = crate::timings::span("cache.sqlite_read");
         store.get(key_digest)
     };
-    let entry = match loaded {
-        Ok(Some(entry)) => entry,
-        Ok(None) => return RestoreOutcome::Miss,
-        Err(StoreError::Corrupt) => return RestoreOutcome::Corrupt,
-        Err(_) => return RestoreOutcome::Miss,
-    };
-    let snapshot = {
-        let _span = crate::timings::span("cache.hash");
-        if sha256_digest(&entry.payload) != entry.payload_digest {
-            return RestoreOutcome::Miss;
-        }
-        if entry.record_kind != RecordKind::ParsedFragment.as_str() {
-            return RestoreOutcome::Miss;
-        }
-        if entry.key_bytes != canonical_bytes(key) {
-            return RestoreOutcome::Miss;
-        }
-        // The summary payload must bind the snapshot bytes exactly.
-        let Ok(summary) = serde_json::from_slice::<super::record::PayloadValue>(&entry.payload)
-        else {
-            return RestoreOutcome::Miss;
-        };
-        let Some(snapshot) = entry.snapshot.as_deref() else {
-            return RestoreOutcome::Miss;
-        };
-        if sha256_digest(snapshot) != summary.digest {
-            return RestoreOutcome::Miss;
-        }
-        snapshot
-    };
-    let _span = crate::timings::span("cache.snapshot_decode");
-    let Ok(mirror) = serde_json::from_slice::<super::snapshot::DocumentMirror>(snapshot) else {
-        return RestoreOutcome::Miss;
-    };
-    RestoreOutcome::Hit(document_restore(mirror))
+    match loaded {
+        Ok(Some(entry)) => FetchOutcome::Found(entry),
+        Ok(None) => FetchOutcome::Miss,
+        Err(StoreError::Corrupt) => FetchOutcome::Corrupt,
+        Err(_) => FetchOutcome::Miss,
+    }
+}
+
+/// Pure CPU verification and snapshot restoration for one fetched cache entry;
+/// any digest or shape mismatch demotes cleanly to `None` (cache miss).
+fn verify_and_restore_entry(entry: &StoredEntry, key: &Key) -> Option<Document> {
+    if sha256_digest(&entry.payload) != entry.payload_digest {
+        return None;
+    }
+    if entry.record_kind != RecordKind::ParsedFragment.as_str() {
+        return None;
+    }
+    if entry.key_bytes != canonical_bytes(key) {
+        return None;
+    }
+    // The summary payload must bind the snapshot bytes exactly.
+    let summary = serde_json::from_slice::<super::record::PayloadValue>(&entry.payload).ok()?;
+    let snapshot = entry.snapshot.as_deref()?;
+    if sha256_digest(snapshot) != summary.digest {
+        return None;
+    }
+    let mirror = serde_json::from_slice::<super::snapshot::DocumentMirror>(snapshot).ok()?;
+    Some(document_restore(mirror))
 }
 
 /// Build the source and parsed-fragment records plus snapshot bytes for one

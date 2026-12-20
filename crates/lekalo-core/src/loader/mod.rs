@@ -459,7 +459,12 @@ fn read_validated_sources(
     // a reader barrier here would strand the resolver behind the very
     // state it exists to resolve.
 
-    // Phase 3: capability-safe enumeration and reads.
+    // Phase 3: capability-safe enumeration and wave-bounded parallel reads.
+    // Waves keep concurrent in-flight memory strictly bounded while
+    // evaluating total-byte limits and diagnostics in exact sorted order.
+    const READ_WAVE_SIZE: usize = 64;
+    const PARALLEL_READ_MIN_FILES: usize = 16;
+
     let _read_span = crate::timings::span("fs.read_files");
     let mut sources: Vec<(String, DocKind)> =
         vec![("lekalo/project.yaml".to_owned(), DocKind::Project)];
@@ -482,78 +487,86 @@ fn read_validated_sources(
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     let mut read_sources: Vec<(Source, DocKind)> = Vec::new();
     let mut total_bytes = 0usize;
-    for (logical, kind) in &sources {
-        let parent = logical
-            .rsplit_once('/')
-            .map(|(parent, _)| parent)
-            .unwrap_or_default();
-        let name = logical.rsplit('/').next().unwrap_or_default();
-        // The editor overlay (finding r4 9): the declared document's
-        // buffer replaces the saved bytes before any parse, so a
-        // malformed saved copy cannot block the load. Existence
-        // semantics stay: a required document missing on disk is an
-        // error even when overlaid; an optional kind document absent on
-        // disk is supplied by the overlay instead of being skipped.
-        let overlaid = matches!(document_overlay, Some((path, _)) if path == logical);
-        match fs.read_file_opt(parent, name, MAX_DOCUMENT_BYTES) {
-            Ok(Some(bytes)) => {
-                let bytes = match document_overlay {
-                    Some((_, overlay_bytes)) if overlaid => overlay_bytes.to_vec(),
-                    _ => bytes,
-                };
-                total_bytes += bytes.len();
-                if let Err(diagnostic) = check_total_limit(total_bytes) {
-                    diagnostics.push(diagnostic.with_path(logical.clone()));
-                    break;
+    'waves: for wave in sources.chunks(READ_WAVE_SIZE) {
+        let wave_results =
+            crate::parallel::map_ordered(wave, PARALLEL_READ_MIN_FILES, |(logical, _)| {
+                let parent = logical
+                    .rsplit_once('/')
+                    .map(|(parent, _)| parent)
+                    .unwrap_or_default();
+                let name = logical.rsplit('/').next().unwrap_or_default();
+                fs.read_file_opt(parent, name, MAX_DOCUMENT_BYTES)
+            });
+        for ((logical, kind), outcome) in wave.iter().zip(wave_results) {
+            // The editor overlay (finding r4 9): the declared document's
+            // buffer replaces the saved bytes before any parse, so a
+            // malformed saved copy cannot block the load. Existence
+            // semantics stay: a required document missing on disk is an
+            // error even when overlaid; an optional kind document absent on
+            // disk is supplied by the overlay instead of being skipped.
+            let overlaid = matches!(document_overlay, Some((path, _)) if path == logical);
+            match outcome {
+                Ok(Some(bytes)) => {
+                    let bytes = match document_overlay {
+                        Some((_, overlay_bytes)) if overlaid => overlay_bytes.to_vec(),
+                        _ => bytes,
+                    };
+                    total_bytes += bytes.len();
+                    if let Err(diagnostic) = check_total_limit(total_bytes) {
+                        diagnostics.push(diagnostic.with_path(logical.clone()));
+                        break 'waves;
+                    }
+                    if let Err(diagnostic) = check_document_limit(logical, bytes.len()) {
+                        diagnostics.push(diagnostic);
+                        break 'waves;
+                    }
+                    read_sources.push((
+                        Source {
+                            logical_path: logical.clone(),
+                            bytes,
+                        },
+                        *kind,
+                    ));
                 }
-                if let Err(diagnostic) = check_document_limit(logical, bytes.len()) {
-                    diagnostics.push(diagnostic);
-                    break;
-                }
-                read_sources.push((
-                    Source {
-                        logical_path: logical.clone(),
-                        bytes,
-                    },
-                    *kind,
-                ));
-            }
-            // Absence is legal only for the seven optional kind files —
-            // and for the overlaid document, whose buffer supplies it.
-            Ok(None) if *kind == DocKind::Symbol => {
-                if let Some((_, overlay_bytes)) = document_overlay {
-                    if overlaid {
-                        read_sources.push((
-                            Source {
-                                logical_path: logical.clone(),
-                                bytes: overlay_bytes.to_vec(),
-                            },
-                            *kind,
-                        ));
+                // Absence is legal only for the seven optional kind files —
+                // and for the overlaid document, whose buffer supplies it.
+                Ok(None) if *kind == DocKind::Symbol => {
+                    if let Some((_, overlay_bytes)) = document_overlay {
+                        if overlaid {
+                            read_sources.push((
+                                Source {
+                                    logical_path: logical.clone(),
+                                    bytes: overlay_bytes.to_vec(),
+                                },
+                                *kind,
+                            ));
+                        }
                     }
                 }
-            }
-            Ok(None) => {
-                diagnostics.push(
-                    Diagnostic::new("loader.io")
-                        .with_path(logical.clone())
-                        .with_data(serde_json::json!({ "detail": "document-missing" })),
-                );
-            }
-            Err(crate::project_fs::FsErrorKind::NotFound) if *kind == DocKind::Symbol => {}
-            Err(crate::project_fs::FsErrorKind::Limit { max, .. }) => {
-                diagnostics.push(
-                    Diagnostic::new("loader.limit-exceeded")
-                        .with_path(logical.clone())
-                        .with_data(serde_json::json!({ "limit": "document-bytes", "max": max })),
-                );
-            }
-            Err(_) => {
-                diagnostics.push(
-                    Diagnostic::new("loader.io")
-                        .with_path(logical.clone())
-                        .with_data(serde_json::json!({ "detail": "read-failed" })),
-                );
+                Ok(None) => {
+                    diagnostics.push(
+                        Diagnostic::new("loader.io")
+                            .with_path(logical.clone())
+                            .with_data(serde_json::json!({ "detail": "document-missing" })),
+                    );
+                }
+                Err(crate::project_fs::FsErrorKind::NotFound) if *kind == DocKind::Symbol => {}
+                Err(crate::project_fs::FsErrorKind::Limit { max, .. }) => {
+                    diagnostics.push(
+                        Diagnostic::new("loader.limit-exceeded")
+                            .with_path(logical.clone())
+                            .with_data(
+                                serde_json::json!({ "limit": "document-bytes", "max": max }),
+                            ),
+                    );
+                }
+                Err(_) => {
+                    diagnostics.push(
+                        Diagnostic::new("loader.io")
+                            .with_path(logical.clone())
+                            .with_data(serde_json::json!({ "detail": "read-failed" })),
+                    );
+                }
             }
         }
     }
@@ -576,47 +589,68 @@ fn load_validated_root_inner(
         read_validated_sources(&root, ignore_format_journal, document_overlay, own_change)?;
 
     // Phase 3b: encoding gate, then Phase 4: parsing.
-    let mut parsed_documents: Vec<Document> = Vec::new();
+    const PARALLEL_PARSE_MIN_FILES: usize = 8;
+    let mut parsed_documents: Vec<Document> = Vec::with_capacity(read_sources.len());
     let mut parse_diagnostics: Vec<Diagnostic> = Vec::new();
-    for (source, kind) in &read_sources {
-        let kind = *kind;
-        if let Some(reuse) = reuse.as_deref_mut() {
-            if let Some(document) = reuse(&source.logical_path, kind, &source.bytes) {
-                parsed_documents.push(document);
-                continue;
+    let use_parallel_parse = reuse.is_none()
+        && crate::parallel::worker_count() > 1
+        && read_sources.len() >= PARALLEL_PARSE_MIN_FILES;
+    if use_parallel_parse {
+        let outcomes = {
+            let _span = crate::timings::span("parse.yaml");
+            crate::parallel::map_ordered(
+                &read_sources,
+                PARALLEL_PARSE_MIN_FILES,
+                |(source, kind)| decode_document_bytes(&source.logical_path, *kind, &source.bytes),
+            )
+        };
+        for outcome in outcomes {
+            match outcome {
+                Ok(document) => parsed_documents.push(document),
+                Err(errors) => parse_diagnostics.extend(errors),
             }
         }
-        let (text, index) = {
-            let _span = crate::timings::span("parse.encoding");
-            let text = match Source::validate_encoding(&source.logical_path, &source.bytes) {
-                Ok(text) => text,
-                Err(diagnostic) => {
-                    parse_diagnostics.push(diagnostic);
+    } else {
+        for (source, kind) in &read_sources {
+            let kind = *kind;
+            if let Some(reuse) = reuse.as_deref_mut() {
+                if let Some(document) = reuse(&source.logical_path, kind, &source.bytes) {
+                    parsed_documents.push(document);
                     continue;
                 }
-            };
-            let index = LineIndex::new(&text);
-            (text, index)
-        };
-        let parsed = {
-            let _span = crate::timings::span("parse.yaml");
-            frontends::parse_document(&text, &index)
-        };
-        match parsed {
-            Ok(parsed) => {
-                let _span = crate::timings::span("parse.decode");
-                match decode(&source.logical_path, kind, &parsed) {
-                    Ok(document) => parsed_documents.push(document),
-                    Err(errors) => parse_diagnostics.extend(errors),
-                }
             }
-            Err(mut errors) => {
-                for diagnostic in errors.iter_mut() {
-                    if diagnostic.path.is_none() {
-                        diagnostic.path = Some(source.logical_path.clone());
+            let (text, index) = {
+                let _span = crate::timings::span("parse.encoding");
+                let text = match Source::validate_encoding(&source.logical_path, &source.bytes) {
+                    Ok(text) => text,
+                    Err(diagnostic) => {
+                        parse_diagnostics.push(diagnostic);
+                        continue;
+                    }
+                };
+                let index = LineIndex::new(&text);
+                (text, index)
+            };
+            let parsed = {
+                let _span = crate::timings::span("parse.yaml");
+                frontends::parse_document(&text, &index)
+            };
+            match parsed {
+                Ok(parsed) => {
+                    let _span = crate::timings::span("parse.decode");
+                    match decode(&source.logical_path, kind, &parsed) {
+                        Ok(document) => parsed_documents.push(document),
+                        Err(errors) => parse_diagnostics.extend(errors),
                     }
                 }
-                parse_diagnostics.extend(errors);
+                Err(mut errors) => {
+                    for diagnostic in errors.iter_mut() {
+                        if diagnostic.path.is_none() {
+                            diagnostic.path = Some(source.logical_path.clone());
+                        }
+                    }
+                    parse_diagnostics.extend(errors);
+                }
             }
         }
     }
@@ -954,34 +988,44 @@ pub fn build_normalized_model(
         });
     }
 
-    let mut normalized_definitions: Vec<NormalizedDefinition> = Vec::new();
-    for document in &symbol_documents {
-        for definition in &document.definitions {
-            let mut node = definition.node.clone();
-            let current_module = definition.id.split('.').next().unwrap_or_default();
-            let mut context = normalize::NormalizeContext::new(&symbol_index, current_module);
-            normalize::normalize_definition(&mut node, &mut context);
-            if !context.diagnostics.is_empty() {
-                let diagnostics = context
-                    .diagnostics
-                    .into_iter()
-                    .map(|diagnostic| {
-                        if diagnostic.path.is_none() {
-                            diagnostic.with_path(document.path.clone())
-                        } else {
-                            diagnostic
-                        }
-                    })
-                    .collect();
-                return failure(Status::Invalid, diagnostics);
+    const PARALLEL_NORMALIZE_MIN_DOCS: usize = 16;
+    let doc_results: Vec<Result<Vec<NormalizedDefinition>, Vec<Diagnostic>>> =
+        crate::parallel::map_ordered(&symbol_documents, PARALLEL_NORMALIZE_MIN_DOCS, |document| {
+            let mut defs = Vec::with_capacity(document.definitions.len());
+            for definition in &document.definitions {
+                let mut node = definition.node.clone();
+                let current_module = definition.id.split('.').next().unwrap_or_default();
+                let mut context = normalize::NormalizeContext::new(&symbol_index, current_module);
+                normalize::normalize_definition(&mut node, &mut context);
+                if !context.diagnostics.is_empty() {
+                    let diagnostics = context
+                        .diagnostics
+                        .into_iter()
+                        .map(|diagnostic| {
+                            if diagnostic.path.is_none() {
+                                diagnostic.with_path(document.path.clone())
+                            } else {
+                                diagnostic
+                            }
+                        })
+                        .collect();
+                    return Err(diagnostics);
+                }
+                defs.push(NormalizedDefinition {
+                    id: definition.id.clone(),
+                    path: document.path.clone(),
+                    node,
+                    span: definition.span,
+                    crumbs: context.source_entries,
+                });
             }
-            normalized_definitions.push(NormalizedDefinition {
-                id: definition.id.clone(),
-                path: document.path.clone(),
-                node,
-                span: definition.span,
-                crumbs: context.source_entries,
-            });
+            Ok(defs)
+        });
+    let mut normalized_definitions: Vec<NormalizedDefinition> = Vec::new();
+    for result in doc_results {
+        match result {
+            Ok(defs) => normalized_definitions.extend(defs),
+            Err(diagnostics) => return failure(Status::Invalid, diagnostics),
         }
     }
     normalized_definitions.sort_by(|left, right| left.id.as_bytes().cmp(right.id.as_bytes()));

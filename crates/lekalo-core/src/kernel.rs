@@ -29,6 +29,7 @@ pub mod native_gate;
 pub mod native_symbols;
 pub mod observed;
 pub mod ownership;
+pub mod parallel;
 pub mod privacy;
 #[path = "diagnostics/producer.rs"]
 pub mod producer;
