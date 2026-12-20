@@ -68,6 +68,31 @@ fn validator(schema: &str) -> &'static jsonschema::Validator {
     }
 }
 
+/// Validate a standalone `watch-result` JSON value by reusing the embedded
+/// `watch-event` schema's verbatim `#/$defs/result` definition instead of
+/// embedding and compiling a duplicate `watch-result.schema` copy.
+pub(crate) fn validate_result_value(value: &Value) -> bool {
+    let (schema_version, identity) = if value["schemaVersion"] == REGISTRY_RESULT_SCHEMA_VERSION {
+        (REGISTRY_EVENT_SCHEMA_VERSION, REGISTRY_EVENT_IDENTITY)
+    } else {
+        (EVENT_SCHEMA_VERSION, EVENT_IDENTITY)
+    };
+    let envelope = json!({
+        "schemaVersion": schema_version,
+        "identity": identity,
+        "sequence": 1,
+        "sessionId": "result-check",
+        "event": "run-completed",
+        "runId": 1,
+        "generation": 0,
+        "sourceRevision": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "diagnosticsMode": "replace",
+        "status": "valid",
+        "result": value,
+    });
+    validator(schema_version).is_valid(&envelope)
+}
+
 /// Draft 2020-12 integer semantics also accept JSON spellings such as
 /// `1.0`/`1e0`. Convert only exact nonnegative safe integers; validated
 /// events must never panic in getters because of a numeric spelling.
@@ -265,7 +290,7 @@ fn consistent(value: &Value) -> bool {
             let result = &value["result"];
             value["sourceRevision"] == result["sourceRevision"]
                 && value["status"] == result["status"]
-                && super::result_value_is_wellformed(result)
+                && super::result_counts_consistent(result)
         }
         _ => true,
     }
@@ -339,5 +364,66 @@ mod tests {
             WatchEvent::decode(&backwards.to_json_line()),
             Err(DecodeError::Malformed)
         );
+    }
+
+    #[test]
+    fn standalone_result_validation_shares_event_schema_and_checks_counts() {
+        let rev = format!("sha256:{}", "b".repeat(64));
+        let make = |schema_version: &str, identity: &str, registry: bool| {
+            let mut versions = super::super::VersionPins::default();
+            if registry {
+                versions.artifact_manifest = "lekalo/artifact-manifest/v1.3.0";
+                versions.lock = "lekalo/lock/v1.3.0";
+            }
+            json!({
+                "schemaVersion": schema_version,
+                "identity": identity,
+                "status": "valid",
+                "diagnosticsMode": "replace",
+                "sourceRevision": rev,
+                "diagnostics": [],
+                "stages": [],
+                "changedInputs": [],
+                "affected": {"scope": "full", "modules": []},
+                "work": [],
+                "counts": {
+                    "diagnostics": 0,
+                    "executedUnits": 0,
+                    "reusedUnits": 0,
+                    "changedFiles": 0
+                },
+                "capsuleInvalidations": [],
+                "pins": {
+                    "registryVersion": super::super::version::WATCH_REGISTRY_VERSION,
+                    "versions": versions,
+                    "revisions": super::super::RevisionPins::default(),
+                    "adapters": []
+                }
+            })
+        };
+        for (schema_version, identity, registry) in [
+            (
+                super::super::version::RESULT_SCHEMA_VERSION,
+                super::super::version::RESULT_IDENTITY,
+                false,
+            ),
+            (
+                super::super::version::REGISTRY_RESULT_SCHEMA_VERSION,
+                super::super::version::REGISTRY_RESULT_IDENTITY,
+                true,
+            ),
+        ] {
+            let valid = make(schema_version, identity, registry);
+            assert!(super::super::result_value_is_wellformed(&valid));
+            let mut extra = valid.clone();
+            extra["unknownField"] = json!(true);
+            assert!(!super::super::result_value_is_wellformed(&extra));
+            let mut bad_count = valid.clone();
+            bad_count["counts"]["diagnostics"] = json!(1);
+            assert!(!super::super::result_value_is_wellformed(&bad_count));
+            let mut bad_identity = valid.clone();
+            bad_identity["identity"] = json!("dev.lekalo.watch-result@9.9.9");
+            assert!(!super::super::result_value_is_wellformed(&bad_identity));
+        }
     }
 }
