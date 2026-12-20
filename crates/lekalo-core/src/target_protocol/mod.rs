@@ -1280,6 +1280,9 @@ fn canonical_bytes(value: &impl serde::Serialize) -> Vec<u8> {
 fn snapshot_rejection(rejection: plan::SnapshotRejection) -> TargetFailure {
     match rejection {
         plan::SnapshotRejection::Io => TargetFailure::plan_mismatch(None, "verification-io"),
+        plan::SnapshotRejection::Scope { path, reason } => {
+            TargetFailure::scope_violation(path, reason.detail())
+        }
         other => TargetFailure::scope_violation(None, other.detail()),
     }
 }

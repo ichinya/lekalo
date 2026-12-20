@@ -15,12 +15,25 @@ processes run in separate sandboxes. Only verified resource bytes enter the
 compiler sandbox. Source access remains with the producer.
 
 Protocol 1.3.1 supports case-preserving ASCII
-source paths. An adapter manifest can set
+source paths and npm-style scoped read paths/scopes (such as
+`node_modules/@scope/pkg`, `@types/*`, or `logo@2x.png`), while write scopes
+and canonical model paths keep their strict lowercase grammar without `@`.
+An adapter manifest can set
 `capabilities.constraints.scanProfileReadRoots` to `true` for observed scans.
 The host reads the caller's `--lekalo-project-profile-json` argument, validates
 its explicit file and tree roots and uses them as the session's read ceiling.
 The adapter can request individual files or subtrees inside that ceiling.
-The host skips profile exclusions before it reads or stages matching paths.
+The host skips profile exclusions before it reads, validates, or stages
+matching paths. Confined read scopes never follow symlinks or Windows reparse
+points: encountering an unexcluded symlink, special entry, or invalid path
+segment fails closed with `target.scope-violation` (`LEK-TGT-005`) reporting
+the exact project-relative path and bounded reason token
+(`unverifiable-scope-symlink`, `unverifiable-scope-segment`,
+`unverifiable-scope-special`, `unverifiable-scope-case`, or
+`unverifiable-scope-entry`). For `node_modules`, either target concrete
+non-symlinked directories in `readRoots` (for example
+`node_modules/@scope/pkg`) or exclude symlink subtrees such as
+`node_modules/.bin` via `exclusions`.
 A per-file scan budget refusal reports the path, observed bytes and limit.
 The empty describe view and the manifest's write ceiling continue to apply.
 The resulting [observed scan](../contracts/observed-scan.schema.v1.3.1.json)
