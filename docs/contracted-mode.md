@@ -23,9 +23,10 @@ to maintained source locations, records the typed signature and
 declared-effect claims captured at declaration time, the ownership
 manifest of every generated support artifact, and the attached native
 tests. The contract is published as
-[`contracts/contracted-declaration.schema.v0.4.0.json`](../contracts/contracted-declaration.schema.v0.4.0.json)
-(issue #45 review moved the changed family to the 0.4.0 product line;
-the frozen v0.3.2 predecessor stays in place)
+[`contracts/contracted-declaration.schema.v1.3.6.json`](../contracts/contracted-declaration.schema.v1.3.6.json)
+(current additive revision admitting scalar `base: integer` for Model 1.3.6;
+the frozen [`v0.4.0`](../contracts/contracted-declaration.schema.v0.4.0.json)
+and `v0.2.16` predecessors stay in place)
 (the adapter declaration document; the registry itself is Lekalo-owned
 derived state with canonical compact bytes).
 

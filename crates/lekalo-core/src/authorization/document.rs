@@ -416,6 +416,10 @@ pub struct ModelRef {
 /// The closed canonical authorization document.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Document {
+    /// The accepted authorization contract wire discriminator.
+    schema_version: &'static str,
+    /// The accepted authorization contract identity paired with `schema_version`.
+    identity: &'static str,
     /// The pinned compiled-model reference.
     pub model_ref: ModelRef,
     /// Declared capabilities, sorted by id.
@@ -428,6 +432,18 @@ pub struct Document {
     pub compositions: Vec<Composition>,
     /// Declared adapter mapping evidence, sorted by (target, policy).
     pub mappings: Vec<Mapping>,
+}
+
+impl Document {
+    /// The accepted authorization contract wire discriminator.
+    pub fn schema_version(&self) -> &'static str {
+        self.schema_version
+    }
+
+    /// The accepted authorization contract identity.
+    pub fn identity(&self) -> &'static str {
+        self.identity
+    }
 }
 
 /// A parse collector: bounded diagnostics in deterministic order.
@@ -1073,7 +1089,11 @@ fn parse_composition(value: &Json, collector: &mut Collector) -> Option<Composit
 }
 
 /// Collect one mapping-evidence record.
-fn parse_mapping(value: &Json, collector: &mut Collector) -> Option<Mapping> {
+fn parse_mapping(
+    value: &Json,
+    expected_identity: &'static str,
+    collector: &mut Collector,
+) -> Option<Mapping> {
     let object = value.as_object()?;
     check_keys(
         object,
@@ -1089,6 +1109,12 @@ fn parse_mapping(value: &Json, collector: &mut Collector) -> Option<Mapping> {
         "mapping-keys",
         collector,
     );
+    if let Some(raw_ref) = object.get("authorization_contract_ref") {
+        if raw_ref.as_str() != Some(expected_identity) {
+            collector.push(diag::document_invalid("mapping-contract-ref", None));
+            return None;
+        }
+    }
     let target = string_property(object, "target")?.to_owned();
     if !is_clean_symbol(&target) {
         collector.push(diag::document_invalid("mapping-target", None));
@@ -1217,14 +1243,28 @@ impl Document {
             "top-level-keys",
             &mut collector,
         );
-        // Closed contract identity: unknown versions and identities are
+        // Closed contract identity: unknown versions and mismatched pairs are
         // invalid before anything else is inspected.
-        if string_property(object, "schema_version") != Some(super::version::SCHEMA_VERSION) {
-            collector.push(diag::document_invalid("schema-version", None));
-        }
-        if string_property(object, "identity") != Some(super::version::IDENTITY) {
-            collector.push(diag::document_invalid("identity", None));
-        }
+        let (doc_schema_version, doc_identity) = match string_property(object, "schema_version")
+            .and_then(super::version::expected_identity_for)
+        {
+            Some(pair) => {
+                if string_property(object, "identity") != Some(pair.1) {
+                    collector.push(diag::document_invalid("identity", None));
+                }
+                pair
+            }
+            None => {
+                collector.push(diag::document_invalid("schema-version", None));
+                if string_property(object, "identity") != Some(super::version::IDENTITY)
+                    && string_property(object, "identity")
+                        != Some(super::version::SUCCESSOR_IDENTITY)
+                {
+                    collector.push(diag::document_invalid("identity", None));
+                }
+                (super::version::SCHEMA_VERSION, super::version::IDENTITY)
+            }
+        };
         if string_property(object, "profile_ref") != Some(super::version::PROFILE_IDENTITY) {
             if let Some(profile) = string_property(object, "profile_ref") {
                 collector.push(diag::profile_invalid(profile));
@@ -1243,7 +1283,7 @@ impl Document {
                 let schema_version = string_property(model, "schema_version")
                     .unwrap_or_default()
                     .to_owned();
-                if schema_version != "0.2.16" {
+                if crate::loader::ModelVersion::parse_exact(&schema_version).is_none() {
                     collector.push(diag::document_invalid("model-version", None));
                 }
                 let ir_digest = string_property(model, "ir_digest").unwrap_or_default();
@@ -1316,7 +1356,7 @@ impl Document {
                 collector.push(diag::limit_exceeded("mappings", items.len() as u64));
             } else {
                 for item in items {
-                    if let Some(mapping) = parse_mapping(item, &mut collector) {
+                    if let Some(mapping) = parse_mapping(item, doc_identity, &mut collector) {
                         mappings.push(mapping);
                     }
                 }
@@ -1382,6 +1422,8 @@ impl Document {
             return Err(diag::invalid_set(collector.diagnostics));
         }
         Ok(Document {
+            schema_version: doc_schema_version,
+            identity: doc_identity,
             model_ref,
             capabilities,
             roles,

@@ -517,3 +517,68 @@ fn scenario_authorization_assertions_are_satisfied_by_the_evaluator() {
     }
     let _ = Decision::Allow;
 }
+
+#[test]
+fn authorization_accepts_registered_model_versions_and_1_3_6_contract_pair() {
+    let base = planner_document().to_json();
+    for model_version in ["0.2.16", "0.8.0", "1.3.6"] {
+        let mut v0216 = base.clone();
+        v0216["model_ref"]["schema_version"] = json!(model_version);
+        let parsed = document_from_json(&v0216).expect("v0.2.16 accepts registered model version");
+        assert_eq!(parsed.schema_version(), "lekalo/authorization/v0.2.16");
+        assert_eq!(parsed.identity(), "dev.lekalo.authorization@0.2.16");
+        assert_eq!(parsed.model_ref.schema_version, model_version);
+        let rendered = parsed.to_json();
+        assert_eq!(rendered["schema_version"], "lekalo/authorization/v0.2.16");
+        assert_eq!(rendered["identity"], "dev.lekalo.authorization@0.2.16");
+
+        let mut v136 = base.clone();
+        v136["schema_version"] = json!("lekalo/authorization/v1.3.6");
+        v136["identity"] = json!("dev.lekalo.authorization@1.3.6");
+        v136["model_ref"]["schema_version"] = json!(model_version);
+        for mapping in v136["mappings"].as_array_mut().expect("mappings") {
+            mapping["authorization_contract_ref"] = json!("dev.lekalo.authorization@1.3.6");
+        }
+        let parsed = document_from_json(&v136).expect("v1.3.6 accepts registered model version");
+        assert_eq!(parsed.schema_version(), "lekalo/authorization/v1.3.6");
+        assert_eq!(parsed.identity(), "dev.lekalo.authorization@1.3.6");
+        assert_eq!(parsed.model_ref.schema_version, model_version);
+        let rendered = parsed.to_json();
+        assert_eq!(rendered["schema_version"], "lekalo/authorization/v1.3.6");
+        assert_eq!(rendered["identity"], "dev.lekalo.authorization@1.3.6");
+        assert_eq!(
+            rendered["mappings"][0]["authorization_contract_ref"],
+            "dev.lekalo.authorization@1.3.6"
+        );
+        let roundtrip = document_from_json(&rendered).expect("v1.3.6 roundtrips");
+        assert_eq!(roundtrip.canonical_json(), parsed.canonical_json());
+    }
+
+    // Unknown Model version is rejected with model-version.
+    let mut bad_model = base.clone();
+    bad_model["model_ref"]["schema_version"] = json!("9.9.9");
+    let err = document_from_json(&bad_model).expect_err("unknown model version rejected");
+    assert!(
+        err.as_slice()
+            .iter()
+            .any(|d| d.id() == "authorization.document-invalid"),
+        "expected document-invalid: {err:?}"
+    );
+
+    // Mismatched schema_version / identity pair is rejected.
+    let mut mismatched = base.clone();
+    mismatched["schema_version"] = json!("lekalo/authorization/v1.3.6");
+    assert!(
+        document_from_json(&mismatched).is_err(),
+        "v1.3.6 schema_version with v0.2.16 identity must fail"
+    );
+
+    // Mismatched mapping authorization_contract_ref is rejected.
+    let mut bad_mapping = base;
+    bad_mapping["schema_version"] = json!("lekalo/authorization/v1.3.6");
+    bad_mapping["identity"] = json!("dev.lekalo.authorization@1.3.6");
+    assert!(
+        document_from_json(&bad_mapping).is_err(),
+        "v1.3.6 document with v0.2.16 mapping contract ref must fail"
+    );
+}

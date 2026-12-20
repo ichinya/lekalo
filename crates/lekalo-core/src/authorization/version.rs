@@ -7,17 +7,40 @@
 /// The contract family identity (version-free).
 pub const FAMILY: &str = "dev.lekalo.authorization";
 
-/// The exact contract version.
+/// The exact contract version (frozen predecessor).
 pub const VERSION: &str = "0.2.16";
 
-/// The exact contract identity.
+/// The exact contract identity (frozen predecessor).
 pub const IDENTITY: &str = "dev.lekalo.authorization@0.2.16";
 
-/// The exact wire discriminator of the canonical authorization document.
+/// The exact wire discriminator of the canonical authorization document
+/// (frozen predecessor).
 pub const SCHEMA_VERSION: &str = "lekalo/authorization/v0.2.16";
 
-/// The exact `$id` of the published wire schema.
+/// The exact `$id` of the published wire schema (frozen predecessor).
 pub const SCHEMA_ID: &str = "https://dev.lekalo/authorization.schema.v0.2.16.json";
+
+/// The additive successor contract version admitting Model 0.2.16, 0.8.0, and 1.3.6.
+pub const SUCCESSOR_VERSION: &str = "1.3.6";
+
+/// The additive successor contract identity.
+pub const SUCCESSOR_IDENTITY: &str = "dev.lekalo.authorization@1.3.6";
+
+/// The additive successor wire discriminator.
+pub const SUCCESSOR_SCHEMA_VERSION: &str = "lekalo/authorization/v1.3.6";
+
+/// The exact `$id` of the published 1.3.6 successor wire schema.
+pub const SUCCESSOR_SCHEMA_ID: &str = "https://dev.lekalo/authorization.schema.v1.3.6.json";
+
+/// Resolve the expected contract identity for one accepted authorization
+/// `schema_version`, or `None` when the discriminator is unknown.
+pub fn expected_identity_for(schema_version: &str) -> Option<(&'static str, &'static str)> {
+    match schema_version {
+        SCHEMA_VERSION => Some((SCHEMA_VERSION, IDENTITY)),
+        SUCCESSOR_SCHEMA_VERSION => Some((SUCCESSOR_SCHEMA_VERSION, SUCCESSOR_IDENTITY)),
+        _ => None,
+    }
+}
 
 /// The independent strict review profile family identity.
 pub const PROFILE_IDENTITY: &str = "dev.lekalo.authorization-profile@0.2.16";

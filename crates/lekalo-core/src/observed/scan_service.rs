@@ -1836,4 +1836,56 @@ mod posture_tests {
             build_trust_postures(&RevocationStore::default(), Vec::new(), "any", "1.0.0");
         assert!(postures.is_empty());
     }
+
+    #[test]
+    fn scan_profile_read_roots_admits_scoped_npm_packages_and_exclusions() {
+        let profile = serde_json::json!({
+            "readRoots": [
+                {"kind": "tree", "path": "src"},
+                {"kind": "tree", "path": "node_modules/@scope/pkg"},
+                {"kind": "file", "path": "node_modules/@types/node/index.d.ts"}
+            ],
+            "exclusions": [
+                "node_modules/.bin",
+                "node_modules/@workspace/linked/**"
+            ]
+        })
+        .to_string();
+        let args = vec!["--lekalo-project-profile-json".to_owned(), profile];
+        let parsed = scan_profile_read_roots(&args)
+            .expect("scoped npm readRoots parse")
+            .expect("profile present");
+        assert_eq!(
+            parsed.roots,
+            vec![
+                "node_modules/@scope/pkg/**",
+                "node_modules/@types/node/index.d.ts",
+                "src/**"
+            ]
+        );
+        assert_eq!(
+            parsed.exclusions,
+            vec!["node_modules/.bin", "node_modules/@workspace/linked"]
+        );
+
+        for invalid_root in [
+            "node_modules/@/pkg",
+            "node_modules/@../pkg",
+            "node_modules/@@scope/pkg",
+            "node_modules/@scope/../secret",
+        ] {
+            let bad = serde_json::json!({
+                "readRoots": [{"kind": "tree", "path": invalid_root}]
+            })
+            .to_string();
+            let err = scan_profile_read_roots(&["--lekalo-project-profile-json".to_owned(), bad])
+                .err()
+                .expect("malformed @ readRoot must fail");
+            assert!(
+                err.to_json_string().contains("scan-profile-read-roots"),
+                "unexpected error for {invalid_root}: {}",
+                err.to_json_string()
+            );
+        }
+    }
 }

@@ -44,9 +44,11 @@ const read = (relative) => JSON.parse(readFileSync(resolve(root, relative), "utf
 const readText = (relative) => readFileSync(resolve(root, relative), "utf8");
 
 const schema = read("contracts/contracted-declaration.schema.v0.4.0.json");
+const schema136 = read("contracts/contracted-declaration.schema.v1.3.6.json");
 
 const ajv = new Ajv2020({ strict: true, allErrors: true });
 const validateDeclaration = ajv.compile(schema);
+const validateDeclaration136 = ajv.compile(schema136);
 
 const fail = (reason, detail) => {
   process.stderr.write(`${JSON.stringify({ ok: false, reason, detail }, null, 2)}\n`);
@@ -162,6 +164,29 @@ refusal("shape-foreign-base", (document) => {
 refusal("shape-empty", (document) => {
   document.symbols[0].shape = {};
 }, "minProperties");
+
+// Issue #334: frozen v0.4.0 rejects scalar base "integer"; additive
+// v1.3.6 admits "integer" while still rejecting foreign scalar bases.
+refusal("shape-integer-frozen-040", (document) => {
+  const scalar = document.symbols.find((symbol) => symbol.kind === "scalar");
+  if (!scalar) fail("shape-scalar-missing", "fixture lacks a bound scalar");
+  scalar.shape = { base: "integer" };
+}, "enum");
+{
+  const doc136 = JSON.parse(JSON.stringify(initial));
+  doc136.schemaVersion = "lekalo/contracted-declaration/v1.3.6";
+  const scalar = doc136.symbols.find((symbol) => symbol.kind === "scalar");
+  if (!scalar) fail("shape-scalar-missing", "fixture lacks a bound scalar");
+  scalar.shape = { base: "integer" };
+  if (!validateDeclaration136(doc136)) {
+    fail("declaration-1.3.6-integer-invalid", validateDeclaration136.errors);
+  }
+  const bad136 = JSON.parse(JSON.stringify(doc136));
+  bad136.symbols.find((symbol) => symbol.kind === "scalar").shape = { base: "decimal" };
+  if (validateDeclaration136(bad136)) {
+    fail("declaration-1.3.6-foreign-base", "decimal must fail v1.3.6 schema");
+  }
+}
 
 // The committed planner-slice declaration gains the issue #45 shape
 // claims: the conformance gate recomputes them from the typed IR.

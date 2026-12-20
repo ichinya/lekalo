@@ -102,7 +102,9 @@ pub(super) fn parse_declaration(
     let map = as_object(&value)?;
     exact_keys(map, TOP_LEVEL_KEYS)?;
     let schema_version = string_member(map, "schemaVersion")?;
-    if schema_version != super::DECLARATION_SCHEMA_VERSION {
+    if schema_version != super::DECLARATION_SCHEMA_VERSION
+        && schema_version != super::DECLARATION_SCHEMA_VERSION_1_3_6
+    {
         return Err(diagnostic::declaration_invalid_set("schema-version", None));
     }
     let adapter_map = as_object(map.get("adapter").ok_or_else(|| missing("adapter"))?)?;

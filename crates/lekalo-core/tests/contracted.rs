@@ -679,3 +679,37 @@ fn forbidden_source_paths_and_lekalo_artifact_rules_stay_strict() {
     .expect_err("uppercase support path must still refuse");
     assert_eq!(err.reason_ids()[0], "contracted.declaration-invalid");
 }
+
+#[test]
+fn declaration_parser_accepts_v1_3_6_with_integer_scalar_and_direct_command_emits() {
+    let source = b"export const count = 1;\n";
+    let digest = format!("sha256:{}", lekalo_core::digest::sha256_hex(source));
+    let decl = serde_json::to_vec(&serde_json::json!({
+        "schemaVersion": "lekalo/contracted-declaration/v1.3.6",
+        "adapter": {
+            "id": "lekalo-target-node-typescript",
+            "version": "1.3.6",
+            "digest": null
+        },
+        "project": "planner",
+        "revision": "sha256:675a7bbd6d9bcc80fb5193a6ec0c0cdb6ecbd838d1efea48d28e5b594c290b3e",
+        "symbols": [{
+            "id": "planner.priority",
+            "kind": "scalar",
+            "source": {"path": "src/ids.ts", "line": 1},
+            "fingerprint": digest,
+            "shape": {"base": "integer"}
+        }],
+        "artifacts": []
+    }))
+    .expect("render declaration");
+    let parsed = contracted::parse_declaration_bytes(&decl).expect("v1.3.6 declaration parses");
+    assert_eq!(parsed.symbols.len(), 1);
+    assert_eq!(
+        parsed.symbols[0]
+            .shape
+            .as_ref()
+            .and_then(|shape| shape.base.as_deref()),
+        Some("integer")
+    );
+}

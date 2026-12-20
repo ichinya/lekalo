@@ -57,6 +57,34 @@ pub fn diagnostic_lines(status: &str, diagnostic: &Diagnostic) -> Vec<String> {
                 );
             }
         }
+    } else if diagnostic.id() == "target.scope-violation" {
+        if let Some(super::types::DataValue::Token(detail)) = diagnostic.data.get("detail") {
+            let reason_hint = match detail.as_str() {
+                "unverifiable-scope-symlink" => Some(
+                    "symlink or reparse point is not allowed inside a confined scope; exclude it via exclusions or narrow readRoots to real directories",
+                ),
+                "unverifiable-scope-segment" => Some(
+                    "path segment violates the confined scope grammar; exclude it via exclusions or narrow readRoots",
+                ),
+                "unverifiable-scope-special" => Some(
+                    "special non-file/non-directory entry is not allowed inside a confined scope",
+                ),
+                "unverifiable-scope-case" => {
+                    Some("case-only sibling collision inside a confined read scope")
+                }
+                "unverifiable-scope-entry" => {
+                    Some("scope entry type does not match the declared file/tree root")
+                }
+                _ => None,
+            };
+            if let Some(reason_hint) = reason_hint {
+                if let Some(path) = diagnostic.path() {
+                    line.push_str(&format!(" ({detail} at {path}: {reason_hint})"));
+                } else {
+                    line.push_str(&format!(" ({detail}: {reason_hint})"));
+                }
+            }
+        }
     }
     lines.push(line);
     for related in &diagnostic.related_locations {

@@ -68,7 +68,10 @@ fn snapshot_scope_bounded(
         scopes::is_scope(scope)
     };
     if !valid {
-        return Err(SnapshotRejection::Scope);
+        return Err(SnapshotRejection::scope(
+            None,
+            ScopeRejectionReason::Grammar,
+        ));
     }
     if excluded(scope.strip_suffix("/**").unwrap_or(scope), exclusions) {
         return Ok(());
@@ -77,21 +80,32 @@ fn snapshot_scope_bounded(
     let recursive = parts.last() == Some(&"**");
     let (dir, name) = match parts.split_last() {
         Some((last, head)) => (head.join("/"), *last),
-        None => return Err(SnapshotRejection::Scope),
+        None => {
+            return Err(SnapshotRejection::scope(
+                None,
+                ScopeRejectionReason::Grammar,
+            ))
+        }
     };
     if recursive {
         if name != "**" {
-            return Err(SnapshotRejection::Scope);
+            return Err(SnapshotRejection::scope(
+                None,
+                ScopeRejectionReason::Grammar,
+            ));
         }
         // A scope over a not-yet-existing root observes nothing; any other
-        // refusal (non-directory root, unreadable entry) is an unverifiable
-        // scope, never a silent pass.
+        // refusal (non-directory root, symlinked root/ancestor, unreadable
+        // entry) is an unverifiable scope, never a silent pass.
         match bounded_entries(fs, &dir) {
             Ok(entries) => {
                 out.insert(dir.clone(), DIRECTORY.to_owned());
                 walk_entries(fs, &dir, &entries, out, bytes, read, exclusions)?;
             }
             Err(SnapshotRejection::Missing) => {}
+            Err(SnapshotRejection::Io) if !dir.is_empty() => {
+                return Err(diagnose_unopenable_dir(fs, &dir));
+            }
             Err(error) => return Err(error),
         }
     } else {
@@ -103,7 +117,28 @@ fn snapshot_scope_bounded(
         match fs.entry_type(&dir, name) {
             Ok(crate::project_fs::EntryType::File) => record_file(fs, &logical, out, bytes)?,
             Err(crate::project_fs::FsErrorKind::NotFound) => {}
-            _ => return Err(SnapshotRejection::Scope),
+            Ok(crate::project_fs::EntryType::Symlink) => {
+                return Err(SnapshotRejection::scope(
+                    Some(logical),
+                    ScopeRejectionReason::Symlink,
+                ));
+            }
+            Ok(crate::project_fs::EntryType::Directory) => {
+                return Err(SnapshotRejection::scope(
+                    Some(logical),
+                    ScopeRejectionReason::EntryType,
+                ));
+            }
+            Ok(_) => {
+                return Err(SnapshotRejection::scope(
+                    Some(logical),
+                    ScopeRejectionReason::SpecialEntry,
+                ));
+            }
+            Err(_) if !dir.is_empty() => {
+                return Err(diagnose_unopenable_dir(fs, &dir));
+            }
+            Err(_) => return Err(SnapshotRejection::Io),
         }
     }
     if out.len() > super::version::MAX_SCOPED_FILES {
@@ -143,7 +178,10 @@ fn walk_entries(
             continue;
         }
         if read && !spellings.insert(child.to_ascii_lowercase()) {
-            return Err(SnapshotRejection::Scope);
+            return Err(SnapshotRejection::scope(
+                Some(logical),
+                ScopeRejectionReason::CaseCollision,
+            ));
         }
         let valid = if read {
             scopes::is_read_path(&logical)
@@ -151,7 +189,10 @@ fn walk_entries(
             scopes::is_logical_path(&logical)
         };
         if !valid {
-            return Err(SnapshotRejection::Scope);
+            return Err(SnapshotRejection::scope(
+                Some(logical),
+                ScopeRejectionReason::InvalidSegment,
+            ));
         }
         if out.len() >= super::version::MAX_SCOPED_FILES {
             return Err(SnapshotRejection::Limit);
@@ -165,9 +206,22 @@ fn walk_entries(
                 let nested = bounded_entries(fs, &logical)?;
                 walk_entries(fs, &logical, &nested, out, bytes, read, exclusions)?;
             }
-            // Symlinks and special entries are hostile inside a declared
-            // write scope: refuse rather than verify around them.
-            _ => return Err(SnapshotRejection::Scope),
+            // Symlinks and reparse points are never followed inside confined
+            // scopes (read or write); callers either exclude them via
+            // `exclusions` or target concrete non-symlinked directories.
+            crate::project_fs::EntryType::Symlink => {
+                return Err(SnapshotRejection::scope(
+                    Some(logical),
+                    ScopeRejectionReason::Symlink,
+                ));
+            }
+            // Special entries (FIFOs, sockets, devices) cannot be snapshotted.
+            _ => {
+                return Err(SnapshotRejection::scope(
+                    Some(logical),
+                    ScopeRejectionReason::SpecialEntry,
+                ));
+            }
         }
         if out.len() > super::version::MAX_SCOPED_FILES {
             return Err(SnapshotRejection::Limit);
@@ -195,7 +249,9 @@ fn record_file(
     if out.contains_key(logical) {
         return Ok(());
     }
-    let (dir, name) = split_logical(logical).ok_or(SnapshotRejection::Scope)?;
+    let (dir, name) = split_logical(logical).ok_or_else(|| {
+        SnapshotRejection::scope(Some(logical.to_owned()), ScopeRejectionReason::Grammar)
+    })?;
     match fs.read_file_opt(&dir, &name, super::version::MAX_FILE_BYTES) {
         Ok(Some(bytes)) => {
             *observed_bytes = observed_bytes.saturating_add(bytes.len());
@@ -217,14 +273,48 @@ fn record_file(
     Ok(())
 }
 
+/// Why one scope root or walked entry could not be verified.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ScopeRejectionReason {
+    /// The scope string itself is not grammatical.
+    Grammar,
+    /// A walked path segment violates the read or write path grammar.
+    InvalidSegment,
+    /// A walked entry or scope root/ancestor is a symlink or reparse point.
+    Symlink,
+    /// A walked entry is neither a regular file nor a directory.
+    SpecialEntry,
+    /// Two entries inside the same read directory collide under ASCII case folding.
+    CaseCollision,
+    /// A scope root's entry type disagrees with its file/tree declaration.
+    EntryType,
+}
+
+impl ScopeRejectionReason {
+    /// The bounded wire token carried in diagnostic `data.detail`.
+    pub const fn detail(self) -> &'static str {
+        match self {
+            Self::Grammar => "unverifiable-scope",
+            Self::InvalidSegment => "unverifiable-scope-segment",
+            Self::Symlink => "unverifiable-scope-symlink",
+            Self::SpecialEntry => "unverifiable-scope-special",
+            Self::CaseCollision => "unverifiable-scope-case",
+            Self::EntryType => "unverifiable-scope-entry",
+        }
+    }
+}
+
 /// Why a scope snapshot could not be taken.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SnapshotRejection {
     /// The named root is absent; internal walks treat this as unverified.
     Missing,
-    /// The scope names a non-directory/non-file entry or is not a verifiable
-    /// recursive form.
-    Scope,
+    /// The scope or one of its entries violates grammar, link custody, or
+    /// entry-type rules.
+    Scope {
+        path: Option<String>,
+        reason: ScopeRejectionReason,
+    },
     /// The scope holds more files than the verification bound.
     Limit,
     /// An admitted file exceeds the per-file observation budget.
@@ -238,15 +328,49 @@ pub enum SnapshotRejection {
 }
 
 impl SnapshotRejection {
+    pub(crate) fn scope(path: Option<String>, reason: ScopeRejectionReason) -> Self {
+        Self::Scope { path, reason }
+    }
+
     /// The bounded wire token carried in diagnostic data.
     pub fn detail(self) -> &'static str {
         match self {
             Self::Missing => "verification-io",
-            Self::Scope => "unverifiable-scope",
+            Self::Scope { reason, .. } => reason.detail(),
             Self::Limit | Self::FileSize { .. } => "scope-limit",
             Self::Io => "verification-io",
         }
     }
+}
+
+/// Inspect prefix segments of a directory that `bounded_entries` failed to
+/// open with `Io`, so symlinked or non-directory scope roots/ancestors report
+/// the exact offending logical path and reason instead of opaque `Io`.
+fn diagnose_unopenable_dir(fs: &crate::project_fs::Fs, logical_dir: &str) -> SnapshotRejection {
+    let mut parent = String::new();
+    for segment in logical_dir.split('/') {
+        let current = if parent.is_empty() {
+            segment.to_owned()
+        } else {
+            format!("{parent}/{segment}")
+        };
+        match fs.entry_type(&parent, segment) {
+            Ok(crate::project_fs::EntryType::Directory) => {
+                parent = current;
+            }
+            Ok(crate::project_fs::EntryType::Symlink) => {
+                return SnapshotRejection::scope(Some(current), ScopeRejectionReason::Symlink);
+            }
+            Ok(crate::project_fs::EntryType::File) => {
+                return SnapshotRejection::scope(Some(current), ScopeRejectionReason::EntryType);
+            }
+            Ok(_) => {
+                return SnapshotRejection::scope(Some(current), ScopeRejectionReason::SpecialEntry);
+            }
+            Err(_) => break,
+        }
+    }
+    SnapshotRejection::Io
 }
 
 fn bounded_entries(
@@ -548,5 +672,130 @@ mod tests {
         after.insert("b".to_owned(), "x".to_owned());
         after.insert("c".to_owned(), "3".to_owned());
         assert_eq!(changed_paths(&before, &after), ["b", "c"]);
+    }
+
+    #[test]
+    fn scoped_npm_read_views_stage_cleanly_and_report_offending_segment_or_symlink() {
+        let project = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(project.path().join("node_modules/@scope/pkg/dist")).unwrap();
+        std::fs::write(
+            project
+                .path()
+                .join("node_modules/@scope/pkg/dist/index.d.ts"),
+            b"export declare const answer: number;\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(project.path().join("src")).unwrap();
+        std::fs::write(
+            project.path().join("src/index.ts"),
+            b"import { answer } from '@scope/pkg';\nexport const x = answer;\n",
+        )
+        .unwrap();
+
+        let fs = crate::project_fs::Fs::open(project.path()).unwrap();
+        // Targeted scoped npm root and whole node_modules both succeed without symlinks.
+        let targeted = snapshot_read_view(
+            &fs,
+            &["src/**".into(), "node_modules/@scope/pkg/**".into()],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            targeted["node_modules/@scope/pkg/dist/index.d.ts"],
+            sha256_hex(b"export declare const answer: number;\n")
+        );
+        let broad = snapshot_read_view(&fs, &["node_modules/**".into()], &[]).unwrap();
+        assert!(broad.contains_key("node_modules/@scope/pkg/dist/index.d.ts"));
+
+        // Write scopes still reject `@scope` segments strictly.
+        assert_eq!(
+            snapshot_scopes(&fs, &["node_modules/@scope/pkg/**".into()]),
+            Err(SnapshotRejection::scope(
+                None,
+                ScopeRejectionReason::Grammar
+            ))
+        );
+        assert_eq!(
+            snapshot_scopes(&fs, &["node_modules/**".into()]),
+            Err(SnapshotRejection::scope(
+                Some("node_modules/@scope".into()),
+                ScopeRejectionReason::InvalidSegment,
+            ))
+        );
+
+        // An invalid segment inside a read scope reports the exact path and reason.
+        std::fs::create_dir_all(project.path().join("node_modules/bad$pkg")).unwrap();
+        std::fs::write(project.path().join("node_modules/bad$pkg/a.js"), b"x").unwrap();
+        assert_eq!(
+            snapshot_read_view(&fs, &["node_modules/**".into()], &[]),
+            Err(SnapshotRejection::scope(
+                Some("node_modules/bad$pkg".into()),
+                ScopeRejectionReason::InvalidSegment,
+            ))
+        );
+        // Excluding the offending subtree lets the rest of node_modules succeed.
+        let excluded_bad = snapshot_read_view(
+            &fs,
+            &["node_modules/**".into()],
+            &["node_modules/bad$pkg".into()],
+        )
+        .unwrap();
+        assert!(excluded_bad.contains_key("node_modules/@scope/pkg/dist/index.d.ts"));
+        std::fs::remove_dir_all(project.path().join("node_modules/bad$pkg")).unwrap();
+
+        // A symlink inside node_modules/.bin is refused fail-closed with path + symlink reason
+        // unless excluded or bypassed by targeting node_modules/@scope/pkg directly.
+        std::fs::create_dir_all(project.path().join("node_modules/.bin")).unwrap();
+        let link_path = project.path().join("node_modules/.bin/tool");
+        #[cfg(unix)]
+        let linked =
+            std::os::unix::fs::symlink("../@scope/pkg/dist/index.d.ts", &link_path).is_ok();
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(
+            project
+                .path()
+                .join("node_modules/@scope/pkg/dist/index.d.ts"),
+            &link_path,
+        )
+        .is_ok();
+        if linked {
+            assert_eq!(
+                snapshot_read_view(&fs, &["node_modules/**".into()], &[]),
+                Err(SnapshotRejection::scope(
+                    Some("node_modules/.bin/tool".into()),
+                    ScopeRejectionReason::Symlink,
+                ))
+            );
+            let with_exclusion = snapshot_read_view(
+                &fs,
+                &["node_modules/**".into()],
+                &["node_modules/.bin".into()],
+            )
+            .unwrap();
+            assert!(with_exclusion.contains_key("node_modules/@scope/pkg/dist/index.d.ts"));
+            let targeted_only =
+                snapshot_read_view(&fs, &["node_modules/@scope/pkg/**".into()], &[]).unwrap();
+            assert!(targeted_only.contains_key("node_modules/@scope/pkg/dist/index.d.ts"));
+        }
+
+        // A symlinked directory scope root reports its exact logical path and Symlink reason.
+        let dir_link = project.path().join("node_modules/@scope/linked");
+        #[cfg(unix)]
+        let dir_linked = std::os::unix::fs::symlink("pkg", &dir_link).is_ok();
+        #[cfg(windows)]
+        let dir_linked = std::os::windows::fs::symlink_dir(
+            project.path().join("node_modules/@scope/pkg"),
+            &dir_link,
+        )
+        .is_ok();
+        if dir_linked {
+            assert_eq!(
+                snapshot_read_view(&fs, &["node_modules/@scope/linked/**".into()], &[]),
+                Err(SnapshotRejection::scope(
+                    Some("node_modules/@scope/linked".into()),
+                    ScopeRejectionReason::Symlink,
+                ))
+            );
+        }
     }
 }

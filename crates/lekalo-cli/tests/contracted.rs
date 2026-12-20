@@ -698,3 +698,268 @@ fn cli_contract_update_and_check_support_camel_pascal_and_tsx_paths() {
         assert_eq!(diag["data"]["target"], bad_path, "{err}");
     }
 }
+
+/// Regression for #334: Model 1.3.6 direct `command.emits` are included in the
+/// canonical effect set checked by `lekalo contract check` (and drift when
+/// added or removed), while scalar `base: integer` validates under both
+/// `lekalo/contracted-declaration/v0.4.0` and `v1.3.6`.
+#[test]
+fn model_1_3_6_direct_command_emits_and_integer_scalar_conform_and_detect_drift() {
+    let sandbox = Sandbox::new("command-emits-136");
+    let proj = sandbox.project();
+
+    // Upgrade canonical model files in the sandbox to Model 1.3.6.
+    for rel in [
+        "lekalo/project.yaml",
+        "lekalo/modules/planner/module.yaml",
+        "lekalo/modules/planner/entities.yaml",
+        "lekalo/modules/planner/events.yaml",
+        "lekalo/modules/planner/commands.yaml",
+        "lekalo/modules/planner/queries.yaml",
+        "lekalo/modules/planner/policies.yaml",
+        "lekalo/modules/planner/bindings.yaml",
+        "lekalo/modules/planner/scenarios.yaml",
+    ] {
+        let path = proj.join(rel);
+        let text = std::fs::read_to_string(&path).expect("read model file");
+        let upgraded = text.replace(
+            "\"schema_version\":\"0.2.16\"",
+            "\"schema_version\":\"1.3.6\"",
+        );
+        std::fs::write(&path, upgraded).expect("write upgraded model file");
+    }
+
+    // Add an integer scalar (`planner.priority`) and extra events (`planner.task_focused`,
+    // `planner.task_extra`).
+    let entities_path = proj.join("lekalo/modules/planner/entities.yaml");
+    let mut entities: Value =
+        serde_json::from_str(&std::fs::read_to_string(&entities_path).expect("entities"))
+            .expect("entities json");
+    entities["definitions"]
+        .as_array_mut()
+        .expect("defs")
+        .push(serde_json::json!({
+            "id": "planner.priority",
+            "kind": "scalar",
+            "version": 1,
+            "description": "Task priority rank",
+            "base": "integer"
+        }));
+    std::fs::write(
+        &entities_path,
+        serde_json::to_string(&entities).expect("serialize entities"),
+    )
+    .expect("write entities");
+
+    let events_path = proj.join("lekalo/modules/planner/events.yaml");
+    let mut events: Value =
+        serde_json::from_str(&std::fs::read_to_string(&events_path).expect("events"))
+            .expect("events json");
+    let event_defs = events["definitions"].as_array_mut().expect("event defs");
+    for (id, desc) in [
+        ("planner.task_focused", "A task was focused directly"),
+        ("planner.task_extra", "An extra event emitted directly"),
+    ] {
+        event_defs.push(serde_json::json!({
+            "id": id,
+            "kind": "event",
+            "version": 1,
+            "description": desc,
+            "payload": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}]
+        }));
+    }
+    std::fs::write(
+        &events_path,
+        serde_json::to_string(&events).expect("serialize events"),
+    )
+    .expect("write events");
+
+    // Put events on direct `command.emits` (and remove `emits` from the effect)
+    // to prove `command.emits` alone drives canonical emit-event obligations.
+    let commands_path = proj.join("lekalo/modules/planner/commands.yaml");
+    let write_commands = |direct_emits: &[&str]| {
+        let doc = serde_json::json!({
+            "schema_version": "1.3.6",
+            "definitions": [
+                {
+                    "id": "planner.effect_task_created",
+                    "kind": "effect",
+                    "version": 1,
+                    "description": "Create a task record",
+                    "operation": "create",
+                    "entity": "planner.task"
+                },
+                {
+                    "id": "planner.focus_task",
+                    "kind": "command",
+                    "version": 1,
+                    "description": "Focus one task for a user",
+                    "derived_from": ["PLANNER-REQ-001"],
+                    "visibility": "module",
+                    "portability": "portable",
+                    "input": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}],
+                    "effects": ["planner.effect_task_created"],
+                    "emits": direct_emits
+                }
+            ]
+        });
+        std::fs::write(
+            &commands_path,
+            serde_json::to_string(&doc).expect("serialize commands"),
+        )
+        .expect("write commands");
+    };
+    write_commands(&["planner.task_created", "planner.task_focused"]);
+
+    let focus_fp = sandbox.fingerprint("src/focus.ts");
+    let queries_fp = sandbox.fingerprint("src/queries.ts");
+    let ids_fp = sandbox.fingerprint("src/ids.ts");
+
+    let build_decl = |schema_version: &str| {
+        serde_json::to_string(&serde_json::json!({
+            "schemaVersion": schema_version,
+            "adapter": {
+                "id": "lekalo-target-node-typescript",
+                "version": "1.3.6",
+                "digest": null
+            },
+            "project": "planner",
+            "revision": "sha256:675a7bbd6d9bcc80fb5193a6ec0c0cdb6ecbd838d1efea48d28e5b594c290b3e",
+            "symbols": [
+                {
+                    "id": "planner.focus_task",
+                    "kind": "command",
+                    "source": {"path": "src/focus.ts", "line": 13},
+                    "fingerprint": focus_fp,
+                    "signature": {
+                        "inputs": [{"name": "task_id", "type": "planner.task_id", "required": true}],
+                        "output": null,
+                        "reads": []
+                    },
+                    "effects": [
+                        {"kind": "create", "subject": "planner.task"},
+                        {"kind": "emit-event", "subject": "planner.task_created"},
+                        {"kind": "emit-event", "subject": "planner.task_focused"}
+                    ]
+                },
+                {
+                    "id": "planner.list_tasks",
+                    "kind": "query",
+                    "source": {"path": "src/queries.ts", "line": 14},
+                    "fingerprint": queries_fp,
+                    "signature": {
+                        "inputs": [],
+                        "output": "list(planner.task)",
+                        "reads": ["planner.task"]
+                    },
+                    "effects": []
+                },
+                {
+                    "id": "planner.count_focused",
+                    "kind": "query",
+                    "source": {"path": "src/queries.ts", "line": 1},
+                    "fingerprint": queries_fp,
+                    "signature": {
+                        "inputs": [],
+                        "output": "planner.task_state",
+                        "reads": ["planner.task"]
+                    },
+                    "effects": []
+                },
+                {
+                    "id": "planner.priority",
+                    "kind": "scalar",
+                    "source": {"path": "src/ids.ts", "line": 1},
+                    "fingerprint": ids_fp,
+                    "shape": {"base": "integer"}
+                }
+            ],
+            "artifacts": []
+        }))
+        .expect("serialize declaration")
+    };
+
+    // Both v1.3.6 and v0.4.0 declarations pass update + attach + check --module planner.
+    for (filename, schema_version) in [
+        ("decl-136.json", "lekalo/contracted-declaration/v1.3.6"),
+        ("decl-040.json", "lekalo/contracted-declaration/v0.4.0"),
+    ] {
+        std::fs::write(proj.join(filename), build_decl(schema_version)).expect("write decl");
+        let updated = sandbox.json(&[
+            "contract",
+            "update",
+            "--declaration",
+            &format!("proj/{filename}"),
+            "--project",
+            "proj",
+        ]);
+        assert_eq!(updated["status"], "valid", "{schema_version}: {updated}");
+    }
+
+    sandbox.json(&[
+        "contract",
+        "attach",
+        "planner.focus_task",
+        "--native-test",
+        "npm test -- focusTask",
+        "--project",
+        "proj",
+    ]);
+    sandbox.json(&[
+        "contract",
+        "attach",
+        "planner.list_tasks",
+        "--native-test",
+        "npm test -- listTasks",
+        "--project",
+        "proj",
+    ]);
+    sandbox.json(&[
+        "contract",
+        "attach",
+        "planner.count_focused",
+        "--native-test",
+        "npm test -- countFocused",
+        "--project",
+        "proj",
+    ]);
+
+    let clean = sandbox.json(&[
+        "contract",
+        "check",
+        "--module",
+        "planner",
+        "--project",
+        "proj",
+    ]);
+    assert_eq!(clean["status"], "valid", "{clean}");
+    assert_eq!(clean["conformant"], 4);
+
+    // Removing a direct command.emits event causes contracted.binding-drift (effects).
+    write_commands(&["planner.task_created"]);
+    let removed = sandbox.check_invalid();
+    assert!(
+        removed.iter().any(|(id, detail, symbol)| {
+            id == "contracted.binding-drift"
+                && detail == "effects"
+                && symbol == "planner.focus_task"
+        }),
+        "expected effects drift after removing command.emits: {removed:?}"
+    );
+
+    // Adding an undeclared direct command.emits event also causes contracted.binding-drift (effects).
+    write_commands(&[
+        "planner.task_created",
+        "planner.task_focused",
+        "planner.task_extra",
+    ]);
+    let added = sandbox.check_invalid();
+    assert!(
+        added.iter().any(|(id, detail, symbol)| {
+            id == "contracted.binding-drift"
+                && detail == "effects"
+                && symbol == "planner.focus_task"
+        }),
+        "expected effects drift after adding command.emits: {added:?}"
+    );
+}

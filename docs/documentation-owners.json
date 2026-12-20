@@ -3403,6 +3403,15 @@
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },
     {
+      "id": "contract:contracts/authorization.schema.v1.3.6.json",
+      "kind": "contract",
+      "source": "contracts/authorization.schema.v1.3.6.json",
+      "sourceDigest": "sha256:293e609878ed1c539c1dc577d3dce26177253bdeb680910bd9bb66f24df41cb3",
+      "owner": "docs/authorization.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
       "id": "contract:contracts/cache.schema.v0.2.16.json",
       "kind": "contract",
       "source": "contracts/cache.schema.v0.2.16.json",
@@ -3614,6 +3623,15 @@
       "kind": "contract",
       "source": "contracts/contracted-declaration.schema.v0.4.0.json",
       "sourceDigest": "sha256:14330dc2065e47ae4533a16fafec64fa6c85e8bd595f86aafc30965f6b27aaa5",
+      "owner": "docs/contracted-mode.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
+      "id": "contract:contracts/contracted-declaration.schema.v1.3.6.json",
+      "kind": "contract",
+      "source": "contracts/contracted-declaration.schema.v1.3.6.json",
+      "sourceDigest": "sha256:602bd9d791fade14eb30ee21163e0d68d54fd93ba9cdbed81265d0b3cc80ecc7",
       "owner": "docs/contracted-mode.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"

@@ -45,8 +45,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relative) => JSON.parse(readFileSync(resolve(root, relative), "utf8"));
 
 const schema = read("contracts/authorization.schema.v0.2.16.json");
+const schema136 = read("contracts/authorization.schema.v1.3.6.json");
 const ajv = new Ajv2020({ strict: true, allErrors: true });
 const validate = ajv.compile(schema);
+const validate136 = ajv.compile(schema136);
 
 const fail = (reason, detail) => {
   process.stderr.write(`${JSON.stringify({ ok: false, reason, detail }, null, 2)}\n`);
@@ -140,6 +142,41 @@ for (const name of goldens) {
   checkDocument(name, document);
   documents += 1;
   policies += document.policies.length;
+}
+
+// Issue #333: the additive 1.3.6 schema admits all registered Model
+// versions (0.2.16, 0.8.0, 1.3.6) and refuses unregistered versions or
+// mismatched contract identities.
+const sampleBase = read(join("tests/fixtures/authorization/golden", goldens[0]));
+for (const modelVersion of ["0.2.16", "0.8.0", "1.3.6"]) {
+  const doc136 = JSON.parse(JSON.stringify(sampleBase));
+  doc136.schema_version = "lekalo/authorization/v1.3.6";
+  doc136.identity = "dev.lekalo.authorization@1.3.6";
+  doc136.model_ref.schema_version = modelVersion;
+  for (const mapping of doc136.mappings ?? []) {
+    mapping.authorization_contract_ref = "dev.lekalo.authorization@1.3.6";
+  }
+  if (!validate136(doc136)) {
+    fail("schema-1.3.6-accept", `${modelVersion}: ${JSON.stringify(validate136.errors)}`);
+  }
+}
+{
+  const badModel = JSON.parse(JSON.stringify(sampleBase));
+  badModel.schema_version = "lekalo/authorization/v1.3.6";
+  badModel.identity = "dev.lekalo.authorization@1.3.6";
+  badModel.model_ref.schema_version = "9.9.9";
+  for (const mapping of badModel.mappings ?? []) {
+    mapping.authorization_contract_ref = "dev.lekalo.authorization@1.3.6";
+  }
+  if (validate136(badModel)) fail("schema-1.3.6-unknown-model", "9.9.9 must fail");
+
+  const badRef = JSON.parse(JSON.stringify(sampleBase));
+  badRef.schema_version = "lekalo/authorization/v1.3.6";
+  badRef.identity = "dev.lekalo.authorization@1.3.6";
+  badRef.model_ref.schema_version = "1.3.6";
+  if ((badRef.mappings ?? []).length > 0 && validate136(badRef)) {
+    fail("schema-1.3.6-mapping-ref", "mismatched authorization_contract_ref must fail");
+  }
 }
 
 // The evaluation vectors: expectations stay closed and every required

@@ -326,6 +326,12 @@ pub(super) fn canonical_members(project: &CompiledProject, id: &str) -> Option<C
                     }
                 }
             }
+            for emit in &command.emits {
+                effects.push(DeclaredEffect {
+                    kind: "emit-event".to_owned(),
+                    subject: emit.as_str().to_owned(),
+                });
+            }
             effects.sort();
             effects.dedup();
             CanonicalMembers {

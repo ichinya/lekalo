@@ -106,13 +106,75 @@ pub fn is_scope(value: &str) -> bool {
     }
 }
 
+/// Whether one lowercased path segment is valid in a read-only source path or
+/// read scope (issues #229, #332). Extends [`segment_ok`] with npm-style `@`
+/// tokens (such as `node_modules/@scope/pkg` or `logo@2x.png`) while keeping
+/// traversal, Windows reserved names, short names, escapes, and strict
+/// write-scope grammar untouched.
+fn read_segment_ok(segment: &str) -> bool {
+    if !segment.contains('@') {
+        return segment_ok(segment);
+    }
+    if segment.is_empty()
+        || segment.len() > MAX_SEGMENT_BYTES
+        || segment == "@"
+        || segment.contains("@@")
+        || segment.starts_with("@.")
+        || segment.starts_with("@-")
+        || segment.ends_with('.')
+        || segment.ends_with('@')
+    {
+        return false;
+    }
+    let replaced = segment.replace('@', "x");
+    let portable = if let Some(tail) = replaced.strip_prefix('.') {
+        format!("x{tail}")
+    } else {
+        replaced
+    };
+    if crate::project_fs::path_violation(&portable).is_some() {
+        return false;
+    }
+    let mut chars = segment.chars();
+    match chars.next() {
+        Some('@') => match chars.next() {
+            Some(second)
+                if second.is_ascii_lowercase() || second.is_ascii_digit() || second == '_' => {}
+            _ => return false,
+        },
+        Some(first)
+            if first.is_ascii_lowercase()
+                || first.is_ascii_digit()
+                || first == '.'
+                || first == '_' => {}
+        _ => return false,
+    }
+    segment.chars().all(|c| {
+        c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-' || c == '_' || c == '@'
+    })
+}
+
 /// Case is significant in source paths. Fold only for the portability check.
 pub fn is_read_path(path: &str) -> bool {
-    is_logical_path(&path.to_ascii_lowercase())
+    let lower = path.to_ascii_lowercase();
+    match segments(&lower) {
+        Some(parts) => parts.iter().all(|p| read_segment_ok(p)),
+        None => false,
+    }
 }
 
 pub fn is_read_scope(scope: &str) -> bool {
-    is_scope(&scope.to_ascii_lowercase())
+    let lower = scope.to_ascii_lowercase();
+    match segments(&lower) {
+        Some(parts) => match parts.split_last() {
+            Some((last, head)) => {
+                head.iter().all(|p| read_segment_ok(p))
+                    && ((*last == "**" && !head.is_empty()) || read_segment_ok(last))
+            }
+            None => false,
+        },
+        None => false,
+    }
 }
 
 pub fn read_scope_covers(scope: &str, path: &str) -> bool {
@@ -228,6 +290,62 @@ mod tests {
         assert!(!read_scope_covers("src/UI/**", "src/ui/Item.src"));
         assert!(!is_read_path("src/CON.src"));
         assert!(!is_read_path("src/../Item.src"));
+    }
+
+    #[test]
+    fn read_paths_admit_scoped_npm_segments_while_write_scopes_stay_strict() {
+        for path in [
+            "node_modules/@scope/pkg",
+            "node_modules/@scope/pkg/index.d.ts",
+            "node_modules/@Types/Node/fs.d.ts",
+            "node_modules/@my-org/my_pkg/dist/index.js",
+            "node_modules/@0x/core/index.ts",
+            "src/assets/logo@2x.png",
+            "node_modules/.pnpm/zod@3.23.8/node_modules/zod",
+        ] {
+            assert!(is_read_path(path), "expected read path accepted: {path}");
+            assert!(
+                !is_logical_path(path),
+                "logical/write path must stay strict: {path}"
+            );
+        }
+        assert!(is_read_scope("node_modules/@scope/pkg/**"));
+        assert!(is_read_scope("node_modules/@Types/React/**"));
+        assert!(!is_scope("node_modules/@scope/pkg/**"));
+        assert!(read_scope_covers(
+            "node_modules/@scope/pkg/**",
+            "node_modules/@scope/pkg/dist/index.d.ts"
+        ));
+        assert!(read_scope_covers(
+            "node_modules/**",
+            "node_modules/@scope/pkg/index.d.ts"
+        ));
+        assert!(!scope_covers(
+            "node_modules/**",
+            "node_modules/@scope/pkg/index.d.ts"
+        ));
+
+        for rejected in [
+            "node_modules/@/pkg",
+            "node_modules/@./pkg",
+            "node_modules/@../pkg",
+            "node_modules/@@scope/pkg",
+            "node_modules/@-bad/pkg",
+            "node_modules/@scope./pkg",
+            "node_modules/pkg@/index.ts",
+            "node_modules/@scope/../secret.ts",
+            "node_modules/@scope/CON.ts",
+            "node_modules/@scope/con.@ts",
+            "node_modules/@scope/a~1.ts",
+            "node_modules/@scope/a%2fb.ts",
+            "node_modules/@scope/bad$pkg",
+        ] {
+            assert!(
+                !is_read_path(rejected),
+                "malformed @ read path must reject: {rejected}"
+            );
+        }
+        assert!(!is_read_scope("node_modules/@/**"));
     }
 
     #[test]

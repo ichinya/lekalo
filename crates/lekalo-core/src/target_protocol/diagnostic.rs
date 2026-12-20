@@ -27,6 +27,39 @@ fn subject(raw: &str) -> crate::diagnostics::types::DataValue {
     ))
 }
 
+/// Whether a `target.scope-violation` detail comes from a host-walked
+/// project-relative snapshot path (safe to project into `diagnostic.source`)
+/// rather than an untrusted adapter-supplied scope string.
+fn is_host_snapshot_scope_detail(detail: &str) -> bool {
+    matches!(
+        detail,
+        "unverifiable-scope-segment"
+            | "unverifiable-scope-symlink"
+            | "unverifiable-scope-special"
+            | "unverifiable-scope-case"
+            | "unverifiable-scope-entry"
+    )
+}
+
+/// Bound and sanitize one host-observed logical path for `diagnostic.source`.
+fn bounded_host_logical_path(raw: &str) -> Option<String> {
+    if raw.is_empty() || raw.starts_with('/') || raw.starts_with('\\') {
+        return None;
+    }
+    let cleaned: String = raw.chars().filter(|c| !c.is_control()).collect();
+    if cleaned.is_empty() {
+        return None;
+    }
+    if cleaned.len() <= 512 {
+        return Some(cleaned);
+    }
+    let mut end = 512;
+    while !cleaned.is_char_boundary(end) {
+        end -= 1;
+    }
+    Some(cleaned[..end].to_owned())
+}
+
 /// Bounded information from a scan error. File paths come from the host snapshot.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ScanContext {
@@ -317,6 +350,18 @@ impl From<&TargetFailure> for DomainResult {
             }
         }
         let mut diagnostic = one(id, data);
+        if let TargetFailure::ScopeViolation { path, detail } = failure {
+            let safe_path = path
+                .as_deref()
+                .filter(|_| is_host_snapshot_scope_detail(detail))
+                .and_then(bounded_host_logical_path);
+            if let Some(safe_path) = safe_path {
+                diagnostic.source = Some(crate::diagnostics::SourceLocation {
+                    path: Some(safe_path),
+                    range: None,
+                });
+            }
+        }
         if let TargetFailure::OperationFailed { context, code, .. } = failure {
             if code == "profile-provenance-disposition" {
                 diagnostic.causes.push(cause(
@@ -474,5 +519,54 @@ mod tests {
         assert!(human.contains("/usr/bin/bwrap"), "got: {human}");
         assert!(human.contains("bubblewrap"), "got: {human}");
         assert!(human.contains("prlimit"), "got: {human}");
+    }
+
+    #[test]
+    fn host_snapshot_scope_violation_reports_logical_path_and_reason() {
+        let symlink_failure = TargetFailure::ScopeViolation {
+            path: Some("node_modules/.bin/tsc".into()),
+            detail: "unverifiable-scope-symlink",
+        };
+        let result = DomainResult::from(&symlink_failure);
+        assert_eq!(result.status(), Status::Denied);
+        assert_eq!(result.exit_code(), 3);
+        let envelope: serde_json::Value = serde_json::from_str(&result.to_json_string()).unwrap();
+        let diag = &envelope["diagnostics"][0];
+        assert_eq!(diag["code"], "LEK-TGT-005");
+        assert_eq!(diag["id"], "target.scope-violation");
+        assert_eq!(diag["source"]["path"], "node_modules/.bin/tsc");
+        assert_eq!(diag["data"]["detail"], "unverifiable-scope-symlink");
+        assert!(diag["data"]["path"]
+            .as_str()
+            .is_some_and(|p| p.starts_with("subject-")));
+        let human = result.to_human_string("lekalo");
+        assert!(human.contains("node_modules/.bin/tsc"), "got: {human}");
+        assert!(human.contains("unverifiable-scope-symlink"), "got: {human}");
+
+        let segment_failure = TargetFailure::ScopeViolation {
+            path: Some("node_modules/bad$pkg".into()),
+            detail: "unverifiable-scope-segment",
+        };
+        let seg_result = DomainResult::from(&segment_failure);
+        let seg_env: serde_json::Value =
+            serde_json::from_str(&seg_result.to_json_string()).unwrap();
+        assert_eq!(
+            seg_env["diagnostics"][0]["source"]["path"],
+            "node_modules/bad$pkg"
+        );
+        assert_eq!(
+            seg_env["diagnostics"][0]["data"]["detail"],
+            "unverifiable-scope-segment"
+        );
+
+        // Untrusted adapter-supplied grammar failures keep source omitted and never echo raw paths.
+        let untrusted = TargetFailure::ScopeViolation {
+            path: Some("C:/Users/private-secret/token".into()),
+            detail: "grammar",
+        };
+        let untrusted_json = DomainResult::from(&untrusted).to_json_string();
+        assert!(!untrusted_json.contains("private-secret"));
+        let untrusted_env: serde_json::Value = serde_json::from_str(&untrusted_json).unwrap();
+        assert!(untrusted_env["diagnostics"][0].get("source").is_none());
     }
 }

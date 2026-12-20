@@ -41,9 +41,12 @@ pub use version::{REGISTRY_DIR, REGISTRY_NAME};
 /// Maximum accepted declaration document bytes.
 pub const MAX_DECLARATION_BYTES: usize = version::MAX_REGISTRY_BYTES;
 
-/// The exact `schema_version` literal of an adapter declaration
-/// document.
+/// The frozen 0.4.0 `schemaVersion` literal of an adapter declaration document.
 pub const DECLARATION_SCHEMA_VERSION: &str = "lekalo/contracted-declaration/v0.4.0";
+
+/// The additive 1.3.6 `schemaVersion` literal of an adapter declaration
+/// document (adding `integer` to `shape.base` for Model 1.3.6).
+pub const DECLARATION_SCHEMA_VERSION_1_3_6: &str = "lekalo/contracted-declaration/v1.3.6";
 
 /// The loaded project context every contracted operation runs against.
 pub struct Context {
