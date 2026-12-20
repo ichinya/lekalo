@@ -25,7 +25,7 @@ use super::limits::{MAX_ENTRIES, MAX_TOTAL_PAYLOAD_BYTES};
 use super::path::{CacheHome, HomeFailure};
 use super::record::{Binding, PayloadField, PayloadValue, Record};
 use super::snapshot::{document_mirror, document_restore, normalized_digest};
-use super::sqlite::SqliteStore;
+use super::sqlite::{PendingWrite, SqliteStore};
 use super::StoreError;
 
 /// Per-run statistics for the cache tests and benchmark harnesses; never
@@ -101,6 +101,94 @@ impl Session {
         }
     }
 
+    /// Quarantine a store that failed integrity or returned `StoreError::Corrupt`
+    /// during runtime access, dropping the open connection first so rename
+    /// succeeds on Windows as well as Unix, then open a fresh store.
+    fn quarantine_and_reopen(&self) {
+        let Some(home) = self.home.as_ref() else {
+            return;
+        };
+        let mut store = self.store.borrow_mut();
+        // Close the open SQLite handle before moving the database and sidecars.
+        *store = None;
+        if home.quarantine_store(&SIDECARS).is_err() {
+            return;
+        }
+        let Ok(path) = home.database_path() else {
+            return;
+        };
+        *store = SqliteStore::open_create(&path).ok();
+    }
+
+    /// Persist a summary record (`ir`, `graph`, `effects`) only if absent,
+    /// avoiding write transactions on warm hits and quarantining on corruption.
+    fn persist_summary_if_absent(&self, record: &Record) {
+        self.ensure_store();
+        let key_digest = record.key.digest();
+        let corrupt = {
+            let store_cell = self.store.borrow();
+            let Some(store) = store_cell.as_ref() else {
+                return;
+            };
+            match store.contains(&key_digest) {
+                Ok(true) => return,
+                Ok(false) => {
+                    let pending = [PendingWrite {
+                        key_digest,
+                        record,
+                        snapshot: None,
+                    }];
+                    flush_writes(store, &pending)
+                }
+                Err(StoreError::Corrupt) => true,
+                Err(_) => return,
+            }
+        };
+        if corrupt {
+            self.quarantine_and_reopen();
+        }
+    }
+
+    /// Persist all newly decoded documents of one load run in a single atomic
+    /// SQLite transaction.
+    fn persist_parsed_batch(&self, documents: &[Document], decoded: &[(usize, String)]) {
+        if decoded.is_empty() {
+            return;
+        }
+        let mut owned: Vec<(Record, Record, Vec<u8>)> = Vec::with_capacity(decoded.len());
+        for (doc_index, raw_digest) in decoded {
+            let document = &documents[*doc_index];
+            owned.push(build_parsed_records(document, raw_digest));
+        }
+        let mut pending: Vec<PendingWrite<'_>> = Vec::with_capacity(owned.len() * 2);
+        for (source_record, parse_record, mirror_bytes) in &owned {
+            pending.push(PendingWrite {
+                key_digest: source_record.key.digest(),
+                record: source_record,
+                snapshot: None,
+            });
+            pending.push(PendingWrite {
+                key_digest: parse_record.key.digest(),
+                record: parse_record,
+                snapshot: Some(mirror_bytes.as_slice()),
+            });
+        }
+        let corrupt = {
+            let store_cell = self.store.borrow();
+            let Some(store) = store_cell.as_ref() else {
+                return;
+            };
+            flush_writes(store, &pending)
+        };
+        if corrupt {
+            self.quarantine_and_reopen();
+            let store_cell = self.store.borrow();
+            if let Some(store) = store_cell.as_ref() {
+                let _ = flush_writes(store, &pending);
+            }
+        }
+    }
+
     /// Whether the session has a usable store.
     pub fn is_active(&self) -> bool {
         self.store.borrow().is_some()
@@ -141,10 +229,9 @@ impl Session {
         graph: &crate::graph::DependencyGraph,
     ) {
         self.ensure_store();
-        let store_cell = self.store.borrow();
-        let Some(store) = store_cell.as_ref() else {
+        if !self.is_active() {
             return;
-        };
+        }
         let Ok(graph_bytes) = graph.to_canonical_json() else {
             return;
         };
@@ -181,17 +268,16 @@ impl Session {
             ),
         )
         .sealed();
-        put_if_absent(store, &record);
+        self.persist_summary_if_absent(&record);
     }
 
     /// Record the effect fragment: the canonical effect bytes keyed by the
     /// canonical graph digest. Best-effort; never fails the command.
     pub fn record_effects(&self, graph: &crate::effects::EffectGraph) {
         self.ensure_store();
-        let store_cell = self.store.borrow();
-        let Some(store) = store_cell.as_ref() else {
+        if !self.is_active() {
             return;
-        };
+        }
         let Ok(effect_bytes) = graph.to_canonical_json() else {
             return;
         };
@@ -228,7 +314,7 @@ impl Session {
             ),
         )
         .sealed();
-        put_if_absent(store, &record);
+        self.persist_summary_if_absent(&record);
     }
 
     fn record_ir(
@@ -238,10 +324,9 @@ impl Session {
         compilation: &crate::ir::Compilation,
     ) {
         self.ensure_store();
-        let store_cell = self.store.borrow();
-        let Some(store) = store_cell.as_ref() else {
+        if !self.is_active() {
             return;
-        };
+        }
         let key = Key::IrFragment {
             model_version: model_version.to_owned(),
             parsed_digests: parsed_digests.to_vec(),
@@ -256,7 +341,7 @@ impl Session {
             PayloadValue::new(ir_digest(compilation), Vec::new()),
         )
         .sealed();
-        put_if_absent(store, &record);
+        self.persist_summary_if_absent(&record);
     }
 
     /// The internal load with statistics and parsed key digests.
@@ -323,8 +408,6 @@ impl Session {
         // The structure gates have passed: now — and only now — the store
         // opens, so the cache never races the scan that governs its home.
         self.ensure_store();
-        let store_cell = self.store.borrow();
-        let store = store_cell.as_ref();
 
         // Phase 3: capability-safe enumeration and reads (the cache always
         // re-reads and re-hashes: content digests, never mtime).
@@ -347,7 +430,7 @@ impl Session {
         sources.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
 
         let mut diagnostics: Vec<Diagnostic> = Vec::new();
-        let mut read_sources: Vec<Source> = Vec::new();
+        let mut read_sources: Vec<(Source, DocKind)> = Vec::new();
         let mut total_bytes = 0usize;
         for (logical, kind) in &sources {
             let parent = logical
@@ -366,10 +449,13 @@ impl Session {
                         diagnostics.push(diagnostic);
                         break;
                     }
-                    read_sources.push(Source {
-                        logical_path: logical.clone(),
-                        bytes,
-                    });
+                    read_sources.push((
+                        Source {
+                            logical_path: logical.clone(),
+                            bytes,
+                        },
+                        *kind,
+                    ));
                 }
                 Ok(None) if *kind == DocKind::Symbol => {}
                 Ok(None) => {
@@ -404,45 +490,76 @@ impl Session {
 
         // Phases 3b/4 with the parsed-fragment seam: unchanged documents
         // are restored from the cache-owned snapshot; the rest decode
-        // exactly as the loader decodes them.
+        // exactly as the loader decodes them and flush together in one
+        // atomic SQLite transaction.
         let mut stats = LoadStats {
             sources: read_sources.len(),
             ..LoadStats::default()
         };
-        let mut parsed_documents: Vec<Document> = Vec::new();
-        let mut parsed_key_digests: Vec<String> = Vec::new();
+        let mut parsed_documents: Vec<Document> = Vec::with_capacity(read_sources.len());
+        let mut parsed_key_digests: Vec<String> = Vec::with_capacity(read_sources.len());
         let mut parse_diagnostics: Vec<Diagnostic> = Vec::new();
-        for source in &read_sources {
-            let raw_digest = sha256_digest(&source.bytes);
-            let kind = sources
-                .iter()
-                .find(|(logical, _)| *logical == source.logical_path)
-                .map(|(_, kind)| *kind)
-                .unwrap_or(DocKind::Symbol);
-            match restore_parsed(store, &source.logical_path, &raw_digest) {
-                Some(document) => {
-                    stats.restored += 1;
-                    parsed_documents.push(document);
-                }
-                None => {
-                    stats.decoded += 1;
-                    match crate::loader::decode_document_bytes(
-                        &source.logical_path,
-                        kind,
-                        &source.bytes,
-                    ) {
-                        Ok(document) => {
-                            store_parsed(store, &document, &raw_digest);
-                            parsed_documents.push(document);
+        let mut pending_to_store: Vec<(usize, String)> = Vec::new();
+        let mut saw_corrupt = false;
+        {
+            let store_cell = self.store.borrow();
+            let store = store_cell.as_ref();
+            for (source, kind) in &read_sources {
+                let raw_digest = sha256_digest(&source.bytes);
+                let parsed_key = Key::ParsedFragment {
+                    path: source.logical_path.clone(),
+                    raw_digest: raw_digest.clone(),
+                };
+                let key_digest = parsed_key.digest();
+                let outcome = if saw_corrupt {
+                    RestoreOutcome::Miss
+                } else {
+                    restore_parsed(store, &parsed_key, &key_digest)
+                };
+                match outcome {
+                    RestoreOutcome::Hit(document) => {
+                        stats.restored += 1;
+                        parsed_documents.push(document);
+                        parsed_key_digests.push(key_digest);
+                    }
+                    RestoreOutcome::Miss | RestoreOutcome::Corrupt => {
+                        if matches!(outcome, RestoreOutcome::Corrupt) {
+                            saw_corrupt = true;
                         }
-                        Err(mut errors) => {
-                            for diagnostic in errors.iter_mut() {
-                                if diagnostic.path.is_none() {
-                                    diagnostic.path = Some(source.logical_path.clone());
-                                }
+                        stats.decoded += 1;
+                        match crate::loader::decode_document_bytes(
+                            &source.logical_path,
+                            *kind,
+                            &source.bytes,
+                        ) {
+                            Ok(document) => {
+                                let doc_index = parsed_documents.len();
+                                parsed_documents.push(document);
+                                parsed_key_digests.push(key_digest);
+                                pending_to_store.push((doc_index, raw_digest));
                             }
-                            parse_diagnostics.extend(errors);
+                            Err(mut errors) => {
+                                for diagnostic in errors.iter_mut() {
+                                    if diagnostic.path.is_none() {
+                                        diagnostic.path = Some(source.logical_path.clone());
+                                    }
+                                }
+                                parse_diagnostics.extend(errors);
+                            }
                         }
+                    }
+                }
+            }
+        }
+        if saw_corrupt {
+            self.quarantine_and_reopen();
+            // After quarantine we have an empty store: persist every valid
+            // document from this run once the parse gate passes.
+            if parse_diagnostics.is_empty() {
+                pending_to_store.clear();
+                for (index, (source, _)) in read_sources.iter().enumerate() {
+                    if index < parsed_documents.len() {
+                        pending_to_store.push((index, sha256_digest(&source.bytes)));
                     }
                 }
             }
@@ -450,22 +567,9 @@ impl Session {
         if !parse_diagnostics.is_empty() {
             return failure(Status::Invalid, parse_diagnostics);
         }
+        self.persist_parsed_batch(&parsed_documents, &pending_to_store);
 
         // The parsed-fragment key digests, sorted: the IR fragment input.
-        for document in &parsed_documents {
-            let raw_digest = read_sources
-                .iter()
-                .find(|source| source.logical_path == document.path)
-                .map(|source| sha256_digest(&source.bytes))
-                .unwrap_or_default();
-            parsed_key_digests.push(
-                Key::ParsedFragment {
-                    path: document.path.clone(),
-                    raw_digest,
-                }
-                .digest(),
-            );
-        }
         parsed_key_digests.sort();
         parsed_key_digests.dedup();
         stats.parsed_key_digests = parsed_key_digests;
@@ -542,16 +646,22 @@ fn model_identity(model_version: &str) -> &'static str {
 
 /// Open the store, quarantining a globally corrupt database once; any
 /// other store unavailability degrades to `None` (full recompute).
+///
+/// Full-store `PRAGMA quick_check` runs on open only when an uncheckpointed
+/// `-wal` sidecar indicates an unclean shutdown (issue #207). Metadata
+/// corruption and unsupported schema versions are caught unconditionally by
+/// `open_create`; B-tree corruption encountered on reads/writes and periodic
+/// post-write checks also quarantine and rebuild the store.
 fn open_store(home: &CacheHome) -> Option<SqliteStore> {
     let Ok(path) = home.database_path() else {
         return None;
     };
     match SqliteStore::open_create(&path) {
         Ok(store) => {
-            if store.integrity_ok() {
-                let _ = store.evict(MAX_ENTRIES, MAX_TOTAL_PAYLOAD_BYTES);
+            if !store.needs_integrity_check() || store.integrity_ok() {
                 Some(store)
             } else {
+                drop(store);
                 home.quarantine_store(&SIDECARS).ok()?;
                 SqliteStore::open_create(&path).ok()
             }
@@ -564,6 +674,37 @@ fn open_store(home: &CacheHome) -> Option<SqliteStore> {
     }
 }
 
+/// Commit a batch of writes, running bounded eviction only when new entries
+/// were inserted and periodic `PRAGMA quick_check` when the write counter
+/// reaches `QUICK_CHECK_WRITE_INTERVAL`. Returns `true` when corruption was
+/// detected and the caller must quarantine and reopen the store.
+fn flush_writes(store: &SqliteStore, pending: &[PendingWrite<'_>]) -> bool {
+    match store.put_batch(pending) {
+        Ok(outcome) => {
+            if outcome.inserted > 0
+                && matches!(
+                    store.evict(MAX_ENTRIES, MAX_TOTAL_PAYLOAD_BYTES),
+                    Err(StoreError::Corrupt)
+                )
+            {
+                return true;
+            }
+            if outcome.integrity_check_due {
+                if store.integrity_ok() {
+                    if matches!(store.reset_writes_since_check(), Err(StoreError::Corrupt)) {
+                        return true;
+                    }
+                } else {
+                    return true;
+                }
+            }
+            false
+        }
+        Err(StoreError::Corrupt) => true,
+        Err(_) => false,
+    }
+}
+
 /// The database file and its journal sidecars, quarantine candidates all.
 const SIDECARS: [&str; 3] = [
     ".lekalo/cache/cache.sqlite",
@@ -571,46 +712,55 @@ const SIDECARS: [&str; 3] = [
     ".lekalo/cache/cache.sqlite-shm",
 ];
 
-/// Restore one parsed fragment; every validation failure is a miss.
-fn restore_parsed(store: Option<&SqliteStore>, path: &str, raw_digest: &str) -> Option<Document> {
-    let store = store?;
-    let key = Key::ParsedFragment {
-        path: path.to_owned(),
-        raw_digest: raw_digest.to_owned(),
+enum RestoreOutcome {
+    Hit(Document),
+    Miss,
+    Corrupt,
+}
+
+/// Restore one parsed fragment; validation failures demote to a miss while
+/// SQLite-level `StoreError::Corrupt` signals whole-store quarantine.
+fn restore_parsed(store: Option<&SqliteStore>, key: &Key, key_digest: &str) -> RestoreOutcome {
+    let Some(store) = store else {
+        return RestoreOutcome::Miss;
     };
     if !key.is_well_formed() {
-        return None;
+        return RestoreOutcome::Miss;
     }
-    let key_digest = key.digest();
-    let Ok(Some(entry)) = store.get(&key_digest) else {
-        return None;
+    let entry = match store.get(key_digest) {
+        Ok(Some(entry)) => entry,
+        Ok(None) => return RestoreOutcome::Miss,
+        Err(StoreError::Corrupt) => return RestoreOutcome::Corrupt,
+        Err(_) => return RestoreOutcome::Miss,
     };
     if sha256_digest(&entry.payload) != entry.payload_digest {
-        return None;
+        return RestoreOutcome::Miss;
     }
     if entry.record_kind != RecordKind::ParsedFragment.as_str() {
-        return None;
+        return RestoreOutcome::Miss;
     }
-    if entry.key_bytes != canonical_bytes(&key) {
-        return None;
+    if entry.key_bytes != canonical_bytes(key) {
+        return RestoreOutcome::Miss;
     }
     // The summary payload must bind the snapshot bytes exactly.
     let Ok(summary) = serde_json::from_slice::<super::record::PayloadValue>(&entry.payload) else {
-        return None;
+        return RestoreOutcome::Miss;
     };
-    let snapshot = entry.snapshot.as_deref()?;
+    let Some(snapshot) = entry.snapshot.as_deref() else {
+        return RestoreOutcome::Miss;
+    };
     if sha256_digest(snapshot) != summary.digest {
-        return None;
+        return RestoreOutcome::Miss;
     }
     let Ok(mirror) = serde_json::from_slice::<super::snapshot::DocumentMirror>(snapshot) else {
-        return None;
+        return RestoreOutcome::Miss;
     };
-    Some(document_restore(mirror))
+    RestoreOutcome::Hit(document_restore(mirror))
 }
 
-/// Store one freshly decoded parsed fragment plus its source record.
-pub(crate) fn store_parsed(store: Option<&SqliteStore>, document: &Document, raw_digest: &str) {
-    let Some(store) = store else { return };
+/// Build the source and parsed-fragment records plus snapshot bytes for one
+/// freshly decoded document.
+fn build_parsed_records(document: &Document, raw_digest: &str) -> (Record, Record, Vec<u8>) {
     let mirror = document_mirror(document);
     let normalized = normalized_digest(document);
     let mirror_bytes = serde_json::to_vec(&mirror).expect("document mirror serializes");
@@ -634,7 +784,6 @@ pub(crate) fn store_parsed(store: Option<&SqliteStore>, document: &Document, raw
         ),
     )
     .sealed();
-    put_if_absent(store, &source_record);
 
     // The parsed-fragment record: the snapshot is the payload value's
     // bound producer snapshot; the `input` edge targets the source record.
@@ -660,8 +809,9 @@ pub(crate) fn store_parsed(store: Option<&SqliteStore>, document: &Document, raw
         &normalized,
     ))
     .sealed();
-    let _ = store.put(&record.key.digest(), &record, Some(&mirror_bytes));
+    (source_record, record, mirror_bytes)
 }
+
 /// The source record's key digest (the dependency edge target).
 fn source_record_key_digest(path: &str, raw_digest: &str, normalized_digest: &str) -> String {
     Key::Source {
@@ -670,11 +820,6 @@ fn source_record_key_digest(path: &str, raw_digest: &str, normalized_digest: &st
         normalized_digest: normalized_digest.to_owned(),
     }
     .digest()
-}
-
-/// Idempotent put for summary records (no snapshot bytes).
-fn put_if_absent(store: &SqliteStore, record: &Record) {
-    let _ = store.put(&record.key.digest(), record, None);
 }
 
 /// Map a structure outcome onto the accepted failure classes exactly as

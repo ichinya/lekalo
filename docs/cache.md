@@ -129,15 +129,19 @@ remain issue #92's surface.
 
 ## Guarantees and limits
 
-- Atomic commit per record; readers never observe half a record or half
-  an edge set. A crash leaves either the previous or the new state.
+- Atomic commit per load batch or summary write; readers never observe
+  half a record or half an edge set. A crash leaves either the previous
+  or the new state.
 - Per-record digest validation demotes a bad entry to a miss; global
-  corruption quarantines the whole database file under
+  corruption (detected via open-time metadata validation, unclean-WAL
+  `PRAGMA quick_check`, periodic post-write `PRAGMA quick_check`, explicit
+  `cache status`/`doctor` checks, or any runtime `SQLITE_CORRUPT` read/write
+  error) quarantines the whole database file under
   `.lekalo/cache/quarantine/` (bounded, never overwriting) and recreates
   an empty store.
-- Eviction is deterministic and non-semantic: frozen retention classes
-  (opaque-reference kinds first, `source` last), payload-size then key
-  digest tie-break, no wall-clock LRU.
+- Eviction runs after writes that insert new entries and is deterministic
+  and non-semantic: frozen retention classes (opaque-reference kinds first,
+  `source` last), payload-size then key digest tie-break, no wall-clock LRU.
 - Bounded before allocation: path lengths, record and payload sizes,
   entry and edge counts, quarantine items, lock wait.
 - Cache payloads are local-private: typed ids, logical paths, bounded
