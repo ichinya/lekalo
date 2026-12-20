@@ -308,7 +308,7 @@ mod tests {
                 base: crate::ir::ScalarBase::Integer,
             })],
         };
-        let expr = TypeExpr::Ref(crate::error_contract::id::ErrorId::parse("game.rubles").unwrap());
+        let expr = TypeExpr::Ref(crate::error_contract::id::ErrorId::new("game.rubles").unwrap());
         assert!(FieldValue::Count(42).fits(&expr, &project));
         assert!(!FieldValue::Text("42".to_owned()).fits(&expr, &project));
         assert!(!FieldValue::Flag(true).fits(&expr, &project));
