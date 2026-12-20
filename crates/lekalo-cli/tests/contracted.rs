@@ -855,6 +855,18 @@ fn model_1_3_6_direct_command_emits_and_integer_scalar_conform_and_detect_drift(
                     "effects": []
                 },
                 {
+                    "id": "planner.count_focused",
+                    "kind": "query",
+                    "source": {"path": "src/queries.ts", "line": 1},
+                    "fingerprint": queries_fp,
+                    "signature": {
+                        "inputs": [],
+                        "output": "planner.task_state",
+                        "reads": ["planner.task"]
+                    },
+                    "effects": []
+                },
+                {
                     "id": "planner.priority",
                     "kind": "scalar",
                     "source": {"path": "src/ids.ts", "line": 1},
@@ -902,6 +914,15 @@ fn model_1_3_6_direct_command_emits_and_integer_scalar_conform_and_detect_drift(
         "--project",
         "proj",
     ]);
+    sandbox.json(&[
+        "contract",
+        "attach",
+        "planner.count_focused",
+        "--native-test",
+        "npm test -- countFocused",
+        "--project",
+        "proj",
+    ]);
 
     let clean = sandbox.json(&[
         "contract",
@@ -912,7 +933,7 @@ fn model_1_3_6_direct_command_emits_and_integer_scalar_conform_and_detect_drift(
         "proj",
     ]);
     assert_eq!(clean["status"], "valid", "{clean}");
-    assert_eq!(clean["conformant"], 3);
+    assert_eq!(clean["conformant"], 4);
 
     // Removing a direct command.emits event causes contracted.binding-drift (effects).
     write_commands(&["planner.task_created"]);
