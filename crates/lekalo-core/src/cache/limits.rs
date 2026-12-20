@@ -16,3 +16,9 @@ pub(crate) const MAX_QUARANTINE_ITEMS: usize = 8;
 
 /// The bounded SQLite busy timeout for the single writer (milliseconds).
 pub(crate) const LOCK_WAIT_MILLIS: u64 = 5_000;
+
+/// Number of write commits between periodic full-store `PRAGMA quick_check`
+/// passes (issue #207). Unclean WAL sidecars and runtime `SQLITE_CORRUPT`
+/// errors trigger immediate verification and quarantine regardless of this
+/// interval.
+pub(crate) const QUICK_CHECK_WRITE_INTERVAL: u64 = 16;

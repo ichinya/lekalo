@@ -591,3 +591,162 @@ fn the_health_fixture_matches_the_closed_projection_vocabulary() {
     ];
     assert!(states.contains(&value["state"].as_str().expect("state")));
 }
+
+#[test]
+fn corrupted_entries_page_is_detected_quarantined_and_rebuilt() {
+    let root = temp_case("corrupt-entries-page");
+    copy_dir(&fixture(THREE_MODULES), &root);
+    let selection = selection_for(&root);
+    let expected = crate::loader::run(&selection, false).to_json_string();
+
+    // Populate a healthy store, then close it cleanly (no WAL sidecar).
+    {
+        let session = Session::open(&selection, false).expect("session opens");
+        let _ = session.load_model(&selection).expect("initial load");
+    }
+
+    let db_path = root.join(".lekalo/cache/cache.sqlite");
+    // Corrupt the entries B-tree pages while keeping page 1 + cache_meta
+    // valid: flip bytes in the second half of the database file so SQLite
+    // returns SQLITE_CORRUPT when reading `entries`.
+    let mut bytes = std::fs::read(&db_path).expect("read db");
+    let page_size = u16::from_be_bytes([bytes[16], bytes[17]]) as usize;
+    let page_size = if page_size == 1 { 65536 } else { page_size };
+    assert!(
+        bytes.len() >= page_size * 3,
+        "expected multi-page database, got {} bytes (page_size={page_size})",
+        bytes.len()
+    );
+    // Corrupt pages 3+ (entries/dependencies B-trees) while keeping page 1
+    // (sqlite_master) and page 2 (cache_meta) intact, so `open_create` passes
+    // its metadata check and runtime `get()` hits `SQLITE_CORRUPT`.
+    let corrupt_start = page_size * 2;
+    for byte in &mut bytes[corrupt_start..] {
+        *byte ^= 0xFF;
+    }
+    std::fs::write(&db_path, &bytes).expect("write corrupt db");
+    // Ensure no WAL sidecar exists so we specifically prove runtime read-time
+    // detection and quarantine (not only WAL-triggered open checks).
+    let _ = std::fs::remove_file(root.join(".lekalo/cache/cache.sqlite-wal"));
+    let _ = std::fs::remove_file(root.join(".lekalo/cache/cache.sqlite-shm"));
+
+    let session = Session::open(&selection, false).expect("session opens");
+    let model = session
+        .load_model(&selection)
+        .expect("recomputes and rebuilds after quarantine");
+    assert_eq!(
+        crate::loader::render_model_envelope(&model, false).to_json_string(),
+        expected,
+        "output after corruption recovery is byte-identical"
+    );
+    assert!(session.is_active(), "rebuilt store is active");
+    let quarantine = root.join(".lekalo/cache/quarantine");
+    let items = std::fs::read_dir(&quarantine)
+        .expect("quarantine dir exists")
+        .count();
+    assert!(items >= 1, "corrupt store was moved to quarantine");
+    let status = crate::cache::status(&selection).to_json_string();
+    assert!(status.contains("\"state\":\"ok\""), "{status}");
+}
+
+#[test]
+fn unclean_wal_with_corrupt_store_triggers_open_time_quick_check_and_quarantine() {
+    let root = temp_case("corrupt-unclean-wal");
+    copy_dir(&fixture(THREE_MODULES), &root);
+    let selection = selection_for(&root);
+    let expected = crate::loader::run(&selection, false).to_json_string();
+
+    {
+        let session = Session::open(&selection, false).expect("session opens");
+        let _ = session.load_model(&selection).expect("initial load");
+    }
+
+    let db_path = root.join(".lekalo/cache/cache.sqlite");
+    let mut bytes = std::fs::read(&db_path).expect("read db");
+    let page_size = u16::from_be_bytes([bytes[16], bytes[17]]) as usize;
+    let page_size = if page_size == 1 { 65536 } else { page_size };
+    let last_page = bytes.len() - page_size;
+    for byte in &mut bytes[last_page..] {
+        *byte ^= 0xA5;
+    }
+    std::fs::write(&db_path, &bytes).expect("write corrupt db");
+    // Simulate crash residue with a non-empty WAL sidecar.
+    std::fs::write(
+        root.join(".lekalo/cache/cache.sqlite-wal"),
+        vec![0x5Au8; 64],
+    )
+    .expect("write wal residue");
+
+    let session = Session::open(&selection, false).expect("session opens");
+    let model = session
+        .load_model(&selection)
+        .expect("quarantines on open and rebuilds");
+    assert_eq!(
+        crate::loader::render_model_envelope(&model, false).to_json_string(),
+        expected
+    );
+    assert!(session.is_active());
+    let quarantine = root.join(".lekalo/cache/quarantine");
+    let items = std::fs::read_dir(&quarantine)
+        .expect("quarantine dir exists")
+        .count();
+    assert!(items >= 1, "corrupt store and sidecar quarantined on open");
+    let status = crate::cache::status(&selection).to_json_string();
+    assert!(status.contains("\"state\":\"ok\""), "{status}");
+}
+
+#[test]
+fn periodic_write_counter_and_single_query_eviction_work() {
+    let root = temp_case("periodic-evict");
+    let home = CacheHome::resolve(&root).expect("home");
+    let path = home.database_path().expect("db path");
+    let store = SqliteStore::open_create(&path).expect("store opens");
+
+    let mut triggered = false;
+    for index in 0..crate::cache::limits::QUICK_CHECK_WRITE_INTERVAL {
+        let key = crate::cache::key::Key::Source {
+            path: format!("lekalo/modules/m{index}/module.yaml"),
+            raw_digest: crate::cache::canonical::sha256_digest(format!("raw-{index}").as_bytes()),
+            normalized_digest: crate::cache::canonical::sha256_digest(
+                format!("norm-{index}").as_bytes(),
+            ),
+        };
+        let record = crate::cache::record::Record::new(
+            crate::cache::key::RecordKind::Source,
+            key,
+            crate::cache::record::Binding::pipeline(),
+            crate::cache::record::PayloadValue::new(
+                crate::cache::canonical::sha256_digest(format!("norm-{index}").as_bytes()),
+                Vec::new(),
+            ),
+        )
+        .sealed();
+        let outcome = store
+            .put_batch(&[crate::cache::sqlite::PendingWrite {
+                key_digest: record.key.digest(),
+                record: &record,
+                snapshot: None,
+            }])
+            .expect("put_batch");
+        assert_eq!(outcome.inserted, 1);
+        if outcome.integrity_check_due {
+            triggered = true;
+        }
+    }
+    assert!(
+        triggered,
+        "periodic quick_check must become due after QUICK_CHECK_WRITE_INTERVAL commits"
+    );
+    assert!(store.integrity_ok());
+    store.reset_writes_since_check().expect("reset counter");
+
+    let total = crate::cache::limits::QUICK_CHECK_WRITE_INTERVAL as usize;
+    let removed = store
+        .evict(4, crate::cache::limits::MAX_TOTAL_PAYLOAD_BYTES)
+        .expect("evict by entry count");
+    assert_eq!(removed, total - 4);
+    let counts = store.record_counts().expect("counts");
+    assert_eq!(counts, vec![(crate::cache::key::RecordKind::Source, 4)]);
+    let removed_bytes = store.evict(4, 1).expect("evict by byte bound");
+    assert_eq!(removed_bytes, 4);
+}

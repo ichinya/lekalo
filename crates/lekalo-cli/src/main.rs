@@ -2975,8 +2975,8 @@ fn runtime() -> u8 {
             Commands::Native { command } => return native_execution::run(*command, json_requested),
             Commands::Install { command } => install_prompt::run(command),
             Commands::Nfr { command } => run_nfr(command),
-            Commands::Classification { command } => run_classification(command),
-            Commands::Dataflow { command } => run_dataflow(command),
+            Commands::Classification { command } => run_classification(command, cli.no_cache),
+            Commands::Dataflow { command } => run_dataflow(command, cli.no_cache),
             Commands::Init {
                 runtime,
                 target_version,
@@ -7822,9 +7822,10 @@ fn check_model_custody(
 fn engine_backend_provenance(
     selection: &LoadSelection,
     composition_dir: &std::path::Path,
+    no_cache: bool,
 ) -> BTreeMap<String, lekalo_core::worklog_changelog::BackendProvenance> {
     let mut provenance = BTreeMap::new();
-    let Ok((_, compilation)) = lekalo_core::cache::load_compiled(selection, false) else {
+    let Ok((_, compilation)) = lekalo_core::cache::load_compiled(selection, no_cache) else {
         return provenance;
     };
     // The native lane rides the fixture root beside the composition's
@@ -8259,7 +8260,8 @@ fn run_pilot(command: PilotCommands, no_cache: bool) -> DomainResult {
             // Backend provenance: the engine's own rendering of the
             // native lane bytes is the provenance receipt every bound
             // backend identity/digest must equal.
-            let declared_backends = engine_backend_provenance(&selection, &composition_dir);
+            let declared_backends =
+                engine_backend_provenance(&selection, &composition_dir, no_cache);
             // The trusted execution receipts and the expected
             // consumer witnesses of the committed oracle: the engine
             // executes the lanes itself, so admission can never
@@ -13545,6 +13547,7 @@ fn read_document(path: &str) -> Result<Vec<u8>, DomainResult> {
 /// the shared loader seam with the same cache semantics as validate.
 fn load_compiled_for(
     project: &Option<String>,
+    no_cache: bool,
 ) -> Result<(String, lekalo_core::ir::Compilation), DomainResult> {
     let selection = LoadSelection {
         project: project
@@ -13552,7 +13555,7 @@ fn load_compiled_for(
             .or_else(|| std::env::var("LEKALO_PROJECT").ok()),
     };
     #[allow(clippy::question_mark)] // DomainResult is not an error type
-    let (model, compilation) = match lekalo_core::cache::load_compiled(&selection, false) {
+    let (model, compilation) = match lekalo_core::cache::load_compiled(&selection, no_cache) {
         Err(result) => return Err(result),
         Ok(pair) => pair,
     };
@@ -13598,7 +13601,7 @@ fn parse_classification_pair(
 /// Run one `classification` subcommand (issue #87): validate or
 /// inspect. The core owns every decision; this binary reads the two
 /// documents, renders, and maps exits.
-fn run_classification(command: ClassificationCommands) -> DomainResult {
+fn run_classification(command: ClassificationCommands, no_cache: bool) -> DomainResult {
     match command {
         ClassificationCommands::Validate {
             attachment,
@@ -13610,7 +13613,7 @@ fn run_classification(command: ClassificationCommands) -> DomainResult {
                 Err(result) => return result,
                 Ok(resolved) => resolved,
             };
-            let (model_json, compilation) = match load_compiled_for(&project) {
+            let (model_json, compilation) = match load_compiled_for(&project, no_cache) {
                 Err(result) => return result,
                 Ok(pair) => pair,
             };
@@ -13647,7 +13650,7 @@ fn run_classification(command: ClassificationCommands) -> DomainResult {
                 Err(result) => return result,
                 Ok(resolved) => resolved,
             };
-            let (model_json, compilation) = match load_compiled_for(&project) {
+            let (model_json, compilation) = match load_compiled_for(&project, no_cache) {
                 Err(result) => return result,
                 Ok(pair) => pair,
             };
@@ -13950,7 +13953,7 @@ fn run_privacy_redact(payload_path: &str, repository: Option<&str>, terms: &[Str
     0
 }
 
-fn run_dataflow(command: DataflowCommands) -> DomainResult {
+fn run_dataflow(command: DataflowCommands, no_cache: bool) -> DomainResult {
     match command {
         DataflowCommands::Report {
             attachment,
@@ -13963,7 +13966,7 @@ fn run_dataflow(command: DataflowCommands) -> DomainResult {
                 Err(result) => return result,
                 Ok(resolved) => resolved,
             };
-            let (model_json, compilation) = match load_compiled_for(&project) {
+            let (model_json, compilation) = match load_compiled_for(&project, no_cache) {
                 Err(result) => return result,
                 Ok(pair) => pair,
             };
