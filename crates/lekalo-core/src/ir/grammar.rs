@@ -68,8 +68,8 @@ pub(crate) fn is_requirement_id(text: &str) -> bool {
 #[doc(hidden)]
 pub fn is_symbol_id(version: ModelVersion, text: &str) -> bool {
     match version {
-        // Both accepted versions share the symbol-ID grammar.
-        ModelVersion::Current | ModelVersion::Successor => {
+        // All accepted versions share the symbol-ID grammar.
+        ModelVersion::Current | ModelVersion::Successor | ModelVersion::V1_3_6 => {
             if !(3..=191).contains(&text.chars().count()) {
                 return false;
             }
@@ -85,7 +85,7 @@ pub fn is_symbol_id(version: ModelVersion, text: &str) -> bool {
 /// exactly one `segment`.
 pub(crate) fn is_project_id(version: ModelVersion, text: &str) -> bool {
     match version {
-        ModelVersion::Current | ModelVersion::Successor => is_segment(text),
+        ModelVersion::Current | ModelVersion::Successor | ModelVersion::V1_3_6 => is_segment(text),
     }
 }
 

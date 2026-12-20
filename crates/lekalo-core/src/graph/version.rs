@@ -29,6 +29,15 @@ pub const SUCCESSOR_IDENTITY: &str = "dev.lekalo.graph@0.8.0";
 /// The exact wire discriminator compiled from Model 0.8.0 sources.
 pub const SUCCESSOR_SCHEMA_VERSION: &str = "lekalo/graph/v0.8.0";
 
+/// The exact graph contract version compiled from Model 1.3.6 sources.
+pub const V1_3_6_VERSION: &str = "1.3.6";
+
+/// The exact contract identity compiled from Model 1.3.6 sources.
+pub const V1_3_6_IDENTITY: &str = "dev.lekalo.graph@1.3.6";
+
+/// The exact wire discriminator compiled from Model 1.3.6 sources.
+pub const V1_3_6_SCHEMA_VERSION: &str = "lekalo/graph/v1.3.6";
+
 /// The exact contract identity of one graph: the graph contract version
 /// follows the exact source Model version it was built from, exactly
 /// like the IR family it is compiled over.
@@ -36,6 +45,7 @@ pub const fn identity_for(version: crate::loader::ModelVersion) -> &'static str 
     match version {
         crate::loader::ModelVersion::Current => IDENTITY,
         crate::loader::ModelVersion::Successor => SUCCESSOR_IDENTITY,
+        crate::loader::ModelVersion::V1_3_6 => V1_3_6_IDENTITY,
     }
 }
 
@@ -44,6 +54,7 @@ pub const fn schema_version_for(version: crate::loader::ModelVersion) -> &'stati
     match version {
         crate::loader::ModelVersion::Current => SCHEMA_VERSION,
         crate::loader::ModelVersion::Successor => SUCCESSOR_SCHEMA_VERSION,
+        crate::loader::ModelVersion::V1_3_6 => V1_3_6_SCHEMA_VERSION,
     }
 }
 
@@ -93,6 +104,14 @@ mod tests {
         assert_eq!(
             identity_for(crate::loader::ModelVersion::Successor),
             SUCCESSOR_IDENTITY
+        );
+        assert_eq!(
+            identity_for(crate::loader::ModelVersion::V1_3_6),
+            V1_3_6_IDENTITY
+        );
+        assert_eq!(
+            schema_version_for(crate::loader::ModelVersion::V1_3_6),
+            V1_3_6_SCHEMA_VERSION
         );
     }
 

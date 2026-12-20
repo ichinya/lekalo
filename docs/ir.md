@@ -29,6 +29,10 @@ the CLI: `loader::normalize_model` + `ir::compile`.
 
 ## Contract identity
 
+Model 1.3.6 sources produce `dev.lekalo.ir@1.3.6` with the closed
+[1.3.6 schema](../contracts/ir.schema.v1.3.6.json), extending the 0.8.0
+representation with the exact integer scalar base (`base: "integer"`).
+
 Model 0.8.0 sources produce `dev.lekalo.ir@0.8.0`, with the corresponding
 closed [successor schema](../contracts/ir.schema.v0.8.0.json). Its optional
 extensions include entity relations/secondary uniqueness, field defaults,

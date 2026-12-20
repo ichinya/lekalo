@@ -120,6 +120,13 @@ impl CompiledProject {
             _ => false,
         })
     }
+
+    /// Whether a Model 1.3.6+ project declares any `base: integer` scalar.
+    pub fn has_integer_scalars(&self) -> bool {
+        self.definitions
+            .iter()
+            .any(|d| matches!(d, Definition::Scalar(s) if s.base == ScalarBase::Integer))
+    }
 }
 
 /// Compile the loader aggregate into typed IR.
@@ -369,6 +376,7 @@ impl EnumValue {
 pub enum ScalarBase {
     String,
     Number,
+    Integer,
     Boolean,
     Date,
     Datetime,
@@ -381,6 +389,7 @@ impl ScalarBase {
         match self {
             Self::String => "string",
             Self::Number => "number",
+            Self::Integer => "integer",
             Self::Boolean => "boolean",
             Self::Date => "date",
             Self::Datetime => "datetime",

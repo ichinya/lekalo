@@ -7,7 +7,7 @@ use std::process::{Command, Output};
 /// The versioning fixture root holding the golden projection.
 const GOLDEN: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../tests/fixtures/versioning/compatibility.product-1.3.1.golden.json"
+    "/../../tests/fixtures/versioning/compatibility.product-1.3.6.golden.json"
 );
 
 fn lekalo(args: &[&str]) -> Output {
@@ -52,7 +52,7 @@ fn human_projection_is_one_stable_line() {
     assert!(output.stderr.is_empty());
     assert_eq!(
         stdout_text(&output),
-        "compatibility: model current 0.8.0 (0.2.16..0.8.0), ir current 0.8.0, \
+        "compatibility: model current 1.3.6 (0.2.16..1.3.6), ir current 1.3.6, \
          protocol current 0.3.2\n"
     );
 }
@@ -64,16 +64,16 @@ fn the_projection_reports_exactly_the_three_families_in_order() {
     let value: serde_json::Value =
         serde_json::from_str(stdout_text(&output).trim()).expect("envelope parses");
     assert_eq!(value["status"], "valid");
-    assert_eq!(value["registryVersion"], "1.3.1");
+    assert_eq!(value["registryVersion"], "1.3.6");
     let families = value["families"].as_array().expect("families array");
     assert_eq!(families.len(), 3);
     assert_eq!(families[0]["family"], "model");
-    assert_eq!(families[0]["current"], "0.8.0");
+    assert_eq!(families[0]["current"], "1.3.6");
     assert_eq!(families[0]["min"], "0.2.16");
-    assert_eq!(families[0]["max"], "0.8.0");
+    assert_eq!(families[0]["max"], "1.3.6");
     assert_eq!(families[0]["versions"][0]["state"], "supported");
     assert_eq!(families[1]["family"], "ir");
-    assert_eq!(families[1]["current"], "0.8.0");
+    assert_eq!(families[1]["current"], "1.3.6");
     assert_eq!(families[2]["family"], "protocol");
     assert_eq!(families[2]["current"], "0.3.2");
     assert_eq!(families[2]["versions"].as_array().map(Vec::len), Some(10));

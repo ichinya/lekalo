@@ -65,7 +65,9 @@ impl FieldValue {
         };
         match definition {
             crate::ir::Definition::Scalar(scalar) => match scalar.base {
-                crate::ir::ScalarBase::Number => matches!(self, Self::Count(_)),
+                crate::ir::ScalarBase::Number | crate::ir::ScalarBase::Integer => {
+                    matches!(self, Self::Count(_))
+                }
                 crate::ir::ScalarBase::Boolean => matches!(self, Self::Flag(_)),
                 _ => matches!(self, Self::Text(text) if text.len() <= TEXT_LIMIT),
             },
@@ -285,5 +287,31 @@ mod tests {
             failure.detail().len(),
             crate::error_contract::version::TOKEN_BYTES
         );
+    }
+
+    #[test]
+    fn integer_scalar_fits_count_only() {
+        let project = CompiledProject {
+            model_version: crate::loader::ModelVersion::V1_3_6,
+            project: None,
+            modules: Vec::new(),
+            definitions: vec![crate::ir::Definition::Scalar(crate::ir::ScalarDef {
+                id: crate::ir::SymbolId::of("game.rubles"),
+                common: crate::ir::Common {
+                    version: 1,
+                    description: None,
+                    derived_from: Vec::new(),
+                    visibility: None,
+                    portability: None,
+                    renamed_from: Vec::new(),
+                },
+                base: crate::ir::ScalarBase::Integer,
+            })],
+        };
+        let expr =
+            TypeExpr::Ref(crate::error_contract::id::SemanticId::parse("game.rubles").unwrap());
+        assert!(FieldValue::Count(42).fits(&expr, &project));
+        assert!(!FieldValue::Text("42".to_owned()).fits(&expr, &project));
+        assert!(!FieldValue::Flag(true).fits(&expr, &project));
     }
 }

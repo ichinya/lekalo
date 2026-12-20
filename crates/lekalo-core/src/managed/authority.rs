@@ -918,7 +918,7 @@ fn scalar_matches(value: &super::wire::Scalar, spelling: &str) -> bool {
         "string" | "date" | "datetime" | "uuid" | "uri" => {
             matches!(value, super::wire::Scalar::Text(_))
         }
-        "number" => matches!(value, super::wire::Scalar::Count(_)),
+        "number" | "integer" => matches!(value, super::wire::Scalar::Count(_)),
         "boolean" => matches!(value, super::wire::Scalar::Flag(_)),
         _ => false,
     }

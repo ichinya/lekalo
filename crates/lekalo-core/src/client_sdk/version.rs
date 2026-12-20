@@ -39,6 +39,7 @@ pub const fn identity_for(version: crate::loader::ModelVersion) -> &'static str 
     match version {
         crate::loader::ModelVersion::Current => IDENTITY,
         crate::loader::ModelVersion::Successor => "dev.lekalo.client-sdk@0.8.0",
+        crate::loader::ModelVersion::V1_3_6 => "dev.lekalo.client-sdk@1.3.6",
     }
 }
 
@@ -46,6 +47,7 @@ pub const fn schema_version_for(version: crate::loader::ModelVersion) -> &'stati
     match version {
         crate::loader::ModelVersion::Current => SCHEMA_VERSION,
         crate::loader::ModelVersion::Successor => "lekalo/client-sdk/v0.8.0",
+        crate::loader::ModelVersion::V1_3_6 => "lekalo/client-sdk/v1.3.6",
     }
 }
 

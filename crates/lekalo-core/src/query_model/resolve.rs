@@ -587,7 +587,11 @@ fn check_leaf_orderability(
     let range_allowed = matches!(
         leaf_type,
         LeafType::Scalar(
-            ScalarBase::String | ScalarBase::Number | ScalarBase::Date | ScalarBase::Datetime
+            ScalarBase::String
+                | ScalarBase::Number
+                | ScalarBase::Integer
+                | ScalarBase::Date
+                | ScalarBase::Datetime
         )
     );
     let equality_allowed = matches!(
@@ -661,6 +665,7 @@ fn literal_kind_matches(leaf_type: &LeafType, literal: &Literal, symbols: &Symbo
         LeafType::Scalar(base) => match base {
             ScalarBase::String => matches!(literal, Literal::Str(_)),
             ScalarBase::Number => matches!(literal, Literal::Integer(_) | Literal::Decimal(_)),
+            ScalarBase::Integer => matches!(literal, Literal::Integer(_)),
             ScalarBase::Boolean => matches!(literal, Literal::Bool(_)),
             ScalarBase::Date => matches!(literal, Literal::Date(_)),
             ScalarBase::Datetime => matches!(literal, Literal::DateTime(_)),
@@ -1087,6 +1092,37 @@ mod tests {
             &tenant_eq(),
             &attachment(),
             "planner.project"
+        ));
+    }
+
+    #[test]
+    fn integer_scalar_allows_ordering_and_matches_integer_literals_only() {
+        let symbols = Symbols::new();
+        let leaf_type = LeafType::Scalar(ScalarBase::Integer);
+        for op in [
+            FilterOp::Eq,
+            FilterOp::Ne,
+            FilterOp::Lt,
+            FilterOp::Le,
+            FilterOp::Gt,
+            FilterOp::Ge,
+        ] {
+            assert!(check_leaf_orderability(&op, &leaf_type, "balance").is_ok());
+        }
+        assert!(literal_kind_matches(
+            &leaf_type,
+            &Literal::Integer(42),
+            &symbols
+        ));
+        assert!(!literal_kind_matches(
+            &leaf_type,
+            &Literal::Decimal("42.5".to_owned()),
+            &symbols
+        ));
+        assert!(!literal_kind_matches(
+            &leaf_type,
+            &Literal::Str("42".to_owned()),
+            &symbols
         ));
     }
 }

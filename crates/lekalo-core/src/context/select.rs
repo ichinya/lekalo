@@ -604,7 +604,8 @@ fn contract_of(definition: &Definition, version: ModelVersion) -> Option<Contrac
                 .collect(),
         }),
         Definition::Query(query) => Some(Contract::Query {
-            input: (version == ModelVersion::Successor)
+            input: version
+                .relations_supported()
                 .then(|| query.input.iter().map(field).collect()),
             reads: query
                 .reads

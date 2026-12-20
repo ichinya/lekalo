@@ -210,7 +210,7 @@ pub fn validate(
             Some(document.model_ref().version().as_str()),
         ));
     }
-    if context.project.model_version == crate::loader::ModelVersion::Successor {
+    if context.project.model_version.relations_supported() {
         let ir_digest = format!(
             "sha256:{}",
             crate::digest::sha256_hex(context.project.to_canonical_json().as_bytes())

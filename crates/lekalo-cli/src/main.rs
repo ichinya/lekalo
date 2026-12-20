@@ -3497,29 +3497,28 @@ fn run_validate_compiled(
             match lekalo_core::transport_http::read_document(&root) {
                 Err(diagnostics) => return DomainResult::invalid(diagnostics),
                 Ok(Some(attachment)) => {
-                    let query_model =
-                        if model.model_version == lekalo_core::loader::ModelVersion::Successor {
-                            if let Err(set) = attachment.validate_model_pin(model) {
-                                return DomainResult::invalid(set);
+                    let query_model = if model.model_version.relations_supported() {
+                        if let Err(set) = attachment.validate_model_pin(model) {
+                            return DomainResult::invalid(set);
+                        }
+                        let query_model =
+                            match lekalo_core::client_sdk::source::read_query_model(&root) {
+                                Ok(query_model) => query_model,
+                                Err(set) => return DomainResult::invalid(set),
+                            };
+                        if let Some(query_model) = &query_model {
+                            if let Err(result) = lekalo_core::query_model::resolve_model(
+                                query_model,
+                                model,
+                                lekalo_core::query_model::Profile::Default,
+                            ) {
+                                return result;
                             }
-                            let query_model =
-                                match lekalo_core::client_sdk::source::read_query_model(&root) {
-                                    Ok(query_model) => query_model,
-                                    Err(set) => return DomainResult::invalid(set),
-                                };
-                            if let Some(query_model) = &query_model {
-                                if let Err(result) = lekalo_core::query_model::resolve_model(
-                                    query_model,
-                                    model,
-                                    lekalo_core::query_model::Profile::Default,
-                                ) {
-                                    return result;
-                                }
-                            }
-                            query_model
-                        } else {
-                            None
-                        };
+                        }
+                        query_model
+                    } else {
+                        None
+                    };
                     let mut context =
                         lekalo_core::transport_http::ValidationContext::new(&compilation.project);
                     if let Some(query_model) = &query_model {
@@ -9130,7 +9129,7 @@ fn transport_session(
             ),
         ));
     }
-    if model.model_version == lekalo_core::loader::ModelVersion::Successor {
+    if model.model_version.relations_supported() {
         if let Some(query_model) = &query_model {
             lekalo_core::query_model::resolve_model(
                 query_model,

@@ -65,6 +65,7 @@ fn finite_model(text: &str) -> Option<ModelVersion> {
     match text {
         "0.2.16" => Some(ModelVersion::Current),
         "0.8.0" => Some(ModelVersion::Successor),
+        "1.3.6" => Some(ModelVersion::V1_3_6),
         _ => None,
     }
 }

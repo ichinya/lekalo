@@ -15,7 +15,7 @@ use crate::diagnostics::DiagnosticSet;
 /// read-only.
 pub(crate) fn semantic_self_check(attachment: &QueryModelAttachment) -> Result<(), DiagnosticSet> {
     for decl in attachment.queries() {
-        let successor = *attachment.model_ref().version() == crate::loader::ModelVersion::Successor;
+        let successor = attachment.model_ref().version().relations_supported();
         for parameter in &decl.parameters {
             if parameter.required.is_some() != successor
                 || (!successor && parameter.default.is_some())

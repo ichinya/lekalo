@@ -136,8 +136,9 @@ impl Family {
     /// Select source-dependent owners from the admitted normalized Model,
     /// before evaluation and under the existing before/after snapshot fence.
     fn for_model(mut self, version: lekalo_core::loader::ModelVersion) -> Self {
-        if version == lekalo_core::loader::ModelVersion::Successor {
-            match self.slug {
+        match version {
+            lekalo_core::loader::ModelVersion::Current => {}
+            lekalo_core::loader::ModelVersion::Successor => match self.slug {
                 "context" => {
                     self.discriminator = "lekalo/context/v0.8.0";
                     self.identity = "dev.lekalo.context@0.8.0";
@@ -149,7 +150,30 @@ impl Family {
                     self.pin = ("graph", "0.8.0");
                 }
                 _ => {}
-            }
+            },
+            lekalo_core::loader::ModelVersion::V1_3_6 => match self.slug {
+                "inspect" => {
+                    self.discriminator = "lekalo/inspect/v1.3.6";
+                    self.identity = "dev.lekalo.inspect@1.3.6";
+                    self.pin = ("inspect", "1.3.6");
+                }
+                "impact" => {
+                    self.discriminator = "lekalo/impact/v1.3.6";
+                    self.identity = "dev.lekalo.impact@1.3.6";
+                    self.pin = ("impact", "1.3.6");
+                }
+                "context" => {
+                    self.discriminator = "lekalo/context/v1.3.6";
+                    self.identity = "dev.lekalo.context@1.3.6";
+                    self.pin = ("context", "1.3.6");
+                }
+                "graph" => {
+                    self.discriminator = "lekalo/graph/v1.3.6";
+                    self.identity = "dev.lekalo.graph@1.3.6";
+                    self.pin = ("graph", "1.3.6");
+                }
+                _ => {}
+            },
         }
         self
     }

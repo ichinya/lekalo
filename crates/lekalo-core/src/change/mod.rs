@@ -1613,7 +1613,7 @@ fn resolve_operation(
                     detail: "field-duplicate",
                 });
             }
-            if field.default.is_some() && version != crate::loader::ModelVersion::Successor {
+            if field.default.is_some() && !version.relations_supported() {
                 return Err(ChangeError::UnsupportedMember {
                     operation: operation.operation().to_owned(),
                     member: "field-default",
@@ -1663,7 +1663,7 @@ fn resolve_operation(
                     detail: "case-duplicate",
                 });
             }
-            if case.value.is_some() && version != crate::loader::ModelVersion::Successor {
+            if case.value.is_some() && !version.relations_supported() {
                 return Err(ChangeError::UnsupportedMember {
                     operation: operation.operation().to_owned(),
                     member: "case-wire-value",
@@ -1676,7 +1676,7 @@ fn resolve_operation(
             name,
             change,
         } => {
-            if change.value.is_some() && version != crate::loader::ModelVersion::Successor {
+            if change.value.is_some() && !version.relations_supported() {
                 return Err(ChangeError::UnsupportedMember {
                     operation: operation.operation().to_owned(),
                     member: "case-wire-value",
@@ -1717,19 +1717,13 @@ fn resolve_operation(
                     detail: "wrong-kind",
                 });
             }
-            if kind == "query"
-                && !definition.input.is_empty()
-                && version != crate::loader::ModelVersion::Successor
-            {
+            if kind == "query" && !definition.input.is_empty() && !version.relations_supported() {
                 return Err(ChangeError::UnsupportedMember {
                     operation: operation.operation().to_owned(),
                     member: "query-input",
                 });
             }
-            if kind == "command"
-                && definition.returns.is_some()
-                && version != crate::loader::ModelVersion::Successor
-            {
+            if kind == "command" && definition.returns.is_some() && !version.relations_supported() {
                 return Err(ChangeError::UnsupportedMember {
                     operation: operation.operation().to_owned(),
                     member: "command-return",
@@ -1743,7 +1737,7 @@ fn resolve_operation(
                 .iter()
                 .chain(definition.payload.iter())
                 .any(|field| field.default.is_some())
-                && version != crate::loader::ModelVersion::Successor
+                && !version.relations_supported()
             {
                 return Err(ChangeError::UnsupportedMember {
                     operation: operation.operation().to_owned(),
@@ -1793,7 +1787,7 @@ fn resolve_operation(
             effect,
             emit,
         } => {
-            if emit.is_some() && version != crate::loader::ModelVersion::Successor {
+            if emit.is_some() && !version.relations_supported() {
                 return Err(ChangeError::UnsupportedMember {
                     operation: operation.operation().to_owned(),
                     member: "emission-representation",
@@ -1836,7 +1830,7 @@ fn resolve_operation(
             let definition = find_definition(documents, target)?;
             match definition_kind_of(definition).as_str() {
                 "command" => {}
-                "query" if version == crate::loader::ModelVersion::Successor => {}
+                "query" if version.relations_supported() => {}
                 "query" => {
                     return Err(ChangeError::UnsupportedMember {
                         operation: operation.operation().to_owned(),
@@ -1861,9 +1855,7 @@ fn resolve_operation(
             }
             // The predecessor cannot represent defaults. Successor
             // signature writes carry the exact typed requested literal.
-            if input.iter().any(|field| field.default.is_some())
-                && version != crate::loader::ModelVersion::Successor
-            {
+            if input.iter().any(|field| field.default.is_some()) && !version.relations_supported() {
                 return Err(ChangeError::UnsupportedMember {
                     operation: operation.operation().to_owned(),
                     member: "field-default",
@@ -1875,7 +1867,7 @@ fn resolve_operation(
             let definition = find_definition(documents, target)?;
             match definition_kind_of(definition).as_str() {
                 "query" => {}
-                "command" if version == crate::loader::ModelVersion::Successor => {}
+                "command" if version.relations_supported() => {}
                 "command" => {
                     return Err(ChangeError::UnsupportedMember {
                         operation: operation.operation().to_owned(),

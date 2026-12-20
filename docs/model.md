@@ -6,7 +6,7 @@ The selected [baseline schema](../contracts/model.schema.v0.2.16.json) or [succe
 
 ## Documents and definition kinds
 
-Documents carry an admitted `schema_version` and a closed `definitions` array. Bootstrap and the minimal tutorial use `0.2.16`; successor source uses `0.8.0`. The loader reads JSON and block YAML, applies imports and normalization, and retains source spans as metadata; see [loader](loader.md). Unknown/mixed source versions, unknown keys, wrong homes and unresolved references refuse.
+Documents carry an admitted `schema_version` and a closed `definitions` array. Bootstrap and the minimal tutorial use `0.2.16`; successor sources use `0.8.0` or `1.3.6`. The loader reads JSON and block YAML, applies imports and normalization, and retains source spans as metadata; see [loader](loader.md). Unknown/mixed source versions, unknown keys, wrong homes and unresolved references refuse.
 
 | Kind | Meaning | File in a module |
 | --- | --- | --- |
@@ -37,7 +37,12 @@ Fields reference named scalar/enum/value-object/entity types, with bounded list/
 
 ### Admitted scalar bases
 
-Every `scalar` definition declares a closed `base` value from the seven admitted Model scalar bases: `string`, `number`, `boolean`, `date`, `datetime`, `uuid`, and `uri`. Unknown bases (such as `integer` or `text`) fail IR compilation with `LEK-IR-006` (`ir.value-invalid`, `detail: "base-unknown"`); use `number` for numeric quantities and `string` for text values.
+Every `scalar` definition declares a closed `base` value:
+
+- Models `0.2.16` and `0.8.0` admit seven scalar bases: `string`, `number`, `boolean`, `date`, `datetime`, `uuid`, and `uri`.
+- [Model `1.3.6`](../contracts/model.schema.v1.3.6.json) adds `integer` for exact integer quantities (`base: integer`). Integer field defaults must be exact JSON integers (no fractional part); OpenAPI renders `{ "type": "integer" }`, Client SDK emits `ScalarMapping::Integer` (`"integer"`), and Query Model supports ordering (`<`, `<=`, `>`, `>=`) and integer literals.
+
+Unknown bases (or `base: integer` in a `0.2.16`/`0.8.0` document) fail IR compilation with `LEK-IR-006` (`ir.value-invalid`, `detail: "base-unknown"`).
 
 The [synthetic planner](../tests/fixtures/model-v1/valid-planner) illustrates all kinds. The [minimal quickstart](../README.md#build-and-first-valid-example) validates a smaller input. Native operation availability depends on the selected profile/capability; valid Model alone does not prove generation or execution.
 

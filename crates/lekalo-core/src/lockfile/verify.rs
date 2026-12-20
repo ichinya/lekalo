@@ -28,6 +28,8 @@ pub const MODEL_SCHEMA_CURRENT_BYTES: &[u8] =
     include_bytes!("../../../../contracts/model.schema.v0.2.16.json");
 pub const MODEL_SCHEMA_SUCCESSOR_BYTES: &[u8] =
     include_bytes!("../../../../contracts/model.schema.v0.8.0.json");
+pub const MODEL_SCHEMA_V1_3_6_BYTES: &[u8] =
+    include_bytes!("../../../../contracts/model.schema.v1.3.6.json");
 
 /// The exact committed Model schema bytes for one accepted version
 /// spelling; `None` for versions without a committed schema artifact.
@@ -35,6 +37,7 @@ pub fn model_schema_bytes_for(spelling: &str) -> Option<&'static [u8]> {
     match spelling {
         "0.2.16" => Some(MODEL_SCHEMA_CURRENT_BYTES),
         "0.8.0" => Some(MODEL_SCHEMA_SUCCESSOR_BYTES),
+        "1.3.6" => Some(MODEL_SCHEMA_V1_3_6_BYTES),
         _ => None,
     }
 }
@@ -81,6 +84,7 @@ pub fn ir_pin_for(version: &str) -> Result<ContractPin, LockFailure> {
     let identity = match version {
         crate::ir::version::VERSION => crate::ir::IDENTITY,
         crate::ir::version::SUCCESSOR_VERSION => crate::ir::version::SUCCESSOR_IDENTITY,
+        crate::ir::version::V1_3_6_VERSION => crate::ir::version::V1_3_6_IDENTITY,
         _ => {
             return Err(LockFailure::ComponentVersionUnsupported {
                 family: "ir",

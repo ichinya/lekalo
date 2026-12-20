@@ -31,6 +31,7 @@ pub const fn identity_for(version: crate::loader::ModelVersion) -> &'static str 
     match version {
         crate::loader::ModelVersion::Current => IDENTITY,
         crate::loader::ModelVersion::Successor => "dev.lekalo.transport-http@0.8.0",
+        crate::loader::ModelVersion::V1_3_6 => "dev.lekalo.transport-http@1.3.6",
     }
 }
 
@@ -38,6 +39,7 @@ pub const fn schema_version_for(version: crate::loader::ModelVersion) -> &'stati
     match version {
         crate::loader::ModelVersion::Current => SCHEMA_VERSION,
         crate::loader::ModelVersion::Successor => "lekalo/transport-http/v0.8.0",
+        crate::loader::ModelVersion::V1_3_6 => "lekalo/transport-http/v1.3.6",
     }
 }
 
@@ -45,6 +47,7 @@ pub const fn ir_identity_for(version: crate::loader::ModelVersion) -> &'static s
     match version {
         crate::loader::ModelVersion::Current => IR_IDENTITY,
         crate::loader::ModelVersion::Successor => "dev.lekalo.ir@0.8.0",
+        crate::loader::ModelVersion::V1_3_6 => "dev.lekalo.ir@1.3.6",
     }
 }
 

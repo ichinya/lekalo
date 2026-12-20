@@ -300,6 +300,7 @@ pub(crate) fn scalar_json(base: ScalarBase) -> Json {
     match base {
         ScalarBase::String => json!({ "type": "string" }),
         ScalarBase::Number => json!({ "type": "number" }),
+        ScalarBase::Integer => json!({ "type": "integer" }),
         ScalarBase::Boolean => json!({ "type": "boolean" }),
         ScalarBase::Date => json!({ "type": "string", "format": "date" }),
         ScalarBase::Datetime => json!({ "type": "string", "format": "date-time" }),
@@ -434,6 +435,10 @@ mod tests {
     fn scalar_bases_project_the_closed_formats() {
         assert_eq!(scalar_json(ScalarBase::String), json!({ "type": "string" }));
         assert_eq!(scalar_json(ScalarBase::Number), json!({ "type": "number" }));
+        assert_eq!(
+            scalar_json(ScalarBase::Integer),
+            json!({ "type": "integer" })
+        );
         assert_eq!(
             scalar_json(ScalarBase::Boolean),
             json!({ "type": "boolean" })

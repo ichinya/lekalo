@@ -129,7 +129,7 @@ pub fn project(
             None,
         ));
     }
-    if project.model_version == crate::loader::ModelVersion::Successor {
+    if project.model_version.relations_supported() {
         crate::transport_http::validate(document, context)?;
         // This owner represents one outer nullable axis and one list of
         // non-null leaves. Refuse deeper shapes rather than flatten them.
@@ -229,7 +229,7 @@ pub fn project(
             None,
         ));
     }
-    if project.model_version == crate::loader::ModelVersion::Successor
+    if project.model_version.relations_supported()
         && types.iter().any(|definition| match &definition.kind {
             TypeKind::Enum(values) => values.len() > 128,
             TypeKind::Object(fields) => fields.len() > 256,
@@ -439,6 +439,7 @@ fn scalar_mapping(base: ScalarBase) -> ScalarMapping {
     match base {
         ScalarBase::String => ScalarMapping::String,
         ScalarBase::Number => ScalarMapping::Number,
+        ScalarBase::Integer => ScalarMapping::Integer,
         ScalarBase::Boolean => ScalarMapping::Boolean,
         ScalarBase::Date => ScalarMapping::Date,
         ScalarBase::Datetime => ScalarMapping::Datetime,
@@ -536,7 +537,7 @@ fn collect_operation_types(
                 .or_insert_with(|| TypeKind::Object(fields));
         }
         Definition::Query(query) => {
-            if project.model_version == crate::loader::ModelVersion::Successor {
+            if project.model_version.relations_supported() {
                 let input_id = format!("{}.input", query.id.as_str());
                 if project
                     .definitions
@@ -1025,9 +1026,7 @@ fn body_of(
     decimals: &BTreeMap<String, ScalarMapping>,
 ) -> Result<ClientBody, DiagnosticSet> {
     let (type_ref, body_shape) = match operation {
-        Definition::Query(query)
-            if input && project.model_version == crate::loader::ModelVersion::Successor =>
-        {
+        Definition::Query(query) if input && project.model_version.relations_supported() => {
             (format!("{}.input", query.id.as_str()), TypeShape::Value)
         }
         Definition::Command(command) if input => {

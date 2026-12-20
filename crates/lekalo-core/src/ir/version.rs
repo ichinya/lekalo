@@ -27,12 +27,20 @@ pub const SUCCESSOR_VERSION: &str = "0.8.0";
 /// The exact contract identity compiled from Model 0.8.0 sources.
 pub const SUCCESSOR_IDENTITY: &str = "dev.lekalo.ir@0.8.0";
 
+/// The exact IR contract version compiled from Model 1.3.6 sources
+/// (adds the closed `integer` scalar base).
+pub const V1_3_6_VERSION: &str = "1.3.6";
+
+/// The exact contract identity compiled from Model 1.3.6 sources.
+pub const V1_3_6_IDENTITY: &str = "dev.lekalo.ir@1.3.6";
+
 /// The exact contract identity of one compilation: the IR contract
 /// version follows the exact source Model version it was built from.
 pub fn identity_for(version: crate::loader::ModelVersion) -> &'static str {
     match version {
         crate::loader::ModelVersion::Current => IDENTITY,
         crate::loader::ModelVersion::Successor => SUCCESSOR_IDENTITY,
+        crate::loader::ModelVersion::V1_3_6 => V1_3_6_IDENTITY,
     }
 }
 

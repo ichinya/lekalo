@@ -16,6 +16,9 @@ pub enum ModelVersion {
     /// successor. Entity definitions may carry `relations` and
     /// `unique_constraints`; no alias under 0.2.16 exists.
     Successor,
+    /// Model 1.3.6: extends Model 0.8.0 with the exact integer scalar
+    /// base (`base: integer`). No alias under 0.2.16 or 0.8.0 exists.
+    V1_3_6,
 }
 
 impl ModelVersion {
@@ -24,13 +27,20 @@ impl ModelVersion {
         match self {
             Self::Current => "0.2.16",
             Self::Successor => "0.8.0",
+            Self::V1_3_6 => "1.3.6",
         }
     }
 
     /// Whether this version accepts the typed entity relation and
-    /// secondary-uniqueness constructs (the 0.8.0 successor only).
+    /// secondary-uniqueness constructs (Model 0.8.0 and later).
     pub const fn relations_supported(self) -> bool {
-        matches!(self, Self::Successor)
+        matches!(self, Self::Successor | Self::V1_3_6)
+    }
+
+    /// Whether this version accepts `base: integer` on scalar definitions
+    /// (Model 1.3.6 and later).
+    pub const fn integer_scalar_supported(self) -> bool {
+        matches!(self, Self::V1_3_6)
     }
 
     /// Exhaustive literal dispatch; no ranges, no prerelease forms.
@@ -38,6 +48,7 @@ impl ModelVersion {
         match literal {
             "0.2.16" => Some(Self::Current),
             "0.8.0" => Some(Self::Successor),
+            "1.3.6" => Some(Self::V1_3_6),
             _ => None,
         }
     }
@@ -213,6 +224,16 @@ mod tests {
             ModelVersion::parse_exact("0.8.0"),
             Some(ModelVersion::Successor)
         );
+        assert_eq!(
+            ModelVersion::parse_exact("1.3.6"),
+            Some(ModelVersion::V1_3_6)
+        );
+        assert!(!ModelVersion::Current.integer_scalar_supported());
+        assert!(!ModelVersion::Successor.integer_scalar_supported());
+        assert!(ModelVersion::V1_3_6.integer_scalar_supported());
+        assert!(!ModelVersion::Current.relations_supported());
+        assert!(ModelVersion::Successor.relations_supported());
+        assert!(ModelVersion::V1_3_6.relations_supported());
         for bogus in [
             "v1",
             "1",
