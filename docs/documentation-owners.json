@@ -3628,6 +3628,15 @@
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },
     {
+      "id": "contract:contracts/contracted-declaration.schema.v1.3.6.json",
+      "kind": "contract",
+      "source": "contracts/contracted-declaration.schema.v1.3.6.json",
+      "sourceDigest": "sha256:602bd9d791fade14eb30ee21163e0d68d54fd93ba9cdbed81265d0b3cc80ecc7",
+      "owner": "docs/contracted-mode.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
       "id": "contract:contracts/coupling-change-input.schema.v0.6.4.json",
       "kind": "contract",
       "source": "contracts/coupling-change-input.schema.v0.6.4.json",
