@@ -6,6 +6,26 @@ on:
       os:
         required: true
         type: string
+      run_cli_core:
+        required: false
+        type: boolean
+        default: true
+      run_docs:
+        required: false
+        type: boolean
+        default: true
+      run_mcp:
+        required: false
+        type: boolean
+        default: true
+      run_rust:
+        required: false
+        type: boolean
+        default: true
+      run_native_execution:
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -21,6 +41,7 @@ env:
 jobs:
   build-debug:
     name: "build-debug"
+    if: inputs.run_cli_core || inputs.run_docs || inputs.run_mcp
     runs-on: ${{ inputs.os }}
     env:
       RUNTIME_IMAGE: ${{ inputs.os }}
@@ -64,6 +85,7 @@ jobs:
 
   build-release:
     name: "build-release"
+    if: inputs.run_native_execution
     runs-on: ${{ inputs.os }}
     env:
       RUNTIME_IMAGE: ${{ inputs.os }}
@@ -107,6 +129,7 @@ jobs:
 
   cli-core:
     name: "cli-core"
+    if: inputs.run_cli_core
     runs-on: ${{ inputs.os }}
     needs: build-debug
     env:
@@ -202,7 +225,7 @@ jobs:
           rg --version
       - name: "Check platform CI ownership and artifact guards"
         run: |
-          node --test scripts/ci-runtime-artifacts.test.mjs scripts/ci-platform.test.mjs scripts/ci-rust-tests.test.mjs scripts/ci-contracts-cli.test.mjs scripts/privacy-runtime-helpers.test.mjs scripts/lib/watch-target-probe.test.mjs
+          node --test scripts/ci-runtime-artifacts.test.mjs scripts/ci-platform.test.mjs scripts/ci-select-lanes.test.mjs scripts/ci-rust-tests.test.mjs scripts/ci-contracts-cli.test.mjs scripts/privacy-runtime-helpers.test.mjs scripts/lib/watch-target-probe.test.mjs
           node scripts/check-ci-platform.mjs
       - name: Reject provenance pipe stalls and unsafe Git custody
         timeout-minutes: 3
@@ -519,6 +542,7 @@ jobs:
 
   docs:
     name: "docs"
+    if: inputs.run_docs
     runs-on: ${{ inputs.os }}
     needs: build-debug
     env:
@@ -577,6 +601,7 @@ jobs:
 
   mcp:
     name: "mcp"
+    if: inputs.run_mcp
     runs-on: ${{ inputs.os }}
     needs: build-debug
     env:
@@ -643,6 +668,7 @@ jobs:
 
   rust:
     name: "rust"
+    if: inputs.run_rust
     runs-on: ${{ inputs.os }}
     env:
       RUNTIME_IMAGE: ${{ inputs.os }}
@@ -702,6 +728,7 @@ jobs:
 
   rust-process:
     name: "rust-process"
+    if: inputs.run_rust
     runs-on: ${{ inputs.os }}
     env:
       RUNTIME_IMAGE: ${{ inputs.os }}
@@ -745,6 +772,7 @@ jobs:
 
   native-execution:
     name: "native-execution"
+    if: inputs.run_native_execution
     runs-on: ${{ inputs.os }}
     needs: build-release
     env:

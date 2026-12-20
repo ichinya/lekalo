@@ -3,7 +3,8 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {root,jobs,field,environment,assertRuntimeGate} from './lib/ci-workflow.mjs';
+import {root,jobs,field,environment,assertRuntimeGate,PLATFORM_JOB_CONDITIONS} from './lib/ci-workflow.mjs';
+import {GATE_JOB_IDS,LANE_KEYS} from './ci-select-lanes.mjs';
 const read=p=>readFileSync(join(root,p),'utf8').replaceAll('\r\n','\n');
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const expr=s=>'${{ '+s+' }}';
@@ -13,19 +14,26 @@ const externalize = text => text.replaceAll('adapters/python/','tests/external/l
 const originalLocations = text => text.replaceAll('tests/external/lekalo-python/', 'adapters/python/').replaceAll('tests/python-observed-host.test.mjs','adapters/python/tests/observed-host.test.mjs').replaceAll('tests/external/lekalo-typescript/','').replaceAll('tests/external/lekalo-adapter-sdk/','').replaceAll('      - name: Provision pinned external integration packages\n        run: node scripts/external-tool.mjs --provision\n','');
 export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=read('.github/workflows/ci-platform.yml'),inventory=JSON.parse(read('.github/ci/platform-gates.json'))}={}){
  const parent=jobs(caller),graph=jobs(callee),call=parent.platform;
+ const platformInputs=['run_cli_core','run_docs','run_mcp','run_rust','run_native_execution'];
  assert.equal(call?.uses,'./.github/workflows/ci-platform.yml');
- assert.deepEqual(call.needs,[]);assert(!field(call.raw,'if'));assert(!field(call.raw,'secrets'));
+ assert.deepEqual(call.needs,['changes']);assert.equal(field(call.raw,'if'),"needs.changes.outputs.platform == 'true'");assert(!field(call.raw,'secrets'));
  assert.match(call.raw,/fail-fast: false\n/);
  assert.match(call.raw,/os: \[ubuntu-26\.04, windows-latest, macos-latest\]/);
  assert.equal(field(call.raw,'os',6),expr('matrix.os'));
+ for(const input of platformInputs)assert.equal(field(call.raw,input,6),expr(`needs.changes.outputs.${input} == 'true'`),`platform must forward ${input}`);
  assert(!callee.includes('\nconcurrency:'),'Callee must not cancel caller');
  assert.match(callee,/permissions:\n  contents: read\n/);
- const cargo=environment(callee.slice(0,callee.indexOf('\njobs:')),0);
+ const calleeHeader=callee.slice(0,callee.indexOf('\njobs:'));
+ for(const input of platformInputs){
+  assert.match(calleeHeader,new RegExp(`      ${input}:\\n        required: false\\n        type: boolean\\n        default: true\\n`),`ci-platform input ${input} must default true (fail-closed)`);
+ }
+ const cargo=environment(calleeHeader,0);
  assert.deepEqual(cargo,{CARGO_PROFILE_DEV_DEBUG:'0',CARGO_PROFILE_TEST_DEBUG:'0',CARGO_PROFILE_DEV_DEBUG_ASSERTIONS:'true',CARGO_PROFILE_TEST_DEBUG_ASSERTIONS:'true',CARGO_PROFILE_DEV_OVERFLOW_CHECKS:'true',CARGO_PROFILE_TEST_OVERFLOW_CHECKS:'true'});
  assert.deepEqual(Object.keys(graph).sort(),['build-debug','build-release','rust','rust-process',...consumers].sort());
  for(const job of Object.values(graph)){
   assert.equal(job.runner,expr('inputs.os'),`${job.id}: OS isolation`);
-  assert(!field(job.raw,'if')&&!field(job.raw,'continue-on-error'),`${job.id}: mandatory job`);
+  assert.equal(field(job.raw,'if'),PLATFORM_JOB_CONDITIONS[job.id],`${job.id}: exact lane condition`);
+  assert(!field(job.raw,'continue-on-error'),`${job.id}: mandatory job`);
   assert.match(job.raw,/defaults:\n      run:\n        shell: bash/);
   assert.equal(job.steps[0].uses,'actions/checkout@v7');
   assert(job.steps.some(s=>s.uses==='actions/setup-node@v7'));
@@ -117,12 +125,48 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   }
  }
  for(const [command,count] of commands)assert.equal(Object.values(graph).flatMap(j=>j.steps).filter(s=>s.run===command).length,count,'Unexpected repeated gate command');
- // Normalize only the reviewed opt-in; retain the frozen jobs and fork policy.
+ // Normalize only the reviewed opt-in and issue #194 lane routing; retain the frozen jobs and fork policy.
  const selfHostedOptIn="vars.LEKALO_USE_SELF_HOSTED == 'true' && ";
- const selectableLinuxJobs=new Set(['clippy','contracts','contracts-rust','fmt','msrv','runtime-packages']);
+ const selectableLinuxJobs=new Set(['changes','ci-gate','clippy','contracts','contracts-rust','fmt','msrv','runtime-packages']);
+ const changesJob=parent.changes;
+ assert.ok(changesJob,'Missing changes lane-selector job');
+ assert.deepEqual(changesJob.needs,[]);
+ assert(!field(changesJob.raw,'if')&&!field(changesJob.raw,'continue-on-error'),'changes must run unconditionally');
+ assert(changesJob.runner.includes(selfHostedOptIn),'changes: private runners must be opt-in');
+ for(const key of ['mode','reason','areas',...LANE_KEYS])assert.equal(field(changesJob.raw,key,6),expr(`steps.select.outputs.${key}`),`changes output ${key}`);
+ assert.equal(field(changesJob.steps[0].raw,'fetch-depth',10),'2','changes checkout must fetch merge parents (fetch-depth: 2)');
+ assert(changesJob.steps.some(s=>s.run==='node --test scripts/ci-select-lanes.test.mjs'),'changes must run lane-selection unit tests');
+ assert(changesJob.steps.some(s=>s.run==='node scripts/ci-select-lanes.mjs --github-output "$GITHUB_OUTPUT"'),'changes must invoke ci-select-lanes.mjs');
+ const gateJob=parent['ci-gate'];
+ assert.ok(gateJob,'Missing ci-gate required aggregator job');
+ assert.equal(field(gateJob.raw,'if'),'always()','ci-gate must run with if: always()');
+ assert(!field(gateJob.raw,'continue-on-error'),'ci-gate must not allow continue-on-error');
+ assert(gateJob.runner.includes(selfHostedOptIn),'ci-gate: private runners must be opt-in');
+ assert.deepEqual([...gateJob.needs].sort(),[...GATE_JOB_IDS].sort(),'ci-gate needs must match GATE_JOB_IDS');
+ assert.deepEqual([...gateJob.needs].sort(),Object.keys(parent).filter(id=>id!=='ci-gate').sort(),'ci-gate must depend on every other job in ci.yml');
+ const gateStep=gateJob.steps.find(s=>s.run==='node scripts/ci-select-lanes.mjs --verify-gate');
+ assert.ok(gateStep,'ci-gate must run ci-select-lanes.mjs --verify-gate');
+ assert.equal(gateStep.env.NEEDS_JSON,expr('toJSON(needs)'),'ci-gate must pass toJSON(needs)');
+ assert.equal(gateStep.env.GITHUB_REF,expr('github.ref'),'ci-gate must pass github.ref');
+ const callerRouting={
+  'contracts-rust':{needs:['changes'],ifExpr:"needs.changes.outputs.contracts_rust == 'true'",from:"    needs: changes\n    if: needs.changes.outputs.contracts_rust == 'true'\n",to:''},
+  contracts:{needs:['changes','contracts-rust'],ifExpr:"needs.changes.outputs.contracts == 'true'",from:"    needs: [changes, contracts-rust]\n    if: needs.changes.outputs.contracts == 'true'\n",to:'    needs: contracts-rust\n'},
+  fmt:{needs:['changes'],ifExpr:"needs.changes.outputs.rust_checks == 'true'",from:"    needs: changes\n    if: needs.changes.outputs.rust_checks == 'true'\n",to:''},
+  clippy:{needs:['changes'],ifExpr:"needs.changes.outputs.rust_checks == 'true'",from:"    needs: changes\n    if: needs.changes.outputs.rust_checks == 'true'\n",to:''},
+  msrv:{needs:['changes'],ifExpr:"needs.changes.outputs.rust_checks == 'true'",from:"    needs: changes\n    if: needs.changes.outputs.rust_checks == 'true'\n",to:''},
+  'runtime-packages':{needs:['changes','contracts-rust'],ifExpr:"needs.changes.outputs.runtime_packages == 'true'",from:"    needs: [changes, contracts-rust]\n    if: needs.changes.outputs.runtime_packages == 'true'\n",to:'    needs: contracts-rust\n'},
+ };
  for(const [id,hash] of Object.entries(inventory.unchangedJobs)) {
   const job=parent[id];
   let raw=job?.raw??'';
+  if(id in callerRouting) {
+   const route=callerRouting[id];
+   assert.deepEqual(job.needs,route.needs,`${id}: unexpected needs routing`);
+   assert.equal(field(job.raw,'if'),route.ifExpr,`${id}: unexpected lane condition`);
+   assert(!field(job.raw,'continue-on-error'),`${id}: mandatory lane`);
+   assert(raw.includes(route.from),`${id}: expected reviewed routing lines`);
+   raw=raw.replace(route.from,route.to);
+  }
   if(selectableLinuxJobs.has(id)) {
    assert(job?.runner.includes(selfHostedOptIn),`${id}: private runners must be opt-in`);
    raw=raw.replace(`runs-on: ${job.runner}`,`runs-on: ${job.runner.replace(selfHostedOptIn,'')}`);
@@ -135,9 +179,10 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    raw=raw.replace(prepare,'node scripts/ci-contracts-cli.mjs prepare target/contracts-cli --strip')
     .replace(`path: ${expr('runner.temp')}/contracts-cli/`,'path: target/contracts-cli/');
   }
+  if(id==='runtime-packages')raw=raw.replace(/\n\n$/,'\n');
   assert.equal(digest(originalLocations(raw)),hash,`Unrelated job ${id} changed`);
  }
- assert.deepEqual(Object.keys(parent).sort(),['platform',...Object.keys(inventory.unchangedJobs)].sort());
+ assert.deepEqual(Object.keys(parent).sort(),['changes','ci-gate','platform',...Object.keys(inventory.unchangedJobs)].sort());
  assert.equal(digest(caller.slice(0,caller.indexOf('\njobs:'))),inventory.callerPreambleSha256,'Event/env/permission policy changed');
  assert.equal(digest(read('.github/workflows/release.yml')),inventory.releaseSha256,'Release policy changed');
  return {ok:true,gates:seen.size,platforms:3,jobsPerPlatform:Object.keys(graph).length};

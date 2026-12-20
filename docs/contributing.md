@@ -98,8 +98,47 @@ OS's `build-debug`; `native-execution` needs only `build-release`.
 The frozen [gate inventory](../.github/ci/platform-gates.json) retains the exact
 baseline arguments, env, conditions, budgets and artifact settings.
 `node scripts/check-ci-platform.mjs` checks that each gate has one owner and
-that event/fork, unrelated jobs and release policies remain intact. Common
-setup steps use YAML anchors; each job still provisions its own directories.
+that event/fork, lane routing, `ci-gate`, unrelated jobs and release policies
+remain intact. Common setup steps use YAML anchors; each job still provisions
+its own directories.
+
+### Pull request path filters and CI gate
+
+On pull requests, the `changes` job runs [ci-select-lanes.mjs](../scripts/ci-select-lanes.mjs)
+over `git diff --name-only -z --no-renames HEAD^1 HEAD` (against the synthetic
+merge commit fetched with `fetch-depth: 2`) and enables only the affected lanes.
+Filtering is disabled on pushes to `main`, release tags (`refs/tags/v*`), and
+`workflow_dispatch`: those events always run every lane. Any unavailable diff,
+empty diff, unsafe path, or unclassified path fails closed to a full run.
+
+| Area | Matched paths | Selected lanes on PR |
+| --- | --- | --- |
+| `docs` | `docs/**`, `README.md`, `adapters/php-laravel/README.md`, `adapters/php-laravel/THIRD_PARTY_NOTICES.md`, `scripts/README.md`, `examples/README.md`, `examples/brownfield-hono-drizzle-mysql/README.md`, `tests/fixtures/docs/**` | `platform` (`build-debug` + `docs` on Linux, macOS, Windows) |
+| `examples-reference` | `examples/compose.yaml`, `examples/extraction.compose.yaml`, `examples/planner-shared/**`, `examples/reference-projects.lock.json` | `platform` (`build-debug` + `docs`) |
+| `examples-mcp` | `examples/mcp/**` | `contracts-rust`, `contracts`, `platform` (`build-debug` + `mcp`) |
+| `self-runtime` | `lekalo.yaml`, `lekalo/**` | `contracts-rust`, `runtime-packages` |
+| `npm-deps` | `package.json`, `package-lock.json` | `contracts-rust`, `contracts` |
+| `crates`, `contracts`, `external-tools`, `scripts`, `tests`, `ci`, `repo-config` | `crates/**`, `Cargo.toml`, `Cargo.lock`, `contracts/**`, `external-tools.lock.json`, `scripts/**`, `tests/**`, `.github/**`, `.gitattributes`, `.gitignore`, `.gitguardian.yaml` | Full matrix (all lanes) |
+| `unclassified` (default) | Any other or unknown path | Full matrix (fail-closed) |
+
+Multiple touched areas take the union of their selected lanes. Extracted
+language adapters (`lekalo-typescript`, `lekalo-php-laravel`, `lekalo-python`,
+`lekalo-adapter-sdk`) maintain their own Dependabot and adapter CI workflows in
+their satellite repositories; root npm Dependabot PRs (`package.json`,
+`package-lock.json`) run only `contracts-rust` and `contracts`.
+
+The final `CI gate` (`ci-gate`) job depends on every other job in
+[ci.yml](../.github/workflows/ci.yml) with `if: always()` and invokes
+`node scripts/ci-select-lanes.mjs --verify-gate`. It serves as the single
+required status check for branch protection: unselected lanes ending as
+`skipped` pass, while any `failure`, `cancelled` job, failed `changes` step,
+or selected lane ending as `skipped` fails the gate. Verify the matrix and
+guard tests locally with:
+
+```sh
+node --test scripts/ci-select-lanes.test.mjs scripts/ci-platform.test.mjs
+node scripts/check-ci-platform.mjs
+```
 
 Runtime artifacts contain only the CLI and, for debug, the TypeScript native
 contract example. The manifest binds the checkout SHA, workflow run, producer

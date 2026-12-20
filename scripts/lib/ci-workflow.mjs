@@ -6,6 +6,16 @@ import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 export const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 export const unquote=s=>s?.replace(/^(['"])([\s\S]*)\1$/,'$2');
+export const PLATFORM_JOB_CONDITIONS=Object.freeze({
+ 'build-debug':'inputs.run_cli_core || inputs.run_docs || inputs.run_mcp',
+ 'build-release':'inputs.run_native_execution',
+ 'cli-core':'inputs.run_cli_core',
+ docs:'inputs.run_docs',
+ mcp:'inputs.run_mcp',
+ rust:'inputs.run_rust',
+ 'rust-process':'inputs.run_rust',
+ 'native-execution':'inputs.run_native_execution',
+});
 // The only supported aliases are complete setup steps. Reject unknown aliases,
 // duplicate anchors and overrides instead of silently omitting their gates.
 export function expandSetupSteps(text){
@@ -61,10 +71,11 @@ export function assertContractsGate(script){
  const caller=jobs(readFileSync(resolve(root,'.github/workflows/ci.yml'),'utf8'));
  const owners=Object.values(caller).flatMap(job=>job.steps.map((step,index)=>({job,step,index}))).filter(x=>x.step.run?.includes(`node scripts/${script}`));
  assert.equal(owners.length,1,`Expected one Contracts owner of ${script}`);
- const {job,step,index}=owners[0];assert.equal(job.id,'contracts');assert.deepEqual(job.needs,['contracts-rust']);
+ const {job,step,index}=owners[0];assert.equal(job.id,'contracts');assert.deepEqual(job.needs,['changes','contracts-rust']);
  const verify=job.steps.findIndex(s=>s.run==='node scripts/ci-contracts-cli.mjs verify target/debug');
  assert(verify>=0&&verify<index,'Contracts handoff must precede gates');
- assert(!step.condition&&!field(job.raw,'if')&&!field(job.raw,'continue-on-error'));
+ assert.equal(field(job.raw,'if'),"needs.changes.outputs.contracts == 'true'");
+ assert(!step.condition&&!field(job.raw,'continue-on-error'));
  assert('LEKALO_AJV_NODE_PATH' in step.env,'Missing Contracts Ajv');
 }
 export function assertRuntimeGate(script,{ajv=false,profile='debug',graph=platformGraph()}={}){
@@ -78,7 +89,8 @@ export function assertRuntimeGate(script,{ajv=false,profile='debug',graph=platfo
  assert(receiver>=0&&receiver<index,`No verified runtime before ${script}`);
  assert.equal(job.env.RUNTIME_PROFILE,profile);
  assert.equal(job.env.LEKALO_CI_RUNTIME,'required');
- assert(!field(job.raw,'if')&&!field(job.raw,'continue-on-error'),'Conditional/optional runtime owner');
+ assert.equal(field(job.raw,'if'),PLATFORM_JOB_CONDITIONS[job.id],'Conditional/optional runtime owner');
+ assert(!field(job.raw,'continue-on-error'),'Conditional/optional runtime owner');
  assert.equal(job.env.RUNTIME_IMAGE,'${{ inputs.os }}');
  assert.equal(job.env.RUNTIME_PRODUCER_ATTEMPT,`\${{ needs.${producer}.outputs.producer-attempt }}`);
  assert.equal(job.env.RUNTIME_MANIFEST_SHA256,`\${{ needs.${producer}.outputs.manifest-sha256 }}`);

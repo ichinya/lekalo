@@ -27,6 +27,41 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  changes:
+    name: Select CI lanes
+    runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || 'ubuntu-latest' }}
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
+      reason: ${{ steps.select.outputs.reason }}
+      areas: ${{ steps.select.outputs.areas }}
+      full: ${{ steps.select.outputs.full }}
+      rust_checks: ${{ steps.select.outputs.rust_checks }}
+      contracts_rust: ${{ steps.select.outputs.contracts_rust }}
+      contracts: ${{ steps.select.outputs.contracts }}
+      runtime_packages: ${{ steps.select.outputs.runtime_packages }}
+      platform: ${{ steps.select.outputs.platform }}
+      run_cli_core: ${{ steps.select.outputs.run_cli_core }}
+      run_docs: ${{ steps.select.outputs.run_docs }}
+      run_mcp: ${{ steps.select.outputs.run_mcp }}
+      run_rust: ${{ steps.select.outputs.run_rust }}
+      run_native_execution: ${{ steps.select.outputs.run_native_execution }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          package-manager-cache: false
+      - name: Verify lane-selection policy tests
+        run: node --test scripts/ci-select-lanes.test.mjs
+      - name: Compute affected areas and CI lanes
+        id: select
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
+        run: node scripts/ci-select-lanes.mjs --github-output "$GITHUB_OUTPUT"
+
   release-version:
     name: Release tag and Cargo version parity
     if: startsWith(github.ref, 'refs/tags/v')
@@ -46,6 +81,8 @@ jobs:
 
   contracts-rust:
     name: Contracts Rust producer
+    needs: changes
+    if: needs.changes.outputs.contracts_rust == 'true'
     runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || 'ubuntu-latest' }}
     env:
       RUSTUP_TOOLCHAIN: stable
@@ -97,7 +134,8 @@ jobs:
 
   contracts:
     name: Contracts (Node ${{ matrix.node-version }})
-    needs: contracts-rust
+    needs: [changes, contracts-rust]
+    if: needs.changes.outputs.contracts == 'true'
     runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
@@ -239,6 +277,8 @@ jobs:
 
   fmt:
     name: Rustfmt
+    needs: changes
+    if: needs.changes.outputs.rust_checks == 'true'
     runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
@@ -253,6 +293,8 @@ jobs:
 
   clippy:
     name: Clippy (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust_checks == 'true'
     runs-on: ${{ startsWith(matrix.os, 'ubuntu-') && vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || matrix.os }}
     strategy:
       fail-fast: false
@@ -271,6 +313,8 @@ jobs:
 
   msrv:
     name: Rust 1.91.0 MSRV (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust_checks == 'true'
     runs-on: ${{ startsWith(matrix.os, 'ubuntu-') && vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || matrix.os }}
     strategy:
       fail-fast: false
@@ -290,6 +334,8 @@ jobs:
 
   platform:
     name: Platform (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.platform == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -297,10 +343,16 @@ jobs:
     uses: ./.github/workflows/ci-platform.yml
     with:
       os: ${{ matrix.os }}
+      run_cli_core: ${{ needs.changes.outputs.run_cli_core == 'true' }}
+      run_docs: ${{ needs.changes.outputs.run_docs == 'true' }}
+      run_mcp: ${{ needs.changes.outputs.run_mcp == 'true' }}
+      run_rust: ${{ needs.changes.outputs.run_rust == 'true' }}
+      run_native_execution: ${{ needs.changes.outputs.run_native_execution == 'true' }}
 
   runtime-packages:
     name: External protocol and workspace contracts
-    needs: contracts-rust
+    needs: [changes, contracts-rust]
+    if: needs.changes.outputs.runtime_packages == 'true'
     runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
@@ -368,3 +420,20 @@ jobs:
         if: always() && steps.confinement.outputs.loaded == 'true'
         shell: bash
         run: bash ./.github/ci/bwrap-apparmor.sh remove
+
+  ci-gate:
+    name: CI gate
+    needs: [changes, release-version, contracts-rust, contracts, fmt, clippy, msrv, platform, runtime-packages]
+    if: always()
+    runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          package-manager-cache: false
+      - name: Verify every selected lane passed and no lane failed or was cancelled
+        env:
+          GITHUB_REF: ${{ github.ref }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node scripts/ci-select-lanes.mjs --verify-gate

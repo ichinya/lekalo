@@ -25,7 +25,8 @@ const mutations=[
  ['wrong artifact ID',s=>s.replace('artifact-ids: ${{ needs.build-debug.outputs.artifact-id }}','artifact-ids: 123')],
  ['conditional verification',s=>s.replace('      - name: "Verify and install runtime before gates"','      - name: "Verify and install runtime before gates"\n        if: false')],
  ['optional consumer',s=>s.replace('  cli-core:\n','  cli-core:\n    continue-on-error: true\n')],
- ['optional Rust',s=>s.replace('  rust:\n','  rust:\n    if: false\n')],
+ ['optional Rust',s=>s.replace('  rust:\n    name: "rust"\n    if: inputs.run_rust','  rust:\n    name: "rust"\n    if: false')],
+ ['fail-open platform input default',s=>s.replace('      run_rust:\n        required: false\n        type: boolean\n        default: true','      run_rust:\n        required: false\n        type: boolean\n        default: false')],
  ['different gate arguments',s=>s.replace('node scripts/run-golden.mjs --verify','node scripts/run-golden.mjs --update')],
  ['missing gate',s=>s.replace('node scripts/test-classification-cli.mjs','echo skipped')],
  ['missing runtime provision',s=>s.replaceAll('uses: actions/setup-node@v7','uses: actions/checkout@v7')],
@@ -38,9 +39,13 @@ const mutations=[
  ['duplicate under another name',s=>s.replace('  rust:\n','  rust:\n').replace('      - name: Run the classification CLI e2e gate (issue #87)','      - name: Unexpected duplicate\n        run: node scripts/test-classification-cli.mjs\n      - name: Run the classification CLI e2e gate (issue #87)')],
 ];
 for(const [name,change] of mutations)test(`graph guard rejects ${name}`,()=>{const changed=change(callee);assert.notEqual(changed,callee,'Negative test must mutate its input');assert.throws(()=>checkPlatform({callee:changed}));});
-test('caller cannot change event/fork policy or remove an OS',()=>{
+test('caller cannot change event/fork policy, weaken lane routing, omit a gate job or remove an OS',()=>{
  assert.throws(()=>checkPlatform({caller:caller.replace('os: [ubuntu-26.04, windows-latest, macos-latest]','os: [ubuntu-26.04, windows-latest]')}));
  assert.throws(()=>checkPlatform({caller:caller.replace('pull_request:', 'pull_request_target:')}));
+ assert.throws(()=>checkPlatform({caller:caller.replace('fetch-depth: 2','fetch-depth: 1')}));
+ assert.throws(()=>checkPlatform({caller:caller.replace('if: always()','if: success()')}));
+ assert.throws(()=>checkPlatform({caller:caller.replace(', runtime-packages]',']')}));
+ assert.throws(()=>checkPlatform({caller:caller.replace("if: needs.changes.outputs.contracts == 'true'",'if: false')}));
 });
 
 test('live structural guards resolve the called workflow and pinned handoff',()=>{
