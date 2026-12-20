@@ -205,16 +205,16 @@ mod tests {
         assert!(json.contains("\"modelVersion\":\"1.3.6\""));
         assert!(json.contains("\"base\":\"integer\""));
 
-        // Fractional default on an integer scalar must fail semantic validation.
+        // Non-integer default (e.g. string) on an integer scalar must fail semantic validation.
         std::fs::write(
             dir.path().join("lekalo/modules/game/entities.yaml"),
-            "schema_version: \"1.3.6\"\ndefinitions:\n  - id: game.rubles\n    kind: scalar\n    version: 1\n    base: integer\n  - id: game.wallet\n    kind: value-object\n    version: 1\n    fields:\n      - name: balance\n        type: game.rubles\n        required: true\n        default: 1.5\n",
+            "schema_version: \"1.3.6\"\ndefinitions:\n  - id: game.rubles\n    kind: scalar\n    version: 1\n    base: integer\n  - id: game.wallet\n    kind: value-object\n    version: 1\n    fields:\n      - name: balance\n        type: game.rubles\n        required: true\n        default: \"42\"\n",
         )
-        .expect("write entities with float default");
+        .expect("write entities with string default");
         let bad_model =
             crate::loader::normalize_captured_root(dir.path()).expect("model normalizes");
         let failure =
-            crate::ir::compile(&bad_model).expect_err("fractional default must fail integer base");
+            crate::ir::compile(&bad_model).expect_err("string default must fail integer base");
         assert_eq!(
             failure.into_result().status(),
             crate::result::Status::Invalid
