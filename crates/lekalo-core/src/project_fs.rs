@@ -939,6 +939,8 @@ impl Fs {
     /// failure classification.
     fn reject_aliases(absolute: &Path) -> Result<(), StructureReason> {
         let mut prefix = PathBuf::new();
+        #[cfg(windows)]
+        let mut expected_normals: Vec<&std::ffi::OsStr> = Vec::new();
         for component in absolute.components() {
             // Drive/UNC prefixes and the root separator are the trusted
             // anchor; current-directory components carry no information.
@@ -960,14 +962,25 @@ impl Fs {
                 return Err(StructureReason::new("structure.selection-alias"));
             }
             #[cfg(windows)]
-            {
-                // 8.3 short names resolve to a final name that differs from
-                // the spelling; the checker's realpath comparison denies it.
-                let resolved = std::fs::canonicalize(&prefix)
-                    .map_err(|_| StructureReason::new("structure.selection-unreadable"))?;
-                if resolved.file_name() != Some(name) {
-                    return Err(StructureReason::new("structure.selection-alias"));
-                }
+            expected_normals.push(name);
+        }
+        #[cfg(windows)]
+        {
+            // Issue #208: resolve the full path with one `canonicalize` call
+            // instead of one Win32 GetFinalPathNameByHandleW syscall per path
+            // component. 8.3 short names and case mismatches resolve to a
+            // different segment spelling and are rejected identically.
+            let resolved = std::fs::canonicalize(absolute)
+                .map_err(|_| StructureReason::new("structure.selection-unreadable"))?;
+            let resolved_normals: Vec<&std::ffi::OsStr> = resolved
+                .components()
+                .filter_map(|component| match component {
+                    Component::Normal(name) => Some(name),
+                    _ => None,
+                })
+                .collect();
+            if resolved_normals != expected_normals {
+                return Err(StructureReason::new("structure.selection-alias"));
             }
         }
         Ok(())

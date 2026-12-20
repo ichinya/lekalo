@@ -338,3 +338,7 @@ Before running adoption, requirements or trace integration tests, provision and 
 Set `LEKALO_TIMINGS=1` to emit a single `lekalo.timings/v1` JSON phase-breakdown record to `stderr`, or set `LEKALO_TIMINGS_FILE=<path>` to write that record to a file without mixing it with stderr diagnostics. Tracing is disabled by default and never modifies `stdout`, exit codes, or SQLite cache contents.
 
 Run `node scripts/bench-cli-timings.mjs` against a built release CLI to benchmark `load`, `validate`, `inspect`, `impact`, `context`, `scan`, and `verify` across small (`examples/planner-shared`), medium (`tests/fixtures/inspect/planner`), and synthetic large (20 modules, 141 YAML files) projects. The non-blocking [Perf Baseline](../.github/workflows/perf-baseline.yml) workflow publishes per-OS artifacts and a combined cross-OS comparison report against the previous `main` baseline.
+
+### Bounded parallelism (`LEKALO_JOBS`)
+
+File-independent stages (wave-bounded model reads, YAML parsing/decoding, Phase 8 symbol normalization, cache hashing/snapshot codec, and observed source fingerprinting) scale automatically up to `min(available_parallelism, 8)` worker threads when a project crosses per-stage size thresholds, while preserving byte-identical output and diagnostic ordering. Set `LEKALO_JOBS=<N>` (or alias `LEKALO_THREADS=<N>`, clamped to `1..=16`, e.g. `LEKALO_JOBS=1` for strictly single-threaded execution) to bound worker count explicitly. Under tight `RLIMIT_NPROC` / confined environments, failed thread spawns degrade cleanly to the calling thread.

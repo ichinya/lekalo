@@ -1008,6 +1008,32 @@ pub(super) fn staleness_with_cache(
     if !super::evidence::check_sources_cached(index, fingerprints) {
         return Err(diagnostic::scan_invalid_set("evidence-source-stale", None));
     }
+    {
+        let _span = crate::timings::span("observed.fingerprint");
+        let mut paths: Vec<&str> = Vec::new();
+        for endpoint in &index.endpoints {
+            if let Some(route) = endpoint.http_evidence.as_ref() {
+                for source in &route.sources {
+                    paths.push(source.path.as_str());
+                }
+            }
+        }
+        for record in &index.symbols {
+            if record.promoted {
+                continue;
+            }
+            if index.evidence_groups.is_some()
+                && record.status == BindingStatus::Confirmed
+                && record.state == BindingState::Stale
+            {
+                continue;
+            }
+            if let (Some(_), Some(location)) = (&record.fingerprint, &record.location) {
+                paths.push(location.path.as_str());
+            }
+        }
+        fingerprints.prefetch(paths);
+    }
     let mut endpoints_by_symbol: HashMap<&str, Vec<&str>> = HashMap::new();
     for endpoint in &index.endpoints {
         if let Some(route) = endpoint.http_evidence.as_ref() {
@@ -1102,6 +1128,32 @@ impl<'a> FingerprintCache<'a> {
             entries: HashMap::new(),
             #[cfg(test)]
             reads: 0,
+        }
+    }
+
+    /// Pre-read and SHA-256 hash unique uncached paths in parallel (issue #208).
+    pub(super) fn prefetch<'s>(&mut self, paths: impl IntoIterator<Item = &'s str>) {
+        let mut pending: Vec<&'s str> = paths
+            .into_iter()
+            .filter(|path| !self.entries.contains_key(*path))
+            .collect();
+        if pending.len() < 16 {
+            return;
+        }
+        pending.sort_unstable();
+        pending.dedup();
+        if pending.len() < 16 {
+            return;
+        }
+        let fs = self.fs;
+        let digests =
+            crate::parallel::map_ordered(&pending, 16, |path| read_fingerprint_uncached(fs, path));
+        #[cfg(test)]
+        {
+            self.reads += pending.len();
+        }
+        for (path, digest) in pending.into_iter().zip(digests) {
+            self.entries.insert(path.to_owned(), digest);
         }
     }
 
