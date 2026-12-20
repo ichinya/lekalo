@@ -3,11 +3,11 @@
   "packages": {
     "lekalo-adapter-sdk": {
       "repository": "https://github.com/ichinya/lekalo-adapter-sdk.git",
-      "commit": "6bbeace5b9a8245ea21616acc7ab36c3119ec8af"
+      "commit": "1d9cfe4439407fa7298c3739ecd8e5c20294e5d9"
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "63e8eefb4ad3425259d35e833367f4100d26ba83",
+      "commit": "9fd203d010858ba77d4ff1e91bb1fff0bd642d7e",
       "testFixtures": [
         "tests/fixtures/ai-lint/model/src",
         "tests/fixtures/bindings/app/src",
@@ -31,15 +31,15 @@
     },
     "lekalo-typescript-hono": {
       "repository": "https://github.com/ichinya/lekalo-typescript-hono.git",
-      "commit": "f7e8e9b7da66d553fa459e0432468b1566df5b1b"
+      "commit": "36576dbde5bad8fc5f4e05d41eb8b8520754f20c"
     },
     "lekalo-typescript-drizzle": {
       "repository": "https://github.com/ichinya/lekalo-typescript-drizzle.git",
-      "commit": "1e9eedec6a7ab30880d8492016e4e34150aec720"
+      "commit": "9e10e2948dfc5ab1a6575cea8fe58f0cb2e44c88"
     },
     "lekalo-typescript-zod": {
       "repository": "https://github.com/ichinya/lekalo-typescript-zod.git",
-      "commit": "792a4fd73448c73f8e4c4de777032012a4ab2cf4"
+      "commit": "229fc7321a7290ef39d10ed23f9955fae9e1d591"
     },
     "lekalo-sql": {
       "repository": "https://github.com/ichinya/lekalo-sql.git",
@@ -47,15 +47,15 @@
     },
     "lekalo-go": {
       "repository": "https://github.com/ichinya/lekalo-go.git",
-      "commit": "895dcdf6a077b07886acfbc93b4add15df6e72b3"
+      "commit": "cabdd97a28256abe2ff657e202e292f99ef91b75"
     },
     "lekalo-rust": {
       "repository": "https://github.com/ichinya/lekalo-rust.git",
-      "commit": "648fee69d7841d6034dacd9e585a55f8c7230ba3"
+      "commit": "7d4aa6665fdce086afb854dd14c46314d01e11d6"
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "b412fa8b822652c0fd31bfd5e90291ba9c8c86d7",
+      "commit": "2bcf823770ed12e98df0e9973c47ff1228066c56",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
@@ -63,22 +63,22 @@
     },
     "lekalo-hlv": {
       "repository": "https://github.com/ichinya/lekalo-hlv.git",
-      "commit": "863391c1cc836c5b095c84cb6db3d734dd7331e1"
+      "commit": "f1b77598c305c1e43e4dc74958c61ec395180aac"
     },
     "lekalo-openspec": {
       "repository": "https://github.com/ichinya/lekalo-openspec.git",
-      "commit": "65f77e9af32ad0126614f24b8870c5aca4921766"
+      "commit": "474ac8ba0a3832f4a512fcd3cd680f273895a83c"
     },
     "lekalo-php": {
       "repository": "https://github.com/ichinya/lekalo-php.git",
-      "commit": "8cd9051d459470f9b5cd271c8293b7ed37bf988d",
+      "commit": "0ac0c63c7bc2635b925f07f5c0436b1ef721a801",
       "testFixtures": [
         "tests/fixtures/mago"
       ]
     },
     "lekalo-php-laravel": {
       "repository": "https://github.com/ichinya/lekalo-php-laravel.git",
-      "commit": "e7656a4b35ac15b4d9fa450d447e50e78beada54",
+      "commit": "f18718f2acf6163a540d2eae4b766cfe214fdbd7",
       "testFixtures": [
         "tests/fixtures/laravel-migrations",
         "tests/fixtures/php-laravel"
@@ -86,26 +86,26 @@
     },
     "lekalo-php-symfony": {
       "repository": "https://github.com/ichinya/lekalo-php-symfony.git",
-      "commit": "b956d0012d4268d7693635bc3762537dfbc1727e"
+      "commit": "e6bfde94a4d0b0cbd4ff94f05d1dd097b72d2686"
     },
     "lekalo-python-fastapi": {
       "repository": "https://github.com/ichinya/lekalo-python-fastapi.git",
-      "commit": "20df7205164a086a2b72521a17f966f1e8c1b3fb",
+      "commit": "abe611281bf7c6d4ed8d294dacdf6a99cb9d2ae1",
       "testFixtures": [
         "tests/fixtures/python-scan/fastapi"
       ]
     },
     "lekalo-python-fastmcp": {
       "repository": "https://github.com/ichinya/lekalo-python-fastmcp.git",
-      "commit": "cf327008c769dab14469d32283e3f9c8afad979c"
+      "commit": "8aafca13689ba2ac5583732e5f627e664f2b98a2"
     },
     "lekalo-ruby": {
       "repository": "https://github.com/ichinya/lekalo-ruby.git",
-      "commit": "16d99e63ceb9e828550b1cc9e4030d1c7ebf3991"
+      "commit": "86f92843fa773752396e2e07089737e26b48730f"
     },
     "lekalo-java": {
       "repository": "https://github.com/ichinya/lekalo-java.git",
-      "commit": "03c629876e247f55de1f10472bfe1fa964362f2e"
+      "commit": "98ab995e754c2983754a44f2a2b505ea248658ae"
     }
   },
   "services": {
