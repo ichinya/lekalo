@@ -1781,29 +1781,13 @@ fn stale_outcome(
 /// `watch-result` shape as the Rust decoder checks it): consts, enums,
 /// and bounded members. The full schema authority is the Ajv gate.
 pub fn result_value_is_wellformed(value: &serde_json::Value) -> bool {
-    static VALIDATOR: std::sync::LazyLock<jsonschema::Validator> = std::sync::LazyLock::new(|| {
-        let schema: serde_json::Value = serde_json::from_slice(include_bytes!(
-            "../../../../contracts/watch-result.schema.v0.8.14.json"
-        ))
-        .expect("watch result schema JSON");
-        jsonschema::validator_for(&schema).expect("offline watch result schema")
-    });
-    static REGISTRY_VALIDATOR: std::sync::LazyLock<jsonschema::Validator> =
-        std::sync::LazyLock::new(|| {
-            let schema: serde_json::Value = serde_json::from_slice(include_bytes!(
-                "../../../../contracts/watch-result.schema.v1.3.0.json"
-            ))
-            .expect("watch registry result schema JSON");
-            jsonschema::validator_for(&schema).expect("offline watch registry result schema")
-        });
-    let validator = if value["schemaVersion"] == REGISTRY_RESULT_SCHEMA_VERSION {
-        &*REGISTRY_VALIDATOR
-    } else {
-        &*VALIDATOR
-    };
-    if !validator.is_valid(value) {
-        return false;
-    }
+    events::validate_result_value(value) && result_counts_consistent(value)
+}
+
+/// Cross-member count consistency and shape invariants over a result object
+/// whose schema conformance was already checked (either directly via
+/// [`events::validate_result_value`] or as part of a `run-completed` event).
+pub(crate) fn result_counts_consistent(value: &serde_json::Value) -> bool {
     let counts = &value["counts"];
     if events::counter(&counts["diagnostics"])
         != value["diagnostics"]

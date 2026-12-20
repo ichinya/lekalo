@@ -40,7 +40,7 @@ pub fn decode_request(bytes: &[u8]) -> Result<RequestEnvelope, super::TargetFail
         super::TargetFailure::RequestInvalid { detail }
     })?;
     if super::version::supports_complete_native_plan(&request.protocol_version)
-        && !super::native_schema::valid(bytes)
+        && !super::native_schema::valid_request(bytes, &request)
     {
         return Err(super::TargetFailure::RequestInvalid { detail: "shape" });
     }
@@ -331,7 +331,7 @@ pub fn decode_response(bytes: &[u8]) -> Result<ResponseEnvelope, ResponseInvalid
         }
     })?;
     if super::version::supports_complete_native_plan(&response.protocol_version)
-        && !super::native_schema::valid(bytes)
+        && !super::native_schema::valid_response(bytes, &response)
     {
         return Err(ResponseInvalidity::Shape);
     }

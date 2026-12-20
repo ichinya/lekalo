@@ -83,9 +83,10 @@ impl jsonschema::Retrieve for EmbeddedOnly {
         uri: &jsonschema::Uri<String>,
     ) -> Result<Json, Box<dyn std::error::Error + Send + Sync>> {
         if uri.as_str() == "https://dev.lekalo/change-request.schema.v0.8.0.json" {
-            Ok(serde_json::from_slice(include_bytes!(
-                "../../../../contracts/change-request.schema.v0.8.0.json"
-            ))?)
+            Ok(serde_json::from_slice(include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/change-request.schema.v0.8.0.json"
+            )))?)
         } else {
             Err("external schema retrieval is forbidden".into())
         }
@@ -102,9 +103,10 @@ impl Recipe {
         static VALIDATOR: OnceLock<Result<jsonschema::Validator, ()>> = OnceLock::new();
         let validator = VALIDATOR
             .get_or_init(|| {
-                let schema = serde_json::from_slice(include_bytes!(
-                    "../../../../contracts/fix-recipe.schema.v0.8.0.json"
-                ))
+                let schema = serde_json::from_slice(include_bytes!(concat!(
+                    env!("OUT_DIR"),
+                    "/fix-recipe.schema.v0.8.0.json"
+                )))
                 .map_err(|_| ())?;
                 jsonschema::options()
                     .with_draft(jsonschema::Draft::Draft202012)

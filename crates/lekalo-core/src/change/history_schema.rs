@@ -34,9 +34,10 @@ pub(super) fn validate(value: &Value) -> Result<(), ChangeError> {
     };
     let validator = VALIDATOR
         .get_or_init(|| {
-            let schema = serde_json::from_slice(include_bytes!(
-                "../../../../contracts/change-history.schema.v0.8.0.json"
-            ))
+            let schema = serde_json::from_slice(include_bytes!(concat!(
+                env!("OUT_DIR"),
+                "/change-history.schema.v0.8.0.json"
+            )))
             .map_err(|_| ())?;
             compile(&schema)
         })

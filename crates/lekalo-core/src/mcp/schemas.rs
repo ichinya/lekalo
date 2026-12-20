@@ -7,9 +7,10 @@
 //! embedded artifact once per process and fails closed on drift, so a
 //! mismatched regeneration can never serve.
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
-use serde_json::Value;
+use serde::Deserialize;
 
 use super::version::{CONFIG_IDENTITY, GRAPH_QUERY_IDENTITY, IDENTITY, RESOURCE_IDENTITY, VERSION};
 
@@ -141,10 +142,17 @@ pub const GRAPH_QUERY_SCHEMA: &[u8] = include_bytes!(concat!(
     "/mcp-graph-query.schema.v0.8.0.json"
 ));
 
-/// The expected `$id` identity of one embedded artifact.
+#[derive(Deserialize)]
+struct SchemaIdentity<'a> {
+    #[serde(rename = "$id", borrow)]
+    id: Cow<'a, str>,
+}
+
+/// The expected `$id` identity of one embedded artifact without building a
+/// full `serde_json::Value` DOM tree for every schema on MCP startup.
 fn expected_identity(bytes: &[u8]) -> Option<String> {
-    let document: Value = serde_json::from_slice(bytes).ok()?;
-    document.get("$id")?.as_str().map(str::to_owned)
+    let header: SchemaIdentity<'_> = serde_json::from_slice(bytes).ok()?;
+    Some(header.id.into_owned())
 }
 
 /// The parse-once verification result over every embedded artifact.
@@ -193,6 +201,7 @@ mod tests {
     use crate::mcp::version::{
         CONFIG_SCHEMA_VERSION, PROTOCOL_PROFILE, RESOURCE_SCHEMA_VERSION, SCHEMA_VERSION,
     };
+    use serde_json::Value;
 
     #[test]
     fn every_embedded_artifact_carries_the_exact_identity() {
