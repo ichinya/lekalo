@@ -164,6 +164,7 @@ fn all_cli_integration_test_files_are_registered() {
         "search.rs",
         "storage.rs",
         "task_links.rs",
+        "timings.rs",
         "trace.rs",
         "trace_assessment.rs",
         "transport.rs",

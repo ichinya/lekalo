@@ -131,10 +131,11 @@ impl Session {
             let Some(store) = store_cell.as_ref() else {
                 return;
             };
-            match {
+            let present = {
                 let _span = crate::timings::span("cache.sqlite_read");
                 store.contains(&key_digest)
-            } {
+            };
+            match present {
                 Ok(true) => return,
                 Ok(false) => {
                     let pending = [PendingWrite {
@@ -754,10 +755,11 @@ fn restore_parsed(store: Option<&SqliteStore>, key: &Key, key_digest: &str) -> R
     if !key.is_well_formed() {
         return RestoreOutcome::Miss;
     }
-    let entry = match {
+    let loaded = {
         let _span = crate::timings::span("cache.sqlite_read");
         store.get(key_digest)
-    } {
+    };
+    let entry = match loaded {
         Ok(Some(entry)) => entry,
         Ok(None) => return RestoreOutcome::Miss,
         Err(StoreError::Corrupt) => return RestoreOutcome::Corrupt,
