@@ -93,12 +93,14 @@ key alone preserves the fact and proposal identities.
 
 On rescan, changed rule-backed evidence keeps the previous confirmation stale
 until the user reviews and confirms a current candidate.
-Confirmation also checks the current facts for the chosen native declaration.
-An edit to a source cited by those facts invalidates confirmation even when
-the native declaration's own file is unchanged. `bindings audit` reports the
-affected binding as a fingerprint mismatch. `bindings list` reports the row
-as stale without rewriting the index. `verify` uses the same stale count for
-its optional binding registry check.
+Confirmation, `bindings audit`, `bindings list`, `verify`, and rescan
+confirmation retention project rule-backed fact freshness strictly through the
+rule's declared `source_roles` whenever the project's pinned package digest
+matches the recorded fact provenance (failing closed to all fact sources if the
+package configuration is absent or changed). An edit to a source owned by a
+declared role invalidates confirmation and reports `fingerprint-mismatch` /
+`stale` even when the native declaration's own file is unchanged, whereas an
+edit to a file outside the declared `source_roles` leaves the binding current.
 
 ## Commands
 

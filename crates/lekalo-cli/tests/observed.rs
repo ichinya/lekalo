@@ -1151,3 +1151,621 @@ fn assert_scan_refusal(output: &Output, detail: &str) {
     let rendered = stdout_text(output) + &stderr_text(output);
     assert!(rendered.contains(detail), "{detail}: {rendered}");
 }
+
+#[test]
+fn declarative_binding_source_roles_project_freshness_and_rescan() {
+    use serde_json::json;
+    let sandbox = Sandbox::new("source-roles-projection");
+    let project = sandbox.root.join("proj");
+    let config_path = project.join("lekalo.evidence.json");
+    let index_path = project.join(".lekalo/import/observed/index.json");
+    let node = std::env::split_paths(&std::env::var_os("PATH").expect("PATH"))
+        .map(|path| path.join(if cfg!(windows) { "node.exe" } else { "node" }))
+        .find(|path| path.is_file())
+        .expect("Node.js available for the protocol fixture");
+    let adapter_path = sandbox.root.join("evidence-adapter.cjs");
+    let adapter = include_bytes!("../../../tests/fixtures/target-protocol/evidence-adapter.cjs");
+    std::fs::write(&adapter_path, adapter).unwrap();
+
+    // Define `taskboard.title` in the Model so the declarative rule projects `root` -> `taskboard.title`.
+    std::fs::write(
+        project.join("lekalo/modules/taskboard/entities.yaml"),
+        serde_json::to_vec(&json!({
+            "schema_version": "0.2.16",
+            "definitions": [{
+                "id": "taskboard.title",
+                "kind": "scalar",
+                "version": 1,
+                "description": "A stable reference for a title",
+                "base": "uuid"
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    // Add a third source file (`src/extra.ts`) referenced by role `"extra"`, which is
+    // carried in `fact.references` and `fact.sources` but NOT in `source_roles`.
+    let extra_path = project.join("src/extra.ts");
+    std::fs::write(&extra_path, "export const extra = 1;\n").unwrap();
+    let producer = json!({
+        "id": "evidence-demo",
+        "version": "1.0.0",
+        "digest": lekalo_core::runtime::digest(b"demo producer"),
+    });
+    let entry_digest = lekalo_core::runtime::digest(adapter);
+    let program_digest = lekalo_core::runtime::digest(&std::fs::read(&node).unwrap());
+
+    let schema = json!({"type":"object","required":["id"],"properties":{"id":{"type":"string"}}});
+    let rule_with_dep = evidence_package_with_binding(
+        &project,
+        "roles-provider",
+        schema.clone(),
+        Some(json!({
+            "schema": "lekalo/evidence-binding-rules/v1.3.1",
+            "kind": "scalar",
+            "identity": ["id"],
+            "match": {"id": "id"},
+            "source_roles": ["subject", "dependency"]
+        })),
+    );
+    let write_config = |pin: &Value| {
+        let config = json!({
+            "schema": "lekalo/evidence-config/v1",
+            "scans": [{
+                "target": "evidence-demo",
+                "producer": producer,
+                "entry_digest": entry_digest,
+                "program_digest": program_digest,
+                "families": {"labels": pin}
+            }]
+        });
+        std::fs::write(&config_path, serde_json::to_vec(&config).unwrap()).unwrap();
+    };
+    write_config(&rule_with_dep);
+
+    let source = |path: &str| {
+        json!({
+            "path": path,
+            "source_digest": lekalo_core::runtime::digest(&std::fs::read(project.join(path)).unwrap())
+        })
+    };
+    let make_groups = |pin: &Value| {
+        json!([{
+            "family": "labels",
+            "coverage": "complete",
+            "package_digest": pin["package_digest"],
+            "schema_digest": pin["schema_digest"],
+            "facts": [{
+                "subject": "root",
+                "key": "opaque-1",
+                "references": {"dependency": "dependency", "extra": "extra"},
+                "sources": [source("src/extra.ts"), source("src/ids.ts"), source("src/tasks.ts")],
+                "payload": {"id": "taskboard.title"},
+            }]
+        }])
+    };
+    let scan = |groups: &Value| {
+        let wire = json!({
+            "producer": producer,
+            "groups": groups,
+            "extra_entries": [["src/extra.ts", "extra_sym", "scalar", "variable", "extra"]],
+        })
+        .to_string();
+        let out = sandbox.run(&[
+            "--json",
+            "scan",
+            "--target",
+            "evidence-demo",
+            "--project",
+            "proj",
+            node.to_str().unwrap(),
+            alias_free_path(&adapter_path).to_str().unwrap(),
+            &wire,
+            "1.4.0",
+        ]);
+        assert_eq!(
+            exit_code(&out),
+            0,
+            "{}",
+            stdout_text(&out) + &stderr_text(&out)
+        );
+        serde_json::from_slice::<Value>(&std::fs::read(&index_path).unwrap()).unwrap()
+    };
+
+    // 1. Scan with source_roles = ["subject", "dependency"], extra role "extra" in fact.sources.
+    scan(&make_groups(&rule_with_dep));
+    let proposals = sandbox.json(&["bindings", "propose", "--project", "proj"]);
+    let proposal_id = proposals["proposals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["symbol"] == "taskboard.title")
+        .unwrap()["proposal"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Edit `src/extra.ts` (NOT in source_roles): `taskboard.title` must stay current,
+    // must NOT appear in `bindings audit` stale diagnostics, and must remain confirmable.
+    std::fs::write(
+        &extra_path,
+        "export const extra = 2; // undeclared role edited\n",
+    )
+    .unwrap();
+    let list_after_extra = sandbox.json(&["bindings", "list", "--project", "proj"]);
+    let row = list_after_extra["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["semantic"] == "taskboard.title")
+        .unwrap();
+    assert_eq!(row["state"], "current");
+    let audit_after_extra = sandbox.run(&["--json", "bindings", "audit", "--project", "proj"]);
+    let audit_extra_doc: Value = serde_json::from_slice(&audit_after_extra.stderr).unwrap();
+    let stale_syms: Vec<&str> = audit_extra_doc["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d["data"]["symbol"].as_str())
+        .collect();
+    assert!(
+        !stale_syms.contains(&"taskboard.title"),
+        "undeclared source role must not stale taskboard.title: {stale_syms:?}"
+    );
+    assert!(stale_syms.contains(&"taskboard.extra_sym"));
+    let confirmed = sandbox.json(&["bindings", "confirm", &proposal_id, "--project", "proj"]);
+    assert_eq!(confirmed["binding"], "confirmed");
+
+    // Rescan with the updated `src/extra.ts`: confirmed binding must remain current
+    // and full `bindings audit` + `verify` pass cleanly!
+    let rescanned = scan(&make_groups(&rule_with_dep));
+    let title_sym = rescanned["symbols"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "taskboard.title")
+        .unwrap();
+    assert_eq!(title_sym["status"], "confirmed");
+    assert_eq!(title_sym["state"], "current");
+    sandbox.json(&["bindings", "audit", "--project", "proj"]);
+    sandbox.json(&["lock", "--offline", "--project", "proj"]);
+    let verified = sandbox.json(&["verify", "--project", "proj"]);
+    assert!(verified["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["id"] == "bindings.registry" && c["state"] == "pass"));
+
+    // Now edit `src/ids.ts` (IS in source_roles = ["subject", "dependency"]): must stale!
+    let dep_path = project.join("src/ids.ts");
+    let original_dep = std::fs::read(&dep_path).unwrap();
+    std::fs::write(&dep_path, "// declared dependency role edited\n").unwrap();
+    let list_after_dep = sandbox.json(&["bindings", "list", "--project", "proj"]);
+    let dep_row = list_after_dep["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["semantic"] == "taskboard.title")
+        .unwrap();
+    assert_eq!(dep_row["state"], "stale");
+    assert_eq!(list_after_dep["counts"]["stale"], 1);
+    let audit_dep = sandbox.run(&["--json", "bindings", "audit", "--project", "proj"]);
+    assert_scan_refusal(&audit_dep, "fingerprint-mismatch");
+    let audit_dep_doc: Value = serde_json::from_slice(&audit_dep.stderr).unwrap();
+    assert!(audit_dep_doc["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["data"]["symbol"] == "taskboard.title"));
+    let rescanned_dep = scan(&make_groups(&rule_with_dep));
+    let title_after_dep = rescanned_dep["symbols"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "taskboard.title")
+        .unwrap();
+    assert_eq!(title_after_dep["state"], "stale");
+    std::fs::write(&dep_path, &original_dep).unwrap();
+
+    // 2. Switch to source_roles = ["subject"] only: editing `src/ids.ts` must NOT stale
+    // `taskboard.title` in list, audit, confirm, or rescan!
+    std::fs::remove_file(&index_path).unwrap();
+    let rule_subject_only = evidence_package_with_binding(
+        &project,
+        "roles-provider",
+        schema,
+        Some(json!({
+            "schema": "lekalo/evidence-binding-rules/v1.3.1",
+            "kind": "scalar",
+            "identity": ["id"],
+            "match": {"id": "id"},
+            "source_roles": ["subject"]
+        })),
+    );
+    write_config(&rule_subject_only);
+    scan(&make_groups(&rule_subject_only));
+    let proposals = sandbox.json(&["bindings", "propose", "--project", "proj"]);
+    let subject_prop = proposals["proposals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["symbol"] == "taskboard.title")
+        .unwrap()["proposal"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    std::fs::write(
+        &dep_path,
+        "// dependency edited while only subject is in source_roles\n",
+    )
+    .unwrap();
+    let list_subject_only = sandbox.json(&["bindings", "list", "--project", "proj"]);
+    let title_row = list_subject_only["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["semantic"] == "taskboard.title")
+        .unwrap();
+    assert_eq!(title_row["state"], "current");
+    assert_eq!(list_subject_only["counts"]["stale"], 0);
+    let audit_sub = sandbox.run(&["--json", "bindings", "audit", "--project", "proj"]);
+    let audit_sub_doc: Value = serde_json::from_slice(&audit_sub.stderr).unwrap();
+    assert!(
+        !audit_sub_doc["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["data"]["symbol"] == "taskboard.title"),
+        "subject-only rule must not stale taskboard.title on dependency edit"
+    );
+    // Confirm succeeds even while undeclared dependency file changed!
+    let confirmed_sub = sandbox.json(&["bindings", "confirm", &subject_prop, "--project", "proj"]);
+    assert_eq!(confirmed_sub["binding"], "confirmed");
+    let rescanned_subject_only = scan(&make_groups(&rule_subject_only));
+    let sym = rescanned_subject_only["symbols"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "taskboard.title")
+        .unwrap();
+    assert_eq!(sym["status"], "confirmed");
+    assert_eq!(sym["state"], "current");
+
+    // 3. Fail-closed: if `lekalo.evidence.json` is removed after scan, drift in an
+    // undeclared source file cannot be ignored because the rule pin is unavailable.
+    std::fs::write(&extra_path, "export const extra = 3;\n").unwrap();
+    std::fs::remove_file(&config_path).unwrap();
+    let audit_fail_closed = sandbox.run(&["--json", "bindings", "audit", "--project", "proj"]);
+    assert_scan_refusal(&audit_fail_closed, "fingerprint-mismatch");
+    let fail_closed_doc: Value = serde_json::from_slice(&audit_fail_closed.stderr).unwrap();
+    assert!(
+        fail_closed_doc["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["data"]["symbol"] == "taskboard.title"),
+        "without pinned config, bindings audit must fail closed on taskboard.title"
+    );
+}
+
+#[test]
+fn two_components_with_identical_native_ids_are_isolated() {
+    use serde_json::json;
+    let sandbox = Sandbox::new("two-components-isolation");
+    let parent = sandbox.root.join("workspace");
+    let comp_a = parent.join("comp_a");
+    let comp_b = parent.join("comp_b");
+    std::fs::create_dir_all(&parent).unwrap();
+    copy_dir(&sandbox.root.join("proj"), &comp_a);
+    copy_dir(&sandbox.root.join("proj"), &comp_b);
+    for (dir, id) in [(&comp_a, "comp_a"), (&comp_b, "comp_b")] {
+        std::fs::write(
+            dir.join("lekalo/project.yaml"),
+            format!(
+                "schema_version: \"0.2.16\"\ndefinitions:\n  - id: {id}\n    kind: project\n    version: 1\n    description: \"Isolated component {id}\"\n"
+            ),
+        )
+        .unwrap();
+    }
+    std::fs::write(
+        parent.join("lekalo.workspace.yaml"),
+        serde_json::to_vec(&json!({
+            "schema": "lekalo/workspace/v1",
+            "children": {"comp_a": "comp_a", "comp_b": "comp_b"}
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let node = std::env::split_paths(&std::env::var_os("PATH").expect("PATH"))
+        .map(|path| path.join(if cfg!(windows) { "node.exe" } else { "node" }))
+        .find(|path| path.is_file())
+        .expect("Node.js available for the protocol fixture");
+    let adapter_path = sandbox.root.join("evidence-adapter.cjs");
+    let adapter = include_bytes!("../../../tests/fixtures/target-protocol/evidence-adapter.cjs");
+    std::fs::write(&adapter_path, adapter).unwrap();
+    let producer = json!({
+        "id": "evidence-demo",
+        "version": "1.0.0",
+        "digest": lekalo_core::runtime::digest(b"demo producer"),
+    });
+    let entry_digest = lekalo_core::runtime::digest(adapter);
+    let program_digest = lekalo_core::runtime::digest(&std::fs::read(&node).unwrap());
+
+    let label_schema =
+        json!({"type":"object","required":["id"],"properties":{"id":{"type":"string"}}});
+    let label_rule = json!({
+        "schema": "lekalo/evidence-binding-rules/v1.3.1",
+        "kind": "command",
+        "identity": ["id"],
+        "match": {"id": "id"},
+        "source_roles": ["subject", "dependency"]
+    });
+    let http_schema = json!({"type": "object"});
+    let policy_providers = json!([{"id": "demo-http", "state": "enabled"}]);
+    let policy_arg = json!({
+        "schema": "lekalo/framework-policy",
+        "version": 1,
+        "providers": policy_providers,
+    })
+    .to_string();
+    let policy_digest = lekalo_core::runtime::digest(
+        &serde_json::to_vec(&json!({"providers": policy_providers})).unwrap(),
+    );
+
+    // Component A has both `labels` binding rule AND an `http` projection endpoint.
+    let pin_a_labels = evidence_package_with_binding(
+        &comp_a,
+        "labels-provider",
+        label_schema.clone(),
+        Some(label_rule.clone()),
+    );
+    let pin_a_http = evidence_package(&comp_a, "http-provider", http_schema);
+    std::fs::write(
+        comp_a.join("lekalo.evidence.json"),
+        serde_json::to_vec(&json!({
+            "schema": "lekalo/evidence-config/v1",
+            "scans": [{
+                "target": "evidence-demo",
+                "producer": producer,
+                "entry_digest": entry_digest,
+                "program_digest": program_digest,
+                "http_projection": "http",
+                "families": {"labels": pin_a_labels, "http": pin_a_http}
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    // Component B has the exact same target, native IDs (`root`, `dependency`),
+    // relative paths (`src/tasks.ts`, `src/ids.ts`), and `labels` binding rule,
+    // without HTTP endpoints.
+    let pin_b_labels =
+        evidence_package_with_binding(&comp_b, "labels-provider", label_schema, Some(label_rule));
+    std::fs::write(
+        comp_b.join("lekalo.evidence.json"),
+        serde_json::to_vec(&json!({
+            "schema": "lekalo/evidence-config/v1",
+            "scans": [{
+                "target": "evidence-demo",
+                "producer": producer,
+                "entry_digest": entry_digest,
+                "program_digest": program_digest,
+                "families": {"labels": pin_b_labels}
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let source_in = |dir: &Path, path: &str| {
+        json!({
+            "path": path,
+            "source_digest": lekalo_core::runtime::digest(&std::fs::read(dir.join(path)).unwrap())
+        })
+    };
+    let scan_component =
+        |rel: &str, target: &str, root_kind: &str, groups: &Value, policy: Option<&str>| {
+            let wire = json!({
+                "producer": producer,
+                "target": target,
+                "root_kind": root_kind,
+                "groups": groups,
+            })
+            .to_string();
+            let adapter_arg = alias_free_path(&adapter_path);
+            let mut args = vec![
+                "--json",
+                "scan",
+                "--target",
+                target,
+                "--project",
+                rel,
+                node.to_str().unwrap(),
+                adapter_arg.to_str().unwrap(),
+                &wire,
+                "1.4.0",
+            ];
+            if let Some(policy) = policy {
+                args.push("--lekalo-framework-policy-json");
+                args.push(policy);
+            }
+            sandbox.run(&args)
+        };
+
+    // Scan comp_a with both a rule-backed label fact and an HTTP route on `root`.
+    let a_sources = json!([
+        source_in(&comp_a, "src/ids.ts"),
+        source_in(&comp_a, "src/tasks.ts")
+    ]);
+    let a_groups = json!([
+        {
+            "family": "labels",
+            "coverage": "complete",
+            "package_digest": pin_a_labels["package_digest"],
+            "schema_digest": pin_a_labels["schema_digest"],
+            "facts": [{
+                "subject": "root",
+                "key": "same-key",
+                "references": {"dependency": "dependency"},
+                "sources": a_sources,
+                "payload": {"id": "taskboard.task"},
+            }]
+        },
+        {
+            "family": "http",
+            "coverage": "complete",
+            "package_digest": pin_a_http["package_digest"],
+            "schema_digest": pin_a_http["schema_digest"],
+            "facts": [{
+                "subject": "root",
+                "key": "route-get-tasks",
+                "references": {"application": "dependency"},
+                "sources": a_sources,
+                "payload": {
+                    "provider": "demo-http",
+                    "rules_revision": "1.0.0",
+                    "policy_digest": policy_digest,
+                    "method": "GET",
+                    "path": "/tasks",
+                    "application_native": "dependency",
+                    "handler_native": "root",
+                    "registration_path": "src/ids.ts",
+                    "registration_line": 1,
+                    "sources": a_sources,
+                    "confidence": "high"
+                }
+            }]
+        }
+    ]);
+    let out_a = scan_component(
+        "workspace/comp_a",
+        "evidence-demo",
+        "endpoint",
+        &a_groups,
+        Some(&policy_arg),
+    );
+    assert_eq!(
+        exit_code(&out_a),
+        0,
+        "{}",
+        stdout_text(&out_a) + &stderr_text(&out_a)
+    );
+    let prop_a = sandbox.json(&["bindings", "propose", "--project", "workspace/comp_a"]);
+    let prop_a_id = prop_a["proposals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["symbol"] == "taskboard.task")
+        .unwrap()["proposal"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    sandbox.json(&[
+        "bindings",
+        "confirm",
+        &prop_a_id,
+        "--project",
+        "workspace/comp_a",
+    ]);
+    let a_index_path = comp_a.join(".lekalo/import/observed/index.json");
+    let a_index_before = std::fs::read(&a_index_path).unwrap();
+    let a_doc: Value = serde_json::from_slice(&a_index_before).unwrap();
+    assert_eq!(a_doc["endpoints"].as_array().unwrap().len(), 1);
+    let a_label_fact = &a_doc["evidence_groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["family"] == "labels")
+        .unwrap()["facts"][0];
+    let a_label_fact_id = a_label_fact["id"].as_str().unwrap().to_owned();
+    let a_label_fact_key = a_label_fact["fact"]["key"].as_str().unwrap().to_owned();
+
+    // Scan comp_b with identical native IDs (`root`, `dependency`) and rule payload.
+    let b_sources = json!([
+        source_in(&comp_b, "src/ids.ts"),
+        source_in(&comp_b, "src/tasks.ts")
+    ]);
+    let b_groups = json!([{
+        "family": "labels",
+        "coverage": "complete",
+        "package_digest": pin_b_labels["package_digest"],
+        "schema_digest": pin_b_labels["schema_digest"],
+        "facts": [{
+            "subject": "root",
+            "key": "same-key",
+            "references": {"dependency": "dependency"},
+            "sources": b_sources,
+            "payload": {"id": "taskboard.task"},
+        }]
+    }]);
+    let out_b = scan_component(
+        "workspace/comp_b",
+        "evidence-demo",
+        "entity",
+        &b_groups,
+        None,
+    );
+    assert_eq!(
+        exit_code(&out_b),
+        0,
+        "{}",
+        stdout_text(&out_b) + &stderr_text(&out_b)
+    );
+    let b_doc: Value = serde_json::from_slice(
+        &std::fs::read(comp_b.join(".lekalo/import/observed/index.json")).unwrap(),
+    )
+    .unwrap();
+    let b_label_fact = &b_doc["evidence_groups"][0]["facts"][0];
+    let b_label_fact_id = b_label_fact["id"].as_str().unwrap().to_owned();
+    let b_label_fact_key = b_label_fact["fact"]["key"].as_str().unwrap().to_owned();
+
+    // Identical rule-derived keys produce distinct scoped fact IDs across components.
+    assert_eq!(a_label_fact_key, b_label_fact_key);
+    assert_ne!(a_label_fact_id, b_label_fact_id);
+    // Scanning comp_b did not touch comp_a's index, endpoints, or bindings.
+    assert_eq!(std::fs::read(&a_index_path).unwrap(), a_index_before);
+
+    // Mutate comp_b's source: comp_b goes stale while comp_a remains completely clean.
+    std::fs::write(comp_b.join("src/ids.ts"), "// comp_b edited\n").unwrap();
+    assert_scan_refusal(
+        &sandbox.run(&[
+            "--json",
+            "bindings",
+            "audit",
+            "--project",
+            "workspace/comp_b",
+        ]),
+        "fingerprint-mismatch",
+    );
+    let b_list = sandbox.json(&["bindings", "list", "--project", "workspace/comp_b"]);
+    assert_eq!(b_list["counts"]["stale"], 1);
+
+    sandbox.json(&["bindings", "audit", "--project", "workspace/comp_a"]);
+    let a_list = sandbox.json(&["bindings", "list", "--project", "workspace/comp_a"]);
+    assert_eq!(a_list["counts"]["stale"], 0);
+    assert_eq!(a_list["counts"]["endpoints"], 1);
+
+    // Parent workspace validates and inspects both children independently.
+    let ws_val = sandbox.json(&["validate", "--strict", "--project", "workspace"]);
+    assert_eq!(ws_val["children"]["comp_a"], "valid");
+    assert_eq!(ws_val["children"]["comp_b"], "valid");
+    let ws_doc = sandbox.json(&["doctor", "--workspace", "--project", "workspace"]);
+    assert_eq!(ws_doc["verdict"], "ready");
+    assert_eq!(ws_doc["children"]["comp_a"]["model"]["state"], "valid");
+    assert_eq!(ws_doc["children"]["comp_b"]["model"]["state"], "valid");
+
+    // Single-target guard stays enforced inside a single child root.
+    let conflict = scan_component(
+        "workspace/comp_a",
+        "other-target",
+        "entity",
+        &json!([]),
+        None,
+    );
+    assert_scan_refusal(&conflict, "evidence-scope-mismatch");
+    assert_eq!(std::fs::read(&a_index_path).unwrap(), a_index_before);
+}

@@ -20,17 +20,19 @@ if (request.operation === "describe") {
     ir_versions: ["0.8.0", "0.2.16"],
     operations: ["describe", "scan"],
     transports: ["stdin"],
-    targets: ["evidence-demo"],
+    targets: [wire.target || "evidence-demo"],
     read_scopes: ["src/**"],
     capabilities: { "scan.symbols": "full" },
   };
 } else {
   response.evidence.scan_profile_digest = digest("scan-profile");
   response.evidence.native_uncertainty = [];
-  response.result = { entries: [
-    ["src/tasks.ts", "task", "entity", "interface", "root"],
+  const baseEntries = [
+    ["src/tasks.ts", "task", wire.root_kind || "entity", "interface", "root"],
     ["src/ids.ts", "task_id", "scalar", "variable", "dependency"],
-  ].map(([path, symbol, kind, family, native]) => {
+  ];
+  const entries = [...baseEntries, ...(wire.extra_entries || [])];
+  response.result = { entries: entries.map(([path, symbol, kind, family, native]) => {
     const source_digest = digest(fs.readFileSync(path));
     return {
       path, kind, detail: JSON.stringify({

@@ -395,11 +395,13 @@ fn check_candidate_source(
     let fs = crate::project_fs::Fs::open(&ctx.root).map_err(|_| diagnostic::missing_index_set())?;
     let mut fingerprints = index::FingerprintCache::new(&fs);
     let mut route_index = index::RouteSourceIndex::new(index);
+    let policy = super::evidence::Policy::load_for_index(&ctx.root, index);
     if !route_index.is_current(&candidate.native, &mut fingerprints)
         || !super::evidence::candidate_sources_current_cached(
             index,
             &mut fingerprints,
             &candidate.native,
+            policy.as_ref(),
         )
     {
         return Err(diagnostic::plan_mismatch_set("candidate-source-drift"));
@@ -592,7 +594,8 @@ pub fn confirm_batch(
             crate::project_fs::Fs::open(&ctx.root).map_err(|_| diagnostic::missing_index_set())?;
         let mut fingerprints = index::FingerprintCache::new(&fs);
         let mut route_index = index::RouteSourceIndex::new(&index);
-        let facts_by_subject = super::evidence::FactsBySubject::new(&index);
+        let policy = super::evidence::Policy::load_for_index(&ctx.root, &index);
+        let facts_by_subject = super::evidence::FactsBySubject::new(&index, policy.as_ref());
         let proposal_by_id: HashMap<&str, &Proposal> =
             proposals.iter().map(|p| (p.proposal.as_str(), p)).collect();
         let symbol_pos: HashMap<&str, usize> = index
@@ -681,19 +684,29 @@ pub fn audit(ctx: &super::ObservedContext) -> Result<AuditReceipt, DiagnosticSet
     let index = index::load_index(ctx)?.ok_or_else(diagnostic::missing_index_set)?;
     let fs = Fs::open(&ctx.root).map_err(|_| diagnostic::index_io_set("root-unreadable"))?;
     let mut fingerprints = index::FingerprintCache::new(&fs);
-    audit_with_cache(&index, &mut fingerprints)
+    let policy = super::evidence::Policy::load_for_index(&ctx.root, &index);
+    audit_with_policy(&index, &mut fingerprints, policy.as_ref())
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn audit_with_cache(
     index: &ObservedIndex,
     fingerprints: &mut index::FingerprintCache<'_>,
+) -> Result<AuditReceipt, DiagnosticSet> {
+    audit_with_policy(index, fingerprints, None)
+}
+
+fn audit_with_policy(
+    index: &ObservedIndex,
+    fingerprints: &mut index::FingerprintCache<'_>,
+    policy: Option<&super::evidence::Policy>,
 ) -> Result<AuditReceipt, DiagnosticSet> {
     let mut current = 0usize;
     let mut unknown = 0usize;
     let mut tests_current = 0usize;
     let mut tests_unknown = 0usize;
     let mut failures: Vec<(String, &'static str)> = Vec::new();
-    let stale_subjects = super::evidence::stale_subjects_cached(index, fingerprints);
+    let stale_subjects = super::evidence::stale_subjects_cached(index, fingerprints, policy);
     {
         let _span = crate::timings::span("observed.fingerprint");
         let mut paths: Vec<&str> = Vec::new();
@@ -916,7 +929,8 @@ pub fn list(ctx: &super::ObservedContext) -> Result<ListReceipt, DiagnosticSet> 
     let stale_subjects = if index.evidence_groups.is_some() {
         let fs = Fs::open(&ctx.root).map_err(|_| diagnostic::index_io_set("root-unreadable"))?;
         let mut fingerprints = index::FingerprintCache::new(&fs);
-        super::evidence::stale_subjects_cached(&index, &mut fingerprints)
+        let policy = super::evidence::Policy::load_for_index(&ctx.root, &index);
+        super::evidence::stale_subjects_cached(&index, &mut fingerprints, policy.as_ref())
     } else {
         Default::default()
     };
