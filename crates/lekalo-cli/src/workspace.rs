@@ -206,11 +206,7 @@ fn detect_import_cycle(members: &[Member<'_>]) -> Result<()> {
             for &next in neighbors {
                 match state.get(next).copied().unwrap_or(0) {
                     1 => return true,
-                    0 => {
-                        if has_cycle(next, graph, state) {
-                            return true;
-                        }
-                    }
+                    0 if has_cycle(next, graph, state) => return true,
                     _ => {}
                 }
             }
