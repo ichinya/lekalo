@@ -97,7 +97,14 @@ pub(super) fn scan_context(
         else {
             continue;
         };
-        if kind == "bytes" && error.code == "outcome-failed-scan-source-budget" {
+        if (kind == "bytes" && error.code == "outcome-failed-scan-source-budget")
+            || (matches!(kind, "bytes" | "bound")
+                && matches!(
+                    error.code.as_str(),
+                    "outcome-partial-native-inventory-bound"
+                        | "outcome-failed-scan-inventory-bound"
+                ))
+        {
             if let (Ok(found), Ok(limit)) = (value.parse::<u64>(), number.parse::<u64>()) {
                 if found > limit && found <= 64 * 1024 * 1024 {
                     result.push(ScanContext::Bytes { found, limit });
@@ -110,6 +117,8 @@ pub(super) fn scan_context(
             "scan-reference-budget" => "scan-reference-budget",
             "scan-compiler-error" => "scan-compiler-error",
             "scan-uncertain-symbol" => "scan-uncertain-symbol",
+            "native-inventory-bound" => "native-inventory-bound",
+            "scan-inventory-bound" => "scan-inventory-bound",
             _ => continue,
         };
         if !matches!(
@@ -118,6 +127,8 @@ pub(super) fn scan_context(
                 | "outcome-partial-scan-reference-budget"
                 | "outcome-partial-scan-compiler-error"
                 | "outcome-partial-scan-uncertain-symbol"
+                | "outcome-partial-native-inventory-bound"
+                | "outcome-failed-scan-inventory-bound"
         ) {
             continue;
         }
@@ -568,5 +579,60 @@ mod tests {
         assert!(!untrusted_json.contains("private-secret"));
         let untrusted_env: serde_json::Value = serde_json::from_str(&untrusted_json).unwrap();
         assert!(untrusted_env["diagnostics"][0].get("source").is_none());
+    }
+
+    #[test]
+    fn native_inventory_bound_resolves_host_path_line_and_limits() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        let bytes = b"export interface BigIface {\n  p0: number;\n}\n";
+        std::fs::write(dir.path().join("src/index.ts"), bytes).unwrap();
+        let fs = crate::project_fs::Fs::open(dir.path()).unwrap();
+        let mut snapshot = super::super::plan::Snapshot::new();
+        snapshot.insert(
+            "src/index.ts".to_owned(),
+            super::super::plan::sha256_hex(bytes),
+        );
+        let path_digest = super::super::plan::sha256_hex(b"src/index.ts");
+        let forged_digest = super::super::plan::sha256_hex(b"../secret.ts");
+        let error = super::super::wire::OperationError {
+            class: super::super::wire::ErrorClass::Invalid,
+            code: "outcome-partial-native-inventory-bound".to_owned(),
+            message: "bound exceeded".to_owned(),
+            retryable: Some(false),
+            partial: Some(true),
+            detail: Some(vec![
+                format!("native-inventory-bound:{path_digest}:1"),
+                format!("native-inventory-bound:{forged_digest}:1"),
+                "bound:257:256".to_owned(),
+            ]),
+        };
+        let context = scan_context(
+            super::super::wire::Operation::Scan,
+            &error,
+            Some((&snapshot, &fs)),
+        );
+        let failure = TargetFailure::OperationFailed {
+            class: error.class,
+            code: error.code,
+            partial: true,
+            context,
+        };
+        let result = DomainResult::from(&failure);
+        assert_eq!(result.status(), Status::Invalid);
+        let envelope: serde_json::Value = serde_json::from_str(&result.to_json_string()).unwrap();
+        let diag = &envelope["diagnostics"][0];
+        assert_eq!(diag["data"]["code"], "scan-inventory-bound");
+        assert_eq!(diag["source"]["path"], "src/index.ts");
+        assert_eq!(diag["related_locations"].as_array().unwrap().len(), 1);
+        assert_eq!(diag["causes"][0]["id"], "observed.scan-invalid");
+        assert_eq!(
+            diag["causes"][0]["data"]["detail"],
+            "native-inventory-bound"
+        );
+        assert_eq!(diag["causes"][0]["data"]["target"], "line-1");
+        assert_eq!(diag["causes"][1]["id"], "observed.scan-limit");
+        assert_eq!(diag["causes"][1]["data"]["found"], 257);
+        assert_eq!(diag["causes"][1]["data"]["limit"], 256);
     }
 }
