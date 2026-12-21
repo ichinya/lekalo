@@ -244,3 +244,75 @@ test('strict parent validation reports a child schema lock mismatch', t => {
   assert.deepEqual(doctor.children.api.schemaPins.diagnostics, ['lock.digest-mismatch']);
   assert.deepEqual(readFileSync(lockPath), acceptedLock);
 });
+
+test('parent workspace rules are never implicitly inherited by physically nested children (#197)', t => {
+  const {tmp, run} = fixture(t);
+  const parent = join(tmp, 'workspace');
+  const parentSrc = join(parent, 'parent-src');
+  const web = join(parent, 'web');
+  const webSrc = join(web, 'src');
+  for (const dir of [parentSrc, webSrc]) mkdirSync(dir, {recursive: true});
+
+  const zen = join(tmp, 'zen.mjs');
+  writeFileSync(zen, independentRuntime);
+  const adminPolicy = join(tmp, 'admin-rules');
+  mkdirSync(adminPolicy);
+  write(join(adminPolicy, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'parent-admin-rules',
+    version: '1.0.0',
+    kind: 'rules',
+    rules: 'rules.json',
+    files: ['rules.json'],
+  });
+  write(join(adminPolicy, 'rules.json'), {
+    schema: 'lekalo/contract-rules/v1',
+    requires: ['http.routes/v1'],
+    checks: [{
+      id: 'admin-route',
+      schema: {
+        required: ['routes'],
+        properties: {
+          routes: {
+            type: 'array',
+            contains: {
+              required: ['method', 'path'],
+              properties: {method: {const: 'GET'}, path: {const: '/admin-only'}},
+            },
+          },
+        },
+      },
+    }],
+  });
+
+  // Parent requires GET /admin-only on its own component (`parent-src`).
+  writeFileSync(join(parentSrc, 'routes.zen'), 'GET /admin-only\n');
+  write(join(parent, 'lekalo.yaml'), {
+    schema: 'lekalo/runtime-config/v1',
+    components: {
+      admin: {path: 'parent-src', runtime: {command: [process.execPath, zen]}, rules: ['path:' + adminPolicy]},
+    },
+  });
+  run(parent, ['runtime', 'lock']);
+
+  // Nested child `web` has a neutral runtime with NO framework rules and no /admin-only route.
+  writeFileSync(join(webSrc, 'routes.zen'), 'GET /public\n');
+  write(join(web, 'lekalo.yaml'), {
+    schema: 'lekalo/runtime-config/v1',
+    components: {
+      app: {path: 'src', runtime: {command: [process.execPath, zen]}, rules: []},
+    },
+  });
+  run(web, ['runtime', 'lock']);
+  workspace(parent, {children: {web: 'web'}});
+
+  // Neither standalone web validation nor parent validation applies parent's admin-route rule to `web`.
+  run(web, ['validate', '--strict']);
+  const report = run(parent, ['validate', '--strict']);
+  assert.equal(report.children.web, 'valid');
+
+  // Breaking parent's own route fails parent validation while standalone nested `web` remains valid.
+  writeFileSync(join(parentSrc, 'routes.zen'), 'GET /other\n');
+  assert.equal(run(parent, ['validate', '--strict'], 1).diagnostics[0].data.rule, 'admin-route');
+  run(web, ['validate', '--strict']);
+});

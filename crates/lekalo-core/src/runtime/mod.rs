@@ -801,6 +801,37 @@ fn compatible(runtime: &Description, package: &package::Package) -> Result<Rules
     Ok(r)
 }
 
+/// Reject ambiguous capability-provider overlap when multiple rules packs are
+/// configured on the same component (issue #197). Pure portable policy packs
+/// (no `bindings`) may share capabilities freely, and packs binding disjoint
+/// capabilities (e.g. `http.routes/v1` + `mcp.tools/v1`) compose cleanly.
+fn check_rules_composition(selected: &[(&str, &Rules)]) -> Result<()> {
+    let mut owners: BTreeMap<&str, &str> = BTreeMap::new();
+    for &(pack_id, pack_rules) in selected {
+        let mut claims: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        for (binding_api, config) in &pack_rules.bindings {
+            if let Some(cap) = config.get("capability").and_then(Value::as_str) {
+                claims.insert(cap);
+            } else if !pack_rules.requires.is_empty() {
+                for cap in &pack_rules.requires {
+                    claims.insert(cap.as_str());
+                }
+            } else {
+                claims.insert(binding_api.as_str());
+            }
+        }
+        for claim in claims {
+            if let Some(&prior) = owners.get(claim) {
+                return Err(Error::version("rules-capability-conflict")
+                    .with_subject(claim)
+                    .with_reason(format!("{prior} vs {pack_id}")));
+            }
+            owners.insert(claim, pack_id);
+        }
+    }
+    Ok(())
+}
+
 pub fn lock(root: &Path, offline: bool, per_platform: bool) -> Result<LockDocument> {
     if offline {
         return verify_selections(root, false).map(|(_, document)| document);
@@ -840,17 +871,24 @@ pub fn lock(root: &Path, offline: bool, per_platform: bool) -> Result<LockDocume
         check_target_version(root, &runtime, component.target_version.as_deref())
             .map_err(on_component)?;
         let mut selected_rules = Vec::new();
+        let mut decoded_rules = Vec::new();
         for source in &component.rules {
             let package = package::resolve(root, source, "rules", false).map_err(on_component)?;
-            compatible(&runtime.description, &package).map_err(on_component)?;
+            let decoded = compatible(&runtime.description, &package).map_err(on_component)?;
             if selected_rules
                 .iter()
                 .any(|p: &package::Package| p.manifest.id == package.manifest.id)
             {
                 return Err(error("rules-duplicate").with_component(id));
             }
+            decoded_rules.push((package.manifest.id.clone(), decoded));
             selected_rules.push(package);
         }
+        let composition: Vec<(&str, &Rules)> = decoded_rules
+            .iter()
+            .map(|(pack_id, rules)| (pack_id.as_str(), rules))
+            .collect();
+        check_rules_composition(&composition).map_err(on_component)?;
         components.insert(
             id.clone(),
             ComponentPin {
@@ -1023,15 +1061,26 @@ fn verify_selections(root: &Path, restore: bool) -> Result<(Lock, LockDocument)>
         if component.rules.len() != pin.rules.len() {
             return Err(error("lock-stale").with_component(id));
         }
+        let mut seen_ids = std::collections::BTreeSet::new();
+        let mut decoded_rules = Vec::with_capacity(pin.rules.len());
         for (source, p) in component.rules.iter().zip(&pin.rules) {
             if source != &p.source || p.manifest.kind != "rules" {
                 return Err(error("lock-stale").with_component(id));
             }
+            if !seen_ids.insert(p.manifest.id.as_str()) {
+                return Err(error("rules-duplicate").with_component(id));
+            }
             if restore {
                 package::restore(root, p).map_err(on_component)?;
             }
-            compatible(&pin.runtime.description, p).map_err(on_component)?;
+            let decoded = compatible(&pin.runtime.description, p).map_err(on_component)?;
+            decoded_rules.push((p.manifest.id.as_str(), decoded));
         }
+        let composition: Vec<(&str, &Rules)> = decoded_rules
+            .iter()
+            .map(|(pack_id, rules)| (*pack_id, rules))
+            .collect();
+        check_rules_composition(&composition).map_err(on_component)?;
     }
     Ok((lock, document))
 }
@@ -1698,5 +1747,74 @@ mod review_regressions {
                 .detail,
             "runtime-changed"
         );
+    }
+
+    #[test]
+    fn rules_composition_allows_disjoint_and_portable_packs_and_refuses_overlapping_bindings() {
+        let pack = |requires: &[&str], bindings: Value| Rules {
+            schema: RULES_API.into(),
+            requires: requires.iter().map(|s| (*s).to_owned()).collect(),
+            bindings: bindings
+                .as_object()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .collect(),
+            checks: vec![Check {
+                id: "c1".into(),
+                schema: json!({"type": "object"}),
+            }],
+        };
+
+        // 1. Disjoint capability bindings on a shared binding API (FastAPI + FastMCP, Drizzle + Zod) compose cleanly.
+        let fastapi = pack(
+            &["http.routes/v1"],
+            json!({"python.decorated-object/v1": {"capability": "http.routes/v1"}}),
+        );
+        let fastmcp = pack(
+            &["mcp.tools/v1"],
+            json!({"python.decorated-object/v1": {"capability": "mcp.tools/v1"}}),
+        );
+        check_rules_composition(&[("fastapi", &fastapi), ("fastmcp", &fastmcp)]).unwrap();
+
+        // 2. One framework binding pack + one pure portable policy pack sharing `http.routes/v1` compose cleanly.
+        let laravel = pack(
+            &["http.routes/v1"],
+            json!({"php.static-router/v1": {"files": ["routes/api.php"]}}),
+        );
+        let portable_policy = pack(&["http.routes/v1"], json!({}));
+        check_rules_composition(&[("laravel", &laravel), ("http-policy", &portable_policy)])
+            .unwrap();
+
+        // 3. Two pure portable policy packs sharing `http.routes/v1` compose cleanly.
+        let portable_policy_2 = pack(&["http.routes/v1"], json!({}));
+        check_rules_composition(&[
+            ("http-policy-a", &portable_policy),
+            ("http-policy-b", &portable_policy_2),
+        ])
+        .unwrap();
+
+        // 4. Two framework binding packs claiming the same capability (`http.routes/v1`) refuse explicitly.
+        let symfony = pack(
+            &["http.routes/v1"],
+            json!({"php.attribute-router/v1": {"files": ["src/Controller/"]}}),
+        );
+        let err =
+            check_rules_composition(&[("laravel", &laravel), ("symfony", &symfony)]).unwrap_err();
+        assert_eq!(err.code, "runtime.incompatible");
+        assert_eq!(err.detail, "rules-capability-conflict");
+        let ctx = err.context.expect("conflict context");
+        assert_eq!(ctx.subject.as_deref(), Some("http.routes/v1"));
+        assert_eq!(ctx.reason.as_deref(), Some("laravel vs symfony"));
+
+        // 5. Two binding packs with no `requires` claiming the same binding API refuse explicitly.
+        let custom_a = pack(&[], json!({"custom.extractor/v1": {"mode": "a"}}));
+        let custom_b = pack(&[], json!({"custom.extractor/v1": {"mode": "b"}}));
+        let err =
+            check_rules_composition(&[("pack-a", &custom_a), ("pack-b", &custom_b)]).unwrap_err();
+        assert_eq!(err.detail, "rules-capability-conflict");
+        let ctx = err.context.expect("conflict context");
+        assert_eq!(ctx.subject.as_deref(), Some("custom.extractor/v1"));
+        assert_eq!(ctx.reason.as_deref(), Some("pack-a vs pack-b"));
     }
 }

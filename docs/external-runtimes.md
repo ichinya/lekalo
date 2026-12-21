@@ -1,6 +1,6 @@
 # External runtimes and portable rules
 
-Status: **Implemented** opt-in component contract checks for issue #241.
+Status: **Implemented** opt-in component contract checks for issue #241 (see [ADR-0050](adr/0050-external-runtimes-and-framework-packs.md)).
 Owner: runtime protocol maintainers.
 
 A runtime is an external process. A rules package is an independent contract
@@ -228,7 +228,13 @@ rules document's `bindings` must be supported by the selected runtime or lock
 refuses with `rules-binding-unsupported`. A rules package manifest (`kind: "rules"`)
 may declare optional `compatibility` (`runtimes`: list of `{id, version?}` semver
 constraints, and/or required `bindings`) verified at lock and check time
-(`rules-runtime-incompatible`, `rules-binding-unsupported`). References must be
+(`rules-runtime-incompatible`, `rules-binding-unsupported`). When a component
+selects multiple rules packs, packs binding disjoint capabilities (for example
+`http.routes/v1` and `mcp.tools/v1`) and pure portable policy packs (with no
+`bindings`) compose freely; two packs that both declare `bindings` for the same
+capability refuse at lock and verification time with `runtime.incompatible`
+(`rules-capability-conflict`, exit 5) rather than silently picking the first
+provider by name. References must be
 local (`#` or `#/...`); external references and `$id` are rejected. Unknown APIs,
 missing capabilities, incompatible runtime/binding declarations and invalid
 schemas fail at lock time. Invalid facts fail at check time with registered
