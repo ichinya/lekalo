@@ -298,11 +298,17 @@ try {
   const packsProject = await makeProject(packsTemp, "valid-packs");
   await mkdir(join(packsProject, "lekalo", "contracts", "action"), { recursive: true });
   await writeFile(join(packsProject, "lekalo", "contracts", "action", "1.0.0.schema.json"), "{}\n", "utf8");
+  await writeFile(join(packsProject, "lekalo", "transport-mcp.yaml"), "{}\n", "utf8");
   for (const rootFile of ["lekalo.yaml", "lekalo.runtime.lock", "lekalo.evidence.json", "lekalo.workspace.yaml"]) {
     await writeFile(join(packsProject, rootFile), "{}\n", "utf8");
   }
   filesystemCases += 1;
   expectOutcome("packs:root-manifests-and-contracts-valid", run(["--project", "."], {}, packsProject), "valid");
+
+  const dirMcpTransportProject = await makeProject(packsTemp, "dir-transport-mcp");
+  await mkdir(join(dirMcpTransportProject, "lekalo", "transport-mcp.yaml"), { recursive: true });
+  filesystemCases += 1;
+  expectOutcome("mcp:transport-mcp-dir-invalid", run(["--project", "."], {}, dirMcpTransportProject), "invalid", "structure.directory-required");
 
   const dirManifestProject = await makeProject(packsTemp, "dir-evidence");
   await mkdir(join(dirManifestProject, "lekalo.evidence.json"), { recursive: true });

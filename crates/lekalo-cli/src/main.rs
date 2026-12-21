@@ -54,6 +54,7 @@ pub(crate) mod report_output;
 mod search;
 mod task_links;
 mod task_links_native;
+mod transport_mcp;
 mod waivers;
 mod watch;
 
@@ -1649,6 +1650,12 @@ enum TransportCommands {
         base: String,
         /// Path to the candidate attachment JSON document.
         candidate: String,
+    },
+    /// Inspect, validate, diff, and analyze MCP tool transport attachments
+    /// (`lekalo/transport-mcp.yaml`, issue #187).
+    Mcp {
+        #[command(subcommand)]
+        command: transport_mcp::TransportMcpCommands,
     },
 }
 
@@ -3358,6 +3365,18 @@ fn run_diff(
         Ok(bytes) => bytes,
         Err(set) => return DomainResult::invalid(set),
     };
+    let mcp_diff = match (
+        lekalo_core::loader::project_root(&base_selection),
+        lekalo_core::loader::project_root(&candidate_selection),
+    ) {
+        (Ok(base_root), Ok(candidate_root)) => {
+            match transport_mcp::diff_homes(&base_root, &candidate_root) {
+                Ok(diff) => diff,
+                Err(result) => return result,
+            }
+        }
+        _ => None,
+    };
     let mut human = vec![result.to_human()];
     for profile in result.profiles() {
         human.push(format!(
@@ -3374,11 +3393,22 @@ fn run_diff(
             change.reasons().join(", ")
         ));
     }
-    DomainResult::diff(
-        format!("{{\"status\":\"valid\",\"diff\":{payload}}}"),
-        human.join("\n"),
-        Vec::new(),
-    )
+    if let Some(mcp) = &mcp_diff {
+        human.push(format!(
+            "  mcp-transport equal={} breaking={} affected-tools={}",
+            mcp["equal"].as_bool().unwrap_or(true),
+            mcp["breaking"].as_bool().unwrap_or(false),
+            mcp["affectedTools"].as_array().map_or(0, Vec::len),
+        ));
+    }
+    let json = match mcp_diff {
+        Some(mcp) => format!(
+            "{{\"status\":\"valid\",\"diff\":{payload},\"mcpTransport\":{}}}",
+            serde_json::to_string(&mcp).unwrap()
+        ),
+        None => format!("{{\"status\":\"valid\",\"diff\":{payload}}}"),
+    };
+    DomainResult::diff(json, human.join("\n"), Vec::new())
 }
 
 /// Load and compile one selection; a loader or IR failure becomes the
@@ -3566,6 +3596,15 @@ fn run_validate_compiled(
                     }
                 }
                 Ok(None) => {}
+            }
+            if let Err(result) = transport_mcp::validate_home(
+                &root,
+                model,
+                compilation,
+                error_registry.as_ref(),
+                strict,
+            ) {
+                return result;
             }
             let (json, human) = render_validate_success(model, &report);
             let mut diagnostics = report.diagnostics().as_slice().to_vec();
@@ -6427,16 +6466,43 @@ fn run_context_typed(
         Err(failure) => return failure.into_result(),
         Ok(compilation) => compilation,
     };
+    let mcp_context = match lekalo_core::loader::project_root(&selection) {
+        Ok(root) => match transport_mcp::context_home(&root, &model, &compilation, &scope) {
+            Ok(val) => val,
+            Err(result) => return result,
+        },
+        Err(_) => None,
+    };
     match lekalo_core::context::plan(&scope, budget, spans, &compilation) {
         Err(set) => DomainResult::invalid(set),
-        Ok(capsule) => DomainResult::graph(
-            format!(
-                "{{\"status\":\"valid\",\"context\":{}}}",
-                capsule.to_canonical_json()
-            ),
-            capsule.to_markdown(),
-            Vec::new(),
-        ),
+        Ok(capsule) => {
+            let json = match &mcp_context {
+                Some(mcp) => format!(
+                    "{{\"status\":\"valid\",\"context\":{},\"mcpTransport\":{}}}",
+                    capsule.to_canonical_json(),
+                    serde_json::to_string(mcp).unwrap(),
+                ),
+                None => format!(
+                    "{{\"status\":\"valid\",\"context\":{}}}",
+                    capsule.to_canonical_json()
+                ),
+            };
+            let mut markdown = capsule.to_markdown();
+            if let Some(mcp) = &mcp_context {
+                if let Some(tools) = mcp["tools"].as_array() {
+                    markdown.push_str("\n## MCP Transport\n");
+                    for tool in tools {
+                        markdown.push_str(&format!(
+                            "- `{}` -> `{}` (freshness: {})\n",
+                            tool["key"].as_str().unwrap_or(""),
+                            tool["invokes"].as_str().unwrap_or(""),
+                            tool["freshness"]["freshness"].as_str().unwrap_or("unknown"),
+                        ));
+                    }
+                }
+            }
+            DomainResult::graph(json, markdown, Vec::new())
+        }
     }
 }
 
@@ -9051,6 +9117,7 @@ fn run_transport(command: TransportCommands) -> DomainResult {
             query_model.as_deref(),
         ),
         TransportCommands::Diff { base, candidate } => transport_diff(&base, &candidate),
+        TransportCommands::Mcp { command } => transport_mcp::run(command),
     }
 }
 
@@ -12306,7 +12373,13 @@ fn run_impact_compiled(
         changed_set.as_ref(),
         observed.as_ref(),
     ) {
-        Ok(result) => render_impact(&result),
+        Ok(result) => {
+            let mcp_impact = match transport_mcp::impact_home(root, model, compilation, &result) {
+                Ok(val) => val,
+                Err(res) => return res,
+            };
+            render_impact_with_mcp(&result, mcp_impact.as_ref())
+        }
         Err(lekalo_core::impact::ImpactFailure::Invalid(set)) => DomainResult::invalid(set),
         Err(lekalo_core::impact::ImpactFailure::Denied(set)) => DomainResult::denied(set),
     }
@@ -12428,7 +12501,18 @@ fn run_impact_base(args: ImpactArgs) -> DomainResult {
         changed_set.as_ref(),
         observed.as_ref(),
     ) {
-        Ok(result) => render_impact(&result),
+        Ok(result) => {
+            let mcp_impact = match lekalo_core::loader::project_root(&selection) {
+                Ok(root) => {
+                    match transport_mcp::impact_home(&root, &model, &compilation, &result) {
+                        Ok(val) => val,
+                        Err(res) => return res,
+                    }
+                }
+                Err(_) => None,
+            };
+            render_impact_with_mcp(&result, mcp_impact.as_ref())
+        }
         Err(lekalo_core::impact::ImpactFailure::Invalid(set)) => DomainResult::invalid(set),
         Err(lekalo_core::impact::ImpactFailure::Denied(set)) => DomainResult::denied(set),
     }
@@ -12447,12 +12531,22 @@ fn observed_view(
 
 /// The accepted impact success envelope: the fixed key order `status`,
 /// `impact`. Human and JSON are projections of the same result.
-fn render_impact(result: &lekalo_core::impact::ImpactResult) -> DomainResult {
+fn render_impact_with_mcp(
+    result: &lekalo_core::impact::ImpactResult,
+    mcp_impact: Option<&serde_json::Value>,
+) -> DomainResult {
     let bytes = match result.to_canonical_json() {
         Ok(bytes) => bytes,
         Err(set) => return DomainResult::invalid(set),
     };
-    let json = format!("{{\"status\":\"valid\",\"impact\":{}}}", bytes);
+    let json = match mcp_impact {
+        Some(mcp) => format!(
+            "{{\"status\":\"valid\",\"impact\":{},\"mcpTransport\":{}}}",
+            bytes,
+            serde_json::to_string(mcp).unwrap()
+        ),
+        None => format!("{{\"status\":\"valid\",\"impact\":{}}}", bytes),
+    };
     let mut human = vec![format!(
         "impact {} ({})",
         result.input_mode().key(),
@@ -12476,6 +12570,12 @@ fn render_impact(result: &lekalo_core::impact::ImpactResult) -> DomainResult {
         result.evidence().summary.state.key(),
         result.completeness().state.key()
     ));
+    if let Some(mcp) = mcp_impact {
+        human.push(format!(
+            "  mcp-transport affected-tools {}",
+            mcp["affectedTools"].as_array().map_or(0, Vec::len)
+        ));
+    }
     DomainResult::impact(json, human.join("\n"), result.warnings().to_vec())
 }
 /// project the result. Every observed decision — scan normalization,

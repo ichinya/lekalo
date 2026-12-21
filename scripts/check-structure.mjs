@@ -15,7 +15,7 @@ const KIND_FILES = ["entities", "commands", "queries", "policies", "events", "sc
 const MODULE_FILES = new Set(["module", ...KIND_FILES]);
 const CANONICAL_ROOT_ENTRIES = new Set([
   "project.yaml", "modules", "targets", "contracts", "authorization.yaml",
-  "transport.yaml", "scenarios", "test-port.json",
+  "transport.yaml", "transport-mcp.yaml", "scenarios", "test-port.json",
   "classification.json", "classification-policy.json",
   // Issue #72: the conventional query-model home (optional).
   "query-model.yaml",
@@ -289,6 +289,7 @@ export async function validateProject(projectRoot) {
     if (entry.name === "project.yaml" && !entry.isFile()) return invalid(["structure.document-missing", "lekalo/project.yaml"]);
     if (entry.name === "authorization.yaml" && !entry.isFile()) return invalid(["structure.directory-required", "lekalo/authorization.yaml"]);
     if (entry.name === "transport.yaml" && !entry.isFile()) return invalid(["structure.directory-required", "lekalo/transport.yaml"]);
+    if (entry.name === "transport-mcp.yaml" && !entry.isFile()) return invalid(["structure.directory-required", "lekalo/transport-mcp.yaml"]);
     if (entry.name === "error-registry.json" && !entry.isFile()) return invalid(["structure.document-missing", "lekalo/error-registry.json"]);
     if (entry.name === "ownership.json" && !entry.isFile()) return invalid(["structure.document-missing", "lekalo/ownership.json"]);
     if (entry.name === "ownership-state.json" && !entry.isFile()) return invalid(["structure.document-missing", "lekalo/ownership-state.json"]);

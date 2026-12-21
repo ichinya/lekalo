@@ -12,6 +12,7 @@ const FILE_GUARDS: &[&str] = &[
     crate::managed::source::PROJECT_PATH,
     "lekalo/authorization.yaml",
     "lekalo/transport.yaml",
+    "lekalo/transport-mcp.yaml",
     "lekalo/test-port.json",
     "lekalo/classification.json",
     "lekalo/classification-policy.json",

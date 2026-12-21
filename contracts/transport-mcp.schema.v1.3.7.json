@@ -1,0 +1,480 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lekalo.dev/contracts/transport-mcp.schema.v1.3.7.json",
+  "title": "Lekalo MCP tool transport attachment",
+  "description": "Closed, versioned MCP tool transport contract binding server/tool identities to semantic Model commands and queries with bounded JSON Schema subsets, explicit input/output/error bindings, authorization references, and native-binding freshness links (issue #187, ADR-0051).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "identity",
+    "attachmentRevision",
+    "projectId",
+    "modelRef",
+    "irRef",
+    "servers",
+    "tools"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "lekalo/transport-mcp/v1.3.7"
+    },
+    "identity": {
+      "const": "dev.lekalo.transport-mcp@1.3.7"
+    },
+    "attachmentRevision": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "projectId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "modelRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["modelVersion", "digest"],
+      "properties": {
+        "modelVersion": {
+          "enum": ["0.2.16", "0.8.0", "1.3.6"]
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "irRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identity", "digest"],
+      "properties": {
+        "identity": {
+          "enum": [
+            "dev.lekalo.ir@0.2.16",
+            "dev.lekalo.ir@0.8.0",
+            "dev.lekalo.ir@1.3.6"
+          ]
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "servers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/server"
+      }
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/tool"
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "semanticId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}(\\.[a-z][a-z0-9_]{0,63})+$"
+    },
+    "safeToken": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+    },
+    "wirePath": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]{0,63}(\\.[a-zA-Z_][a-zA-Z0-9_-]{0,63}){0,7}$"
+    },
+    "inputFieldRef": {
+      "type": "string",
+      "pattern": "^(input\\.)?[a-z][a-z0-9_]{0,63}$"
+    },
+    "outputFieldRef": {
+      "type": "string",
+      "pattern": "^output(\\.[a-z][a-z0-9_]{0,63})?$"
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "surface"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/safeToken"
+        },
+        "surface": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9._/-]{0,63}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      }
+    },
+    "boundedSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": ["object", "array", "string", "integer", "number", "boolean", "null"]
+        },
+        "properties": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "$ref": "#/$defs/boundedSchema"
+          }
+        },
+        "required": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "additionalProperties": {
+          "const": false
+        },
+        "items": {
+          "$ref": "#/$defs/boundedSchema"
+        },
+        "enum": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "null" }
+            ]
+          }
+        },
+        "const": {
+          "oneOf": [
+            { "type": "string" },
+            { "type": "number" },
+            { "type": "boolean" },
+            { "type": "null" }
+          ]
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "maximum": {
+          "type": "number"
+        },
+        "minItems": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "format": {
+          "enum": ["date-time", "date", "uuid", "email", "uri"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "default": {
+          "oneOf": [
+            { "type": "string" },
+            { "type": "number" },
+            { "type": "boolean" },
+            { "type": "null" },
+            { "type": "array" },
+            { "type": "object" }
+          ]
+        }
+      }
+    },
+    "boundedObjectSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "properties", "additionalProperties"],
+      "properties": {
+        "type": {
+          "const": "object"
+        },
+        "properties": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "$ref": "#/$defs/boundedSchema"
+          }
+        },
+        "required": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "additionalProperties": {
+          "const": false
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "inputBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wire", "field", "required"],
+      "properties": {
+        "wire": {
+          "$ref": "#/$defs/wirePath"
+        },
+        "field": {
+          "$ref": "#/$defs/inputFieldRef"
+        },
+        "required": {
+          "type": "boolean"
+        }
+      }
+    },
+    "outputBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wire", "field"],
+      "properties": {
+        "wire": {
+          "$ref": "#/$defs/wirePath"
+        },
+        "field": {
+          "$ref": "#/$defs/outputFieldRef"
+        }
+      }
+    },
+    "structuredResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "bindings"],
+      "properties": {
+        "schema": {
+          "$ref": "#/$defs/boundedObjectSchema"
+        },
+        "bindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/outputBinding"
+          }
+        }
+      }
+    },
+    "contentBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "mimeType"],
+      "properties": {
+        "kind": {
+          "enum": ["text", "image"]
+        },
+        "mimeType": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.+-]*/[a-z0-9.+-]+$"
+        },
+        "field": {
+          "$ref": "#/$defs/outputFieldRef"
+        }
+      }
+    },
+    "toolError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error", "isError"],
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/semanticId"
+        },
+        "isError": {
+          "const": true
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      }
+    },
+    "errorDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["validation", "auth", "conflict", "not-found", "domain", "infrastructure"],
+      "properties": {
+        "validation": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+        "auth": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+        "conflict": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+        "not-found": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+        "domain": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+        "infrastructure": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": { "structured": { "$ref": "#/$defs/structuredResult" } },
+          "required": ["structured"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "content": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": { "$ref": "#/$defs/contentBlock" }
+            }
+          },
+          "required": ["content"]
+        }
+      ],
+      "properties": {
+        "structured": {
+          "$ref": "#/$defs/structuredResult"
+        },
+        "content": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/contentBlock"
+          }
+        },
+        "errors": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/toolError"
+          }
+        },
+        "errorDefaults": {
+          "$ref": "#/$defs/errorDefaults"
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor"],
+      "properties": {
+        "actor": {
+          "enum": ["public", "identity.user", "identity.service", "system.job", "internal"]
+        },
+        "roles": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/safeToken"
+          }
+        },
+        "policyRef": {
+          "$ref": "#/$defs/semanticId"
+        }
+      }
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "server",
+        "name",
+        "invokes",
+        "inputSchema",
+        "inputBindings",
+        "result"
+      ],
+      "properties": {
+        "server": {
+          "$ref": "#/$defs/safeToken"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "invokes": {
+          "$ref": "#/$defs/semanticId"
+        },
+        "inputSchema": {
+          "$ref": "#/$defs/boundedObjectSchema"
+        },
+        "inputBindings": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/inputBinding"
+          }
+        },
+        "result": {
+          "$ref": "#/$defs/result"
+        },
+        "auth": {
+          "$ref": "#/$defs/auth"
+        },
+        "nativeBinding": {
+          "$ref": "#/$defs/semanticId"
+        },
+        "scenarios": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/semanticId"
+          }
+        }
+      }
+    }
+  }
+}

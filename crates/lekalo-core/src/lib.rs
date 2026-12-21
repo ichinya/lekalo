@@ -20,7 +20,7 @@ pub use lekalo_kernel::{
 pub use lekalo_workflows::{
     adapter_conformance, ai_lint, authorization, client_sdk, coupling, nfr, openapi, orchestration,
     query_model, requirements, scenario_evidence, storage_projection, target_profile,
-    transport_http, waivers, watch,
+    transport_http, transport_mcp, waivers, watch,
 };
 
 pub mod architecture_profile;
