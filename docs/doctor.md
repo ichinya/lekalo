@@ -11,9 +11,14 @@ filesystem permissions and path confinement, and platform limitations
 The contract is
 [`contracts/doctor.schema.v0.3.2.json`](../contracts/doctor.schema.v0.3.2.json)
 (discriminator `lekalo/doctor/v0.3.2`, identity
-`dev.lekalo.doctor@0.3.2`). This exact family pin is retained when the
-product version changes without changing this contract. The recorded owner decisions live in
-[ADR-0032](adr/0032-doctor-readiness.md).
+`dev.lekalo.doctor@0.3.2`). Projects without external packs stay on `0.3.2`.
+When a project configures external runtime packs (`lekalo.yaml`), pinned
+evidence packages (`lekalo.evidence.json`), or project JSON schemas
+(`lekalo/contracts/`), `lekalo doctor` emits the additive successor
+[`contracts/doctor.schema.v1.3.7.json`](../contracts/doctor.schema.v1.3.7.json)
+(`lekalo/doctor/v1.3.7`, identity `dev.lekalo.doctor@1.3.7`) with a `packs`
+inventory section and a `packs.consistency` check. The recorded owner decisions
+live in [ADR-0032](adr/0032-doctor-readiness.md).
 
 ## Commands
 
@@ -59,9 +64,13 @@ runtime lock is reported as `pinned` with `sourceCheck: not-run`. Run
 `lekalo workspace check --strict` for the execution-backed result.
 
 A produced report exits 0 even when its verdict is `blocked` or `incomplete`.
-Missing or malformed manifests and invalid workspace membership fail the
-invocation. The [workspace doctor schema](../contracts/workspace-doctor.schema.v1.3.1.json)
-is separate from the ordinary doctor report.
+Missing or malformed manifests, invalid workspace membership, and cyclic child
+imports (`workspace-import-cycle`) fail the invocation. The
+[workspace doctor schema](../contracts/workspace-doctor.schema.v1.3.1.json) is
+separate from the ordinary doctor report; when any child configures
+`lekalo.evidence.json`, `doctor --workspace` emits the additive successor
+[`contracts/workspace-doctor.schema.v1.3.7.json`](../contracts/workspace-doctor.schema.v1.3.7.json)
+including per-child `evidence` package status and digests.
 
 ## Checks
 
@@ -83,6 +92,7 @@ phase-required checks.
 | `tools.gates` | Git (the one native tool) is available | `verify` |
 | `cache.health` | The cache is `ok`/`missing`/`corrupt`/`quarantined`/`locked` | optional |
 | `integrations.hlv` | Supplied trace evidence is current (`openspec`/`hlv`/`aifhub`) | optional |
+| `packs.consistency` | Configured runtime packs, evidence packages, and project schemas match their pins (emitted under `lekalo/doctor/v1.3.7` when packs are present) | `doctor` (when packs configured) |
 | `platform.limits` | Closed platform facts (case sensitivity, path grammar) | optional |
 
 Every check carries one state (`ok`, `degraded`, `blocked`, or
@@ -156,7 +166,7 @@ of trace evidence, and when a project workflow can require HLV gates, see
 `id`: `fix-structure`, `create-lock`, `preview-lock-update`,
 `validate`, `migrate-model`, `resolve-adapters`, `regenerate`,
 `clear-cache`, `recover-migration`, `install-git`, `init-git`,
-`grant-write`, `trace-validate`. Doctor executes nothing; the mutating
+`grant-write`, `trace-validate`, `verify-packs`. Doctor executes nothing; the mutating
 recipes name the exact explicit CLI confirmations a human must run.
 
 ## Example

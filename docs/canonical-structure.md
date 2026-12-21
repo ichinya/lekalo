@@ -40,6 +40,10 @@ the checker.
     targets/
       <target-id>.yaml
   lekalo.lock
+  lekalo.yaml
+  lekalo.runtime.lock
+  lekalo.evidence.json
+  lekalo.workspace.yaml
   .lekalo/
     pending-transactions.json
     change-history-pin.json
@@ -86,9 +90,14 @@ All other shown files and directories are optional legal homes. The leaf names b
 | `lekalo/ownership.json` | optional project policy in the existing managed ownership format (#41/#73); never Model input | yes | Lekalo |
 | `lekalo/ownership-state.json` | scoped implementation handoffs (#111); never Model definitions | yes | Lekalo ownership |
 | `lekalo/change-history.json` | canonical change audit history sidecar (#73); change-service owned, never model input | yes | Lekalo |
+| `lekalo/contracts/<name>/<version>.schema.json` | optional project-owned JSON Schemas pinned in `lekalo.lock` | yes | Lekalo |
 | `lekalo/modules/<module>/**` | canonical semantic model | yes | Lekalo |
 | `lekalo/targets/<target-id>.yaml` | canonical target configuration | yes | Lekalo |
 | `lekalo.lock` | canonical resolved versions | yes | Lekalo (#10) |
+| `lekalo.yaml` | optional external runtime and portable rules pack selection (`lekalo/runtime-config/v1`) | yes | Lekalo |
+| `lekalo.runtime.lock` | optional pinned external runtime and rules pack lock (`lekalo/runtime-lock/v2..v3`) | yes | Lekalo |
+| `lekalo.evidence.json` | optional pinned scan evidence package and binding rule selection (`lekalo/evidence-config/v1`) | yes | Lekalo |
+| `lekalo.workspace.yaml` | optional workspace member and cross-project contract manifest (`lekalo/workspace/v1`) | yes | Lekalo |
 | `.lekalo/**` | derived/cached/direct evidence | no | Lekalo runtime |
 | everything else | outside this structure contract | by its owner | user toolchain/registered owner |
 
@@ -205,7 +214,9 @@ At #4, file contents are opaque:
   authorization document of issue #25 (exactly one, at the root; never
   per-module);
 - `lekalo/targets/`, when present, contains only `<target-id>.yaml` files;
-- `lekalo.lock`, when present, must be a physical regular file.
+- `lekalo.lock`, `lekalo.runtime.lock`, `lekalo.yaml`, `lekalo.evidence.json`,
+  and `lekalo.workspace.yaml`, when present, must each be a physical regular
+  file (symlinks and directories are refused).
 
 The checker intentionally does not parse any of them. Project/module fields and
 `schema_version` belong to Model v0.1 (#5); stable references belong to #6;

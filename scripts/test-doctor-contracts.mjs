@@ -38,11 +38,17 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relative) => JSON.parse(readFileSync(resolve(root, relative), "utf8"));
 
 const schema = read("contracts/doctor.schema.v0.3.2.json");
+const packsSchema = read("contracts/doctor.schema.v1.3.7.json");
+const workspaceDoctorSchema = read("contracts/workspace-doctor.schema.v1.3.7.json");
 const registry = read("contracts/diagnostic-registry.v0.2.16.json");
+const registry080 = read("contracts/diagnostic-registry.v0.8.0.json");
 const registryIds = new Set(registry.entries.map((entry) => entry.id));
+const registry080Ids = new Set(registry080.entries.map((entry) => entry.id));
 
 const ajv = new Ajv2020({ strict: true, allErrors: true });
 const validateWire = ajv.compile(schema);
+const validatePacksWire = ajv.compile(packsSchema);
+const validateWorkspaceDoctorWire = ajv.compile(workspaceDoctorSchema);
 
 const failures = [];
 const fail = (name, reason) => failures.push({ name, reason });
@@ -182,6 +188,111 @@ for (const name of readdirSync(resolve(root, invalidDir)).sort()) {
 
 if (goldenCount < 4) fail("coverage", "the four golden reports must be pinned");
 if (invalidCount === 0) fail("coverage", "no invalid vectors were checked");
+
+// Issue #201: validate the additive 1.3.7 doctor-with-packs and workspace-doctor schemas.
+const sampleDigest = `sha256:${"a".repeat(64)}`;
+const packsValid = {
+  ...read("tests/fixtures/doctor/doctor.ready.golden.json"),
+  schemaVersion: "lekalo/doctor/v1.3.7",
+  identity: "dev.lekalo.doctor@1.3.7",
+  packs: {
+    runtime: {
+      state: "pinned",
+      configDigest: sampleDigest,
+      components: {
+        app: {
+          runtime: {
+            id: "third-party-zen",
+            version: "1.0.0",
+            executableDigest: sampleDigest,
+            packageDigest: null,
+          },
+          rules: [{ id: "portable-http", version: "1.0.0", digest: sampleDigest }],
+        },
+      },
+      services: {},
+    },
+    evidence: {
+      state: "valid",
+      scans: [
+        {
+          target: "evidence-demo",
+          producer: "evidence-demo",
+          families: {
+            labels: {
+              id: "labels-provider",
+              packageDigest: sampleDigest,
+              schemaDigest: sampleDigest,
+              bindingRule: true,
+            },
+          },
+        },
+      ],
+    },
+    projectSchemas: {
+      state: "pinned",
+      schemas: [{ id: "action@1.0.0", digest: sampleDigest }],
+    },
+  },
+};
+packsValid.checks = [
+  ...packsValid.checks,
+  { id: "packs.consistency", state: "ok", required: true, reason: "consistent" },
+].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+if (!validatePacksWire(packsValid)) {
+  fail("packs-1.3.7:valid", validatePacksWire.errors);
+}
+const packsInvalid = structuredClone(packsValid);
+delete packsInvalid.packs;
+if (validatePacksWire(packsInvalid)) {
+  fail("packs-1.3.7:missing-packs", "1.3.7 doctor schema must require packs");
+}
+for (const id of ["runtime.refused", "runtime.incompatible", "lock.missing", "lock.digest-mismatch"]) {
+  if (!registry080Ids.has(id)) {
+    fail("packs-1.3.7:registry", `${id} missing from diagnostic-registry.v0.8.0.json`);
+  }
+}
+
+const wsDoctorValid = {
+  status: "valid",
+  schemaVersion: "lekalo/workspace-doctor/v1.3.7",
+  identity: "dev.lekalo.workspace-doctor@1.3.7",
+  verdict: "ready",
+  children: {
+    api: {
+      path: "api",
+      model: { state: "valid", diagnostics: [] },
+      runtime: { state: "not-configured" },
+      schemaPins: { state: "valid" },
+      evidence: {
+        state: "valid",
+        scans: [
+          {
+            target: "evidence-demo",
+            producer: "evidence-demo",
+            families: {
+              labels: {
+                id: "labels-provider",
+                packageDigest: sampleDigest,
+                schemaDigest: sampleDigest,
+                bindingRule: true,
+              },
+            },
+          },
+        ],
+      },
+    },
+  },
+  contracts: [],
+};
+if (!validateWorkspaceDoctorWire(wsDoctorValid)) {
+  fail("workspace-doctor-1.3.7:valid", validateWorkspaceDoctorWire.errors);
+}
+const wsDoctorInvalid = structuredClone(wsDoctorValid);
+delete wsDoctorInvalid.children.api.evidence;
+if (validateWorkspaceDoctorWire(wsDoctorInvalid)) {
+  fail("workspace-doctor-1.3.7:missing-evidence", "1.3.7 workspace-doctor schema must require child evidence");
+}
 
 if (failures.length > 0) {
   process.stderr.write(`${JSON.stringify({ ok: false, failures }, null, 2)}\n`);

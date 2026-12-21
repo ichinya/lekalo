@@ -121,7 +121,7 @@ fn build_with_trust_inputs(
         Some(root) => checks::lock_facts(selection, root),
         None => checks::LockFacts::none(),
     };
-    let panel = checks::panel(&checks::PanelContext {
+    let mut panel = checks::panel(&checks::PanelContext {
         selection,
         project_check,
         root: root.as_deref(),
@@ -135,6 +135,16 @@ fn build_with_trust_inputs(
         kind: options.kind,
         phase: options.phase,
     });
+    let packs = if matches!(options.kind, model::ReportKind::Doctor) {
+        root.as_deref()
+            .and_then(checks::packs_status)
+            .map(|(report, check)| {
+                panel.push(check);
+                report
+            })
+    } else {
+        None
+    };
     let revisions = Revisions {
         git: model::GitRevision {
             state: git_state_spelling(git.state),
@@ -156,6 +166,7 @@ fn build_with_trust_inputs(
         crate::lockfile::PRODUCT_VERSION,
         revisions,
         panel,
+        packs,
     );
     if options.fix {
         let mut recipes = Vec::new();

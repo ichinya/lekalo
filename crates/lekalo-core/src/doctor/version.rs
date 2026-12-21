@@ -19,6 +19,16 @@ pub const IDENTITY: &str = "dev.lekalo.doctor@0.3.2";
 /// The exact wire discriminator of the doctor contract.
 pub const SCHEMA_VERSION: &str = "lekalo/doctor/v0.3.2";
 
+/// The additive successor contract version emitted when a project configures
+/// external runtime packs, pinned evidence packages, or project JSON schemas.
+pub const PACKS_VERSION: &str = "1.3.7";
+
+/// The exact contract identity of the packs-aware doctor successor.
+pub const PACKS_IDENTITY: &str = "dev.lekalo.doctor@1.3.7";
+
+/// The exact wire discriminator of the packs-aware doctor successor.
+pub const PACKS_SCHEMA_VERSION: &str = "lekalo/doctor/v1.3.7";
+
 /// The maximum number of checks one report may carry (the closed v1
 /// vocabulary is far below this; the bound fails closed).
 pub const MAX_CHECKS: usize = 32;

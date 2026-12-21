@@ -1526,14 +1526,21 @@ impl Fs {
             }
         }
 
-        // Lockfile.
-        match self.entry_type("", "lekalo.lock") {
-            Ok(EntryType::Symlink) => {
-                return Err(StructureReason::new("structure.path-link").at("lekalo.lock"))
+        // Lockfile and optional root pack/workspace manifests.
+        for (name, non_file_code) in [
+            ("lekalo.lock", "structure.lock-not-file"),
+            ("lekalo.runtime.lock", "structure.lock-not-file"),
+            ("lekalo.yaml", "structure.document-missing"),
+            ("lekalo.evidence.json", "structure.document-missing"),
+            ("lekalo.workspace.yaml", "structure.document-missing"),
+        ] {
+            match self.entry_type("", name) {
+                Ok(EntryType::Symlink) => {
+                    return Err(StructureReason::new("structure.path-link").at(name))
+                }
+                Ok(EntryType::File) | Err(FsErrorKind::NotFound) => {}
+                Ok(_) | Err(_) => return Err(StructureReason::new(non_file_code).at(name)),
             }
-            Ok(EntryType::File) | Err(FsErrorKind::NotFound) => {}
-            Ok(_) => return Err(StructureReason::new("structure.lock-not-file").at("lekalo.lock")),
-            Err(_) => return Err(StructureReason::new("structure.lock-not-file").at("lekalo.lock")),
         }
 
         // Runtime area (.lekalo): placement validation only; never read.

@@ -333,6 +333,17 @@ export async function validateProject(projectRoot) {
   if (lockType === "link") return denied(["structure.path-link", "lekalo.lock"]);
   if (!["missing", "file"].includes(lockType)) return invalid(["structure.lock-not-file", "lekalo.lock"]);
 
+  for (const [name, nonFileCode] of [
+    ["lekalo.runtime.lock", "structure.lock-not-file"],
+    ["lekalo.yaml", "structure.document-missing"],
+    ["lekalo.evidence.json", "structure.document-missing"],
+    ["lekalo.workspace.yaml", "structure.document-missing"]
+  ]) {
+    const fileType = await physicalType(join(projectRoot, name));
+    if (fileType === "link") return denied(["structure.path-link", name]);
+    if (!["missing", "file"].includes(fileType)) return invalid([nonFileCode, name]);
+  }
+
   const runtime = await checkRuntimeArea(projectRoot);
   if (runtime.failure) return runtime.failure;
 

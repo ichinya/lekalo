@@ -291,6 +291,39 @@ try {
   await symlink(aliasTarget, join(aliasTemp, "alias"), linkType);
   filesystemCases += 1;
   expectOutcome("physical:selector-alias", run(["--project", "alias"], {}, aliasTemp), "denied", "structure.selection-alias");
+
+  // Issue #201: optional root pack/workspace manifests and project schemas home.
+  const packsTemp = await mkdtemp(join(tmpdir(), "lekalo-structure-packs-"));
+  tempRoots.push(packsTemp);
+  const packsProject = await makeProject(packsTemp, "valid-packs");
+  await mkdir(join(packsProject, "lekalo", "contracts", "action"), { recursive: true });
+  await writeFile(join(packsProject, "lekalo", "contracts", "action", "1.0.0.schema.json"), "{}\n", "utf8");
+  for (const rootFile of ["lekalo.yaml", "lekalo.runtime.lock", "lekalo.evidence.json", "lekalo.workspace.yaml"]) {
+    await writeFile(join(packsProject, rootFile), "{}\n", "utf8");
+  }
+  filesystemCases += 1;
+  expectOutcome("packs:root-manifests-and-contracts-valid", run(["--project", "."], {}, packsProject), "valid");
+
+  const dirManifestProject = await makeProject(packsTemp, "dir-evidence");
+  await mkdir(join(dirManifestProject, "lekalo.evidence.json"), { recursive: true });
+  filesystemCases += 1;
+  expectOutcome("packs:evidence-dir-invalid", run(["--project", "."], {}, dirManifestProject), "invalid", "structure.document-missing");
+
+  const dirRuntimeLockProject = await makeProject(packsTemp, "dir-runtime-lock");
+  await mkdir(join(dirRuntimeLockProject, "lekalo.runtime.lock"), { recursive: true });
+  filesystemCases += 1;
+  expectOutcome("packs:runtime-lock-dir-invalid", run(["--project", "."], {}, dirRuntimeLockProject), "invalid", "structure.lock-not-file");
+
+  if (process.platform !== "win32") {
+    const externalFile = join(packsTemp, "external.json");
+    await writeFile(externalFile, "{}\n", "utf8");
+    for (const rootFile of ["lekalo.yaml", "lekalo.runtime.lock", "lekalo.evidence.json", "lekalo.workspace.yaml"]) {
+      const linkProj = await makeProject(packsTemp, `link-${rootFile.replaceAll(".", "-")}`);
+      await symlink(externalFile, join(linkProj, rootFile), "file");
+      filesystemCases += 1;
+      expectOutcome(`physical:root-link:${rootFile}`, run(["--project", "."], {}, linkProj), "denied", "structure.path-link");
+    }
+  }
 } catch (error) {
   failures.push({ case: "temporary-filesystem-probes", detail: { name: error?.name, code: error?.code, message: error?.message } });
 } finally {
