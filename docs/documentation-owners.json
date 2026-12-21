@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "productVersion": "1.3.7",
-  "cliSourceDigest": "sha256:da104cc2211c9dd91ea2e9dc1a4b62c73ebb8ce349e45a60ca39d7a550ce7816",
+  "cliSourceDigest": "sha256:7ab91382806f43c5fdeda752b555113c5173f09b8e69426bc6e5b17efc791c43",
   "p0Pages": [
     {
       "page": "README.md",
@@ -272,7 +272,7 @@
       "command": "adoption recovery",
       "usage": "lekalo adoption recovery [OPTIONS]",
       "helpDigest": "sha256:a450d8a87b0fc8ef43737af0c90191a4280d9efd80007be5fe026ab497e319da",
-      "summary": "The durable recovery surface of one plan: the interrupted apply or confirmation phase's journal with every snapshot's integrity classified, so a partial mutation is discoverable instead of invisible. With `--restore`, a stranded installation is actually restored from the journal's snapshots and pre-states \u2014 the executable path for a receipt failure after committed writes (no completed receipt required)",
+      "summary": "The durable recovery surface of one plan: the interrupted apply or confirmation phase's journal with every snapshot's integrity classified, so a partial mutation is discoverable instead of invisible. With `--restore`, a stranded installation is actually restored from the journal's snapshots and pre-states — the executable path for a receipt failure after committed writes (no completed receipt required)",
       "leaf": true,
       "owner": "docs/adoption.md",
       "status": "implemented"
@@ -1878,7 +1878,7 @@
       "command": "observe baseline",
       "usage": "lekalo observe baseline [OPTIONS]",
       "helpDigest": "sha256:8c2cd83298981da5f2bf894ffec3f20ead07c2e9652914e6d7f6e5fb36e95ad4",
-      "summary": "Record the deterministic baseline metrics document over the current observed index (issue #49): the index digest, the binding-state counts, the scan identity, and \u2014 when a plan document is supplied \u2014 the validated identity of the confirmed native gate plan (the production surface never launches it). Deterministic: an identical index and plan identity write byte-identical documents",
+      "summary": "Record the deterministic baseline metrics document over the current observed index (issue #49): the index digest, the binding-state counts, the scan identity, and — when a plan document is supplied — the validated identity of the confirmed native gate plan (the production surface never launches it). Deterministic: an identical index and plan identity write byte-identical documents",
       "leaf": true,
       "owner": "docs/observed-mode.md",
       "status": "implemented"
@@ -2483,7 +2483,7 @@
       "command": "status",
       "usage": "lekalo status [OPTIONS]",
       "helpDigest": "sha256:68ceaf1eeef6623a9ba2724a853afc513de631d10f3bf52c9db9e7ac25bcb521",
-      "summary": "Report the freshness panel \u2014 lock, cache, bindings, artifacts \u2014 plus the exact git/model/lock revisions. With `--adoption`, the typed issue #136 wrapper joins one saved coverage attachment",
+      "summary": "Report the freshness panel — lock, cache, bindings, artifacts — plus the exact git/model/lock revisions. With `--adoption`, the typed issue #136 wrapper joins one saved coverage attachment",
       "leaf": true,
       "owner": "docs/doctor.md",
       "status": "implemented"
@@ -2593,7 +2593,7 @@
       "command": "storage laravel-plan",
       "usage": "lekalo storage laravel-plan [OPTIONS] --profile <PATH> <BASE> <CANDIDATE>",
       "helpDigest": "sha256:65ff3a73e63c6a406cfd936348c4f5f68abcecb68bb1bff71d1ca81e7d234041",
-      "summary": "Derive the bounded Laravel migration input from two same-project storage-projection attachments under one engine profile (issue #57). The plan is gated by the effective policy \u2014 destructive **or** backfill obligations block \u2014 and the blocked input prints with its planId for --confirm. A validated rename-history document turns same-entity physical renames into RENAME steps instead of drop+add. The output is a dry run: artifacts are never written and no database is contacted",
+      "summary": "Derive the bounded Laravel migration input from two same-project storage-projection attachments under one engine profile (issue #57). The plan is gated by the effective policy — destructive **or** backfill obligations block — and the blocked input prints with its planId for --confirm. A validated rename-history document turns same-entity physical renames into RENAME steps instead of drop+add. The output is a dry run: artifacts are never written and no database is contacted",
       "leaf": true,
       "owner": "docs/laravel-migrations.md",
       "status": "implemented"
@@ -2747,7 +2747,7 @@
       "command": "task-links impact",
       "usage": "lekalo task-links impact [OPTIONS] --attachment <PATH> <CONTRACT>",
       "helpDigest": "sha256:ee1788329e4a6825d6338f250cbd4121e1cbf2657d5269c36c1bee03fb695019",
-      "summary": "Derive the reverse impact of one provider contract: every capability, binding, policy, command, effect, and verification scenario that consumes it, derived from the attachment and the live compilation \u2014 never a prewritten list",
+      "summary": "Derive the reverse impact of one provider contract: every capability, binding, policy, command, effect, and verification scenario that consumes it, derived from the attachment and the live compilation — never a prewritten list",
       "leaf": true,
       "owner": "docs/task-external-links.md",
       "status": "implemented"
@@ -2813,7 +2813,7 @@
       "command": "trace collect",
       "usage": "lekalo trace collect [OPTIONS]",
       "helpDigest": "sha256:5a4f26702fdff32bca23a2ba58aea339b85c8493543a891e8c3beba492e79939",
-      "summary": "Rebuild the scenario \u2192 test \u2192 gate manifest from the adjudicated run-record ingest home and persist the canonical document under `.lekalo/import/trace/`. The one write command of the trace surface: exactly one derived document, atomically replaced",
+      "summary": "Rebuild the scenario → test → gate manifest from the adjudicated run-record ingest home and persist the canonical document under `.lekalo/import/trace/`. The one write command of the trace surface: exactly one derived document, atomically replaced",
       "leaf": true,
       "owner": "docs/trace-manifest.md",
       "status": "implemented"
@@ -2856,7 +2856,7 @@
       "kind": "command",
       "command": "transport",
       "usage": "lekalo transport [OPTIONS] <COMMAND>",
-      "helpDigest": "sha256:274b06c111301b16c24ed101466a62849a62d1605a3e78b475fb90c02cbeba8d",
+      "helpDigest": "sha256:b65ab7dc233b19d87e5bde8e8b0a828fa6ac601815c3b087d951a8e0b1568f26",
       "summary": "Validate, inspect, project or compare HTTP/JSON transport attachments (issue #70). The core owns every decision; this binary only selects, renders, and maps exits",
       "leaf": false,
       "owner": "docs/transport-http.md",
@@ -2885,6 +2885,61 @@
       "status": "implemented"
     },
     {
+      "id": "cli:transport mcp",
+      "kind": "command",
+      "command": "transport mcp",
+      "usage": "lekalo transport mcp [OPTIONS] <COMMAND>",
+      "helpDigest": "sha256:1e35c38458193a6a9b2997d9889c7b7d5ea9ca58fbbac26901850e30627b1789",
+      "summary": "Inspect, validate, diff, and analyze MCP tool transport attachments (`lekalo/transport-mcp.yaml`, issue #187)",
+      "leaf": false,
+      "owner": "docs/transport-mcp.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:transport mcp diff",
+      "kind": "command",
+      "command": "transport mcp diff",
+      "usage": "lekalo transport mcp diff [OPTIONS] <BASE> <CANDIDATE>",
+      "helpDigest": "sha256:5c7babf96eefb8afe2468aac5bdccf5569ba15c3713440322c6306ace5aa56ab",
+      "summary": "Compare two MCP transport attachments and classify every tool rename, schema, binding, result, and authorization change",
+      "leaf": true,
+      "owner": "docs/transport-mcp.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:transport mcp impact",
+      "kind": "command",
+      "command": "transport mcp impact",
+      "usage": "lekalo transport mcp impact [OPTIONS] <BASE> <CANDIDATE>",
+      "helpDigest": "sha256:0a22b04109713a4fb1c73c8acca6a2bbf3f5b6266195f8823d63fbf78170f902",
+      "summary": "Compute affected tools, affected semantic operations, sibling HTTP endpoints, and native-binding freshness for an MCP transport change",
+      "leaf": true,
+      "owner": "docs/transport-mcp.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:transport mcp inspect",
+      "kind": "command",
+      "command": "transport mcp inspect",
+      "usage": "lekalo transport mcp inspect [OPTIONS] --server <SERVER> --tool <TOOL> <PATH>",
+      "helpDigest": "sha256:4164e79110b73c67cfbf0acccf59a3de12b491538e7f7b20a8a8b714c864c49c",
+      "summary": "Inspect one MCP tool binding joined with its semantic operation, sibling HTTP endpoints, and observed native-binding freshness",
+      "leaf": true,
+      "owner": "docs/transport-mcp.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:transport mcp validate",
+      "kind": "command",
+      "command": "transport mcp validate",
+      "usage": "lekalo transport mcp validate [OPTIONS] <PATH>",
+      "helpDigest": "sha256:54c751991168b9bcc901dc3b6fde1a26d447e04b2eef098c4edafd2c7992f2b6",
+      "summary": "Validate an MCP transport attachment against the selected project: bounded JSON Schema subset, tool identity uniqueness, semantic operation references, input/result/error bindings, and authorization",
+      "leaf": true,
+      "owner": "docs/transport-mcp.md",
+      "status": "implemented"
+    },
+    {
       "id": "cli:transport project",
       "kind": "command",
       "command": "transport project",
@@ -2901,7 +2956,7 @@
       "command": "transport validate",
       "usage": "lekalo transport validate [OPTIONS] <PATH>",
       "helpDigest": "sha256:3ed1153e2e4127f4692e51b1e80e0bb1af80773609dbee2c602bf7ba0c1a2f52",
-      "summary": "Validate the attachment against the selected project: wire normalization, custody, the semantic pass, and \u2014 under `--strict` \u2014 the mapping-completeness and capability gates",
+      "summary": "Validate the attachment against the selected project: wire normalization, custody, the semantic pass, and — under `--strict` — the mapping-completeness and capability gates",
       "leaf": true,
       "owner": "docs/transport-http.md",
       "status": "implemented"
@@ -5658,6 +5713,15 @@
       "source": "contracts/transport-http.schema.v1.3.6.json",
       "sourceDigest": "sha256:9835771edc4998a13d0fea8b044867a6716bfd6ab697bfc4ca1f9427fc839489",
       "owner": "docs/transport-http.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
+      "id": "contract:contracts/transport-mcp.schema.v1.3.7.json",
+      "kind": "contract",
+      "source": "contracts/transport-mcp.schema.v1.3.7.json",
+      "sourceDigest": "sha256:47ba736f094e1285f7aee61f89b6c91d4b85f3d970fbb671a8bb11696bb1a113",
+      "owner": "docs/transport-mcp.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },

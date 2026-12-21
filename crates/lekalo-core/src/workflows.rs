@@ -39,5 +39,6 @@ pub mod scenario_evidence;
 pub mod storage_projection;
 pub mod target_profile;
 pub mod transport_http;
+pub mod transport_mcp;
 pub mod waivers;
 pub mod watch;

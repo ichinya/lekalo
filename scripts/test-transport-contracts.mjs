@@ -212,12 +212,94 @@ if (!projectSource.includes("ENDPOINT_UNRESOLVED")) {
   fail("projection-gate", "unresolved endpoints refuse");
 }
 
+// ---------------------------------------------------------------------------
+// 5. Issue #187: transport-mcp v1.3.7 closed contract, bounded JSON Schema
+//    subset enforcement, and compiled Rust identity constants.
+// ---------------------------------------------------------------------------
+const mcpSchema = read("contracts/transport-mcp.schema.v1.3.7.json");
+if (mcpSchema.properties.schemaVersion.const !== "lekalo/transport-mcp/v1.3.7") {
+  fail("mcp-schema-version", mcpSchema.properties.schemaVersion.const);
+}
+if (mcpSchema.properties.identity.const !== "dev.lekalo.transport-mcp@1.3.7") {
+  fail("mcp-schema-identity", mcpSchema.properties.identity.const);
+}
+if (mcpSchema.additionalProperties !== false) {
+  fail("mcp-schema-open-root", "additionalProperties");
+}
+const validateMcp = ajv.compile(mcpSchema);
+const digestHex = `sha256:${"a".repeat(64)}`;
+const validMcp = {
+  schemaVersion: "lekalo/transport-mcp/v1.3.7",
+  identity: "dev.lekalo.transport-mcp@1.3.7",
+  attachmentRevision: "1.3.7",
+  projectId: "planner",
+  modelRef: { modelVersion: "1.3.6", digest: digestHex },
+  irRef: { identity: "dev.lekalo.ir@1.3.6", digest: digestHex },
+  servers: [{ id: "planner_mcp", surface: "mcp/tools/v1", title: "Planner MCP" }],
+  tools: [
+    {
+      server: "planner_mcp",
+      name: "focus_task",
+      invokes: "planner.focus_task",
+      inputSchema: {
+        type: "object",
+        properties: { task_id: { type: "string", minLength: 1 } },
+        required: ["task_id"],
+        additionalProperties: false,
+      },
+      inputBindings: [{ wire: "task_id", field: "input.task_id", required: true }],
+      result: {
+        structured: {
+          schema: {
+            type: "object",
+            properties: { task_id: { type: "string" } },
+            required: ["task_id"],
+            additionalProperties: false,
+          },
+          bindings: [{ wire: "task_id", field: "output.task_id" }],
+        },
+        content: [{ kind: "text", mimeType: "text/plain", field: "output.task_id" }],
+        errors: [{ error: "planner.task_not_found", isError: true, code: "TASK_NOT_FOUND" }],
+      },
+      auth: { actor: "identity.user", roles: ["member"], policyRef: "planner.focus_owner_only" },
+    },
+  ],
+};
+if (!validateMcp(validMcp)) {
+  fail("mcp-valid-sample", ajv.errorsText(validateMcp.errors));
+}
+const mcpInvalidCases = [
+  ["unsupported-ref", (d) => { d.tools[0].inputSchema.properties.task_id = { type: "string", $ref: "#/$defs/x" }; }],
+  ["unsupported-anyOf", (d) => { d.tools[0].inputSchema.properties.task_id = { anyOf: [{ type: "string" }] }; }],
+  ["unconstrained-additionalProperties", (d) => { d.tools[0].inputSchema.additionalProperties = true; }],
+  ["error-isError-false", (d) => { d.tools[0].result.errors[0].isError = false; }],
+  ["empty-result", (d) => { delete d.tools[0].result.structured; delete d.tools[0].result.content; }],
+  ["unknown-root-field", (d) => { d.extra = true; }],
+];
+for (const [label, mutate] of mcpInvalidCases) {
+  const sample = structuredClone(validMcp);
+  mutate(sample);
+  if (validateMcp(sample)) fail(`mcp-invalid-accepted-${label}`, label);
+}
+const mcpVersionSource = readText("crates/lekalo-core/src/transport_mcp/version.rs");
+for (const constant of [
+  'FAMILY: &str = "dev.lekalo.transport-mcp"',
+  'VERSION: &str = "1.3.7"',
+  'IDENTITY: &str = "dev.lekalo.transport-mcp@1.3.7"',
+  'SCHEMA_VERSION: &str = "lekalo/transport-mcp/v1.3.7"',
+  'SOURCE_PATH: &str = "lekalo/transport-mcp.yaml"',
+]) {
+  if (!mcpVersionSource.includes(constant)) fail("mcp-rust-constant", constant);
+}
+
 process.stdout.write(
   `${JSON.stringify(
     {
       ok: true,
       ajv: ajvVersion,
       schema: "lekalo/transport-http/v0.4.0",
+      mcpSchema: "lekalo/transport-mcp/v1.3.7",
+      mcpInvalidCases: mcpInvalidCases.length,
       goldens,
       invalidVectors,
       schemaAcceptedContextualVectors,

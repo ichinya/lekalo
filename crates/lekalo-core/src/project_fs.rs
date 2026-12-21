@@ -1066,13 +1066,15 @@ impl Fs {
 }
 
 /// The closed set of canonical `lekalo/` root entries.
-pub(crate) const CANONICAL_ROOT_ENTRIES: [&str; 18] = [
+pub(crate) const CANONICAL_ROOT_ENTRIES: [&str; 19] = [
     "project.yaml",
     "modules",
     "targets",
     "contracts",
     "authorization.yaml",
     "transport.yaml",
+    // Issue #187: the canonical MCP tool transport attachment home (optional).
+    "transport-mcp.yaml",
     // Issue #47: the scenario IR home and the test-port contract are
     // canonical declaration homes of every project (optional).
     "scenarios",
@@ -1398,6 +1400,10 @@ impl Fs {
             if name == "transport.yaml" && entry_type != EntryType::File {
                 return Err(StructureReason::new("structure.directory-required")
                     .at("lekalo/transport.yaml"));
+            }
+            if name == "transport-mcp.yaml" && entry_type != EntryType::File {
+                return Err(StructureReason::new("structure.directory-required")
+                    .at("lekalo/transport-mcp.yaml"));
             }
             if name == "test-port.json" && entry_type != EntryType::File {
                 return Err(

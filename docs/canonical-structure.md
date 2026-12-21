@@ -20,6 +20,7 @@ the checker.
     project.yaml
     authorization.yaml
     transport.yaml
+    transport-mcp.yaml
     error-registry.json
     ownership.json
     ownership-state.json
@@ -86,6 +87,7 @@ All other shown files and directories are optional legal homes. The leaf names b
 | `lekalo/project.yaml` | canonical marker/model document | yes | Lekalo |
 | `lekalo/authorization.yaml` | canonical authorization document (#25) | yes | Lekalo |
 | `lekalo/transport.yaml` | canonical HTTP/JSON transport attachment (#70) | yes | Lekalo |
+| `lekalo/transport-mcp.yaml` | canonical MCP tool transport attachment (#187) | yes | Lekalo |
 | `lekalo/error-registry.json` | optional canonical typed error registry (#62); never Model input | yes | Lekalo |
 | `lekalo/ownership.json` | optional project policy in the existing managed ownership format (#41/#73); never Model input | yes | Lekalo |
 | `lekalo/ownership-state.json` | scoped implementation handoffs (#111); never Model definitions | yes | Lekalo ownership |
