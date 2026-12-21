@@ -10,7 +10,7 @@
 
 use serde::Serialize;
 
-use super::version::{IDENTITY, SCHEMA_VERSION};
+use super::version::{IDENTITY, PACKS_IDENTITY, PACKS_SCHEMA_VERSION, SCHEMA_VERSION};
 
 /// The closed report-kind vocabulary.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -247,6 +247,32 @@ pub struct TraceManifestEvidence {
     pub external_refs: Vec<String>,
 }
 
+/// One project-owned JSON Schema identity and digest pinned under `lekalo/contracts/`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct ProjectSchemaSummary {
+    pub id: String,
+    pub digest: String,
+}
+
+/// Read-only status of `lekalo/contracts/` project JSON schemas vs `lekalo.lock`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "kebab-case")]
+pub enum ProjectSchemasStatus {
+    NotConfigured,
+    Pinned { schemas: Vec<ProjectSchemaSummary> },
+    Blocked { diagnostics: Vec<String> },
+}
+
+/// Read-only inventory of configured external runtime packs, pinned evidence
+/// packages, and project JSON schemas (issue #201).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct PacksReport {
+    pub runtime: crate::runtime::RuntimePacksStatus,
+    pub evidence: crate::observed::EvidenceConfigStatus,
+    #[serde(rename = "projectSchemas")]
+    pub project_schemas: ProjectSchemasStatus,
+}
+
 /// The top-level doctor/readiness document. `status` is part of the
 /// document (receipt house style): the report is the product, emitted
 /// `valid` whenever it was produced.
@@ -265,6 +291,8 @@ pub struct DoctorReport {
     pub revisions: Revisions,
     pub checks: Vec<Check>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub packs: Option<PacksReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub recipes: Option<Vec<Recipe>>,
 }
 
@@ -277,19 +305,26 @@ impl DoctorReport {
         product_version: &str,
         revisions: Revisions,
         mut checks: Vec<Check>,
+        packs: Option<PacksReport>,
     ) -> Self {
         checks.sort_by(|left, right| left.id.as_bytes().cmp(right.id.as_bytes()));
         let verdict = derive_verdict(kind, phase, &checks);
+        let (schema_version, identity) = if packs.is_some() {
+            (PACKS_SCHEMA_VERSION, PACKS_IDENTITY)
+        } else {
+            (SCHEMA_VERSION, IDENTITY)
+        };
         Self {
             status: "valid",
-            schema_version: SCHEMA_VERSION,
-            identity: IDENTITY,
+            schema_version,
+            identity,
             report: kind.as_str(),
             phase: phase.map(Phase::as_str),
             product_version: product_version.to_owned(),
             verdict,
             revisions,
             checks,
+            packs,
             recipes: None,
         }
     }
@@ -407,6 +442,7 @@ mod tests {
                 },
             },
             checks,
+            None,
         );
         assert_eq!(
             report.checks.iter().map(|c| c.id).collect::<Vec<_>>(),

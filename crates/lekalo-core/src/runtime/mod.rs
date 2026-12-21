@@ -1382,6 +1382,116 @@ pub fn add_component(
     Ok(json!({"schema":config::SCHEMA,"status":"valid","path":config::CONFIG,"component":name}))
 }
 
+/// Read-only summary of one pinned runtime executable or package.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct RuntimePinSummary {
+    pub id: String,
+    pub version: String,
+    #[serde(rename = "executableDigest")]
+    pub executable_digest: String,
+    #[serde(rename = "packageDigest")]
+    pub package_digest: Option<String>,
+}
+
+/// Read-only summary of one pinned rules package.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct RulesPinSummary {
+    pub id: String,
+    pub version: String,
+    pub digest: String,
+}
+
+/// Read-only summary of one component's pinned runtime and rules packs.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct ComponentPacksSummary {
+    pub runtime: RuntimePinSummary,
+    pub rules: Vec<RulesPinSummary>,
+}
+
+/// Read-only status of `lekalo.yaml` and `lekalo.runtime.lock` for doctor reports.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "kebab-case")]
+pub enum RuntimePacksStatus {
+    NotConfigured,
+    Pinned {
+        #[serde(rename = "configDigest")]
+        config_digest: String,
+        components: BTreeMap<String, ComponentPacksSummary>,
+        services: BTreeMap<String, RuntimePinSummary>,
+    },
+    Blocked {
+        #[serde(skip_serializing)]
+        code: String,
+        reason: String,
+    },
+}
+
+fn summarize_runtime_pin(pin: &RuntimePin) -> RuntimePinSummary {
+    RuntimePinSummary {
+        id: pin.description.id.clone(),
+        version: pin.description.version.clone(),
+        executable_digest: pin.files.get(&pin.command[0]).cloned().unwrap_or_default(),
+        package_digest: pin.package.as_ref().map(|package| package.digest.clone()),
+    }
+}
+
+/// Inspect `lekalo.yaml` and `lekalo.runtime.lock` offline without spawning
+/// runtimes or creating any cache directory.
+pub fn inspect_packs_status(root: &Path) -> RuntimePacksStatus {
+    match std::fs::symlink_metadata(root.join(config::CONFIG)) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return RuntimePacksStatus::NotConfigured;
+        }
+        Ok(meta) if meta.is_file() && !meta.file_type().is_symlink() => {}
+        Ok(_) | Err(_) => {
+            return RuntimePacksStatus::Blocked {
+                code: "runtime.refused".to_owned(),
+                reason: "config-path-invalid".to_owned(),
+            };
+        }
+    }
+    match check_lock(root) {
+        Ok(lock) => {
+            let components = lock
+                .components
+                .iter()
+                .map(|(id, pin)| {
+                    let rules = pin
+                        .rules
+                        .iter()
+                        .map(|rule| RulesPinSummary {
+                            id: rule.manifest.id.clone(),
+                            version: rule.manifest.version.clone(),
+                            digest: rule.digest.clone(),
+                        })
+                        .collect();
+                    (
+                        id.clone(),
+                        ComponentPacksSummary {
+                            runtime: summarize_runtime_pin(&pin.runtime),
+                            rules,
+                        },
+                    )
+                })
+                .collect();
+            let services = lock
+                .services
+                .iter()
+                .map(|(id, pin)| (id.clone(), summarize_runtime_pin(pin)))
+                .collect();
+            RuntimePacksStatus::Pinned {
+                config_digest: lock.config_digest,
+                components,
+                services,
+            }
+        }
+        Err(err) => RuntimePacksStatus::Blocked {
+            code: err.code,
+            reason: err.detail,
+        },
+    }
+}
+
 /// Read-only inspection of `lekalo.yaml` and `lekalo.runtime.lock` without
 /// executing external runtime processes.
 pub fn status(root: &Path) -> Value {

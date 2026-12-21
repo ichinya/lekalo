@@ -8,15 +8,15 @@
 pub(crate) use lekalo_kernel::{
     adapter_package, adoption, artifacts, change, classification, diagnostics, diff, digest,
     error_contract, format, graph, ir, literal, loader, lockfile, observed, parallel, privacy,
-    project_fs, project_writer, result, runtime, scenario, target_protocol, timings, trace,
-    validator, versioning, DomainResult,
+    project_fs, project_schema, project_writer, result, runtime, scenario, target_protocol,
+    timings, trace, validator, versioning, DomainResult,
 };
 #[cfg(test)]
 #[allow(unused_imports)]
 pub(crate) use lekalo_kernel::{
     contracted, http_routes, init, lint_wire, managed, native_gate, native_symbols, ownership,
-    producer, project_schema, unique_json, Capability, DataObject, ReasonCode, Status,
-    CAPABILITY_UNAVAILABLE, CLI_USAGE,
+    producer, unique_json, Capability, DataObject, ReasonCode, Status, CAPABILITY_UNAVAILABLE,
+    CLI_USAGE,
 };
 
 pub mod cache;

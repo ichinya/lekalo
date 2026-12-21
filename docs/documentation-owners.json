@@ -3808,6 +3808,15 @@
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },
     {
+      "id": "contract:contracts/doctor.schema.v1.3.7.json",
+      "kind": "contract",
+      "source": "contracts/doctor.schema.v1.3.7.json",
+      "sourceDigest": "sha256:026e06f9f97d3cefdf150f2882a7f888061a2464c1fa24142c36fb49dc2e51f2",
+      "owner": "docs/doctor.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
       "id": "contract:contracts/effect-graph.schema.v0.2.16.json",
       "kind": "contract",
       "source": "contracts/effect-graph.schema.v0.2.16.json",
@@ -5810,6 +5819,15 @@
       "kind": "contract",
       "source": "contracts/workspace-doctor.schema.v1.3.1.json",
       "sourceDigest": "sha256:08a62793df0deea32ddbbdf0fb60def54fc321f85a60d217aedcab1c269b74d3",
+      "owner": "docs/doctor.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
+      "id": "contract:contracts/workspace-doctor.schema.v1.3.7.json",
+      "kind": "contract",
+      "source": "contracts/workspace-doctor.schema.v1.3.7.json",
+      "sourceDigest": "sha256:c07fa253b91cc6123e4930f67cbb52e7cb7269a51d77ff7f50ff396580396549",
       "owner": "docs/doctor.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"

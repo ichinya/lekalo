@@ -130,6 +130,14 @@ pub(crate) fn recipe(id: &'static str) -> Option<(&'static str, bool, Vec<&'stat
                 "manifest and fix the reported wire or gap findings.",
             ],
         )),
+        "verify-packs" => Some((
+            id,
+            false,
+            vec![
+                "Run `lekalo validate --strict` to inspect the exact pack, schema, or lock refusal.",
+                "Refresh `lekalo.runtime.lock` with `lekalo runtime lock` or `lekalo.lock` with `lekalo update --dry-run` after reviewing changes.",
+            ],
+        )),
         _ => None,
     }
 }
@@ -1198,6 +1206,112 @@ pub(crate) fn classification_attachment(root: &Path) -> Check {
             notes: Vec::new(),
         }
     }
+}
+
+/// `packs.consistency`: read-only inventory and pin verification for configured
+/// external runtime packs (`lekalo.yaml`), pinned evidence packages
+/// (`lekalo.evidence.json`), and project JSON schemas (`lekalo/contracts/`).
+/// Returns `None` when none of those surfaces are configured, leaving pack-free
+/// projects on the frozen `lekalo/doctor/v0.3.2` report.
+pub(crate) fn packs_status(root: &Path) -> Option<(super::model::PacksReport, Check)> {
+    let runtime = crate::runtime::inspect_packs_status(root);
+    let evidence = crate::observed::inspect_evidence_config(root);
+    let project_schemas = match crate::lockfile::plan::LockService::check_project_schemas_at(root) {
+        Ok(()) => match crate::project_schema::Registry::load(root) {
+            Ok(registry) => {
+                let schemas: Vec<super::model::ProjectSchemaSummary> = registry
+                    .pins()
+                    .map(|(identity, digest)| super::model::ProjectSchemaSummary {
+                        id: format!("{}@{}", identity.id().as_str(), identity.version().as_str()),
+                        digest: digest.as_str().to_owned(),
+                    })
+                    .collect();
+                if schemas.is_empty() {
+                    super::model::ProjectSchemasStatus::NotConfigured
+                } else {
+                    super::model::ProjectSchemasStatus::Pinned { schemas }
+                }
+            }
+            Err(_) => super::model::ProjectSchemasStatus::Blocked {
+                diagnostics: ids_from_codes(&["lock.path-denied"]),
+            },
+        },
+        Err(failure) => {
+            let result = DomainResult::from(&failure);
+            super::model::ProjectSchemasStatus::Blocked {
+                diagnostics: ids_of(&result),
+            }
+        }
+    };
+
+    if matches!(runtime, crate::runtime::RuntimePacksStatus::NotConfigured)
+        && matches!(
+            evidence,
+            crate::observed::EvidenceConfigStatus::NotConfigured
+        )
+        && matches!(
+            project_schemas,
+            super::model::ProjectSchemasStatus::NotConfigured
+        )
+    {
+        return None;
+    }
+
+    let mut diagnostics = Vec::new();
+    let mut push_diag = |id: &str| {
+        if !diagnostics.iter().any(|existing: &String| existing == id)
+            && diagnostics.len() < MAX_CHECK_DIAGNOSTICS
+        {
+            diagnostics.push(id.to_owned());
+        }
+    };
+    if let crate::runtime::RuntimePacksStatus::Blocked { code, .. } = &runtime {
+        push_diag(code.as_str());
+    }
+    if matches!(
+        evidence,
+        crate::observed::EvidenceConfigStatus::Blocked { .. }
+    ) {
+        push_diag("runtime.refused");
+    }
+    if let super::model::ProjectSchemasStatus::Blocked {
+        diagnostics: schema_diags,
+    } = &project_schemas
+    {
+        for id in schema_diags {
+            push_diag(id.as_str());
+        }
+    }
+
+    let check = if diagnostics.is_empty() {
+        Check {
+            id: "packs.consistency",
+            state: CheckState::Ok,
+            required: true,
+            reason: Some("consistent"),
+            next_action: None,
+            diagnostics: Vec::new(),
+            notes: Vec::new(),
+        }
+    } else {
+        Check {
+            id: "packs.consistency",
+            state: CheckState::Blocked,
+            required: true,
+            reason: Some("mismatch"),
+            next_action: action("verify-packs"),
+            diagnostics,
+            notes: Vec::new(),
+        }
+    };
+    Some((
+        super::model::PacksReport {
+            runtime,
+            evidence,
+            project_schemas,
+        },
+        check,
+    ))
 }
 
 /// The closed check panel of one report kind; readiness marks the

@@ -181,6 +181,47 @@ fn members<'a>(root: &Path, selector: &str, parent: &'a Manifest) -> Result<Vec<
     Ok(members)
 }
 
+/// Detect self-imports or directed import cycles among workspace children.
+fn detect_import_cycle(members: &[Member<'_>]) -> Result<()> {
+    let mut graph: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for member in members {
+        if let Some(child) = &member.manifest {
+            let entry = graph.entry(member.name).or_default();
+            for import in child.imports.values() {
+                if import.from == member.name {
+                    return Err(error("workspace-import-cycle"));
+                }
+                entry.push(import.from.as_str());
+            }
+        }
+    }
+    let mut state: BTreeMap<&str, u8> = BTreeMap::new();
+    fn has_cycle<'a>(
+        node: &'a str,
+        graph: &BTreeMap<&'a str, Vec<&'a str>>,
+        state: &mut BTreeMap<&'a str, u8>,
+    ) -> bool {
+        state.insert(node, 1);
+        if let Some(neighbors) = graph.get(node) {
+            for &next in neighbors {
+                match state.get(next).copied().unwrap_or(0) {
+                    1 => return true,
+                    0 if has_cycle(next, graph, state) => return true,
+                    _ => {}
+                }
+            }
+        }
+        state.insert(node, 2);
+        false
+    }
+    for &node in graph.keys() {
+        if state.get(node).copied().unwrap_or(0) == 0 && has_cycle(node, &graph, &mut state) {
+            return Err(error("workspace-import-cycle"));
+        }
+    }
+    Ok(())
+}
+
 fn publish(root: &Path, selector: &str, spec: &Export, name: &str) -> Result<Bundle> {
     let (kind, body, digest) = match spec {
         Export::Fact {
@@ -392,13 +433,15 @@ fn check_members(
     let mut checked_members = BTreeMap::new();
     let mut published = BTreeMap::new();
     let mut imports: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    let resolved_members = members(root, selector, m)?;
+    detect_import_cycle(&resolved_members)?;
     for Member {
         name,
         path,
         selector: child_selector,
         manifest: child,
         ..
-    } in members(root, selector, m)?
+    } in resolved_members
     {
         let project = Some(child_selector.clone());
         if !crate::runtime_config::configured(project.as_deref())
@@ -492,9 +535,12 @@ fn inspect_workspace(selector: &str) -> Result<Value> {
     let root = crate::runtime_config::resolve_root(Path::new(selector))?;
     let workspace = manifest(&root)?.ok_or_else(|| error("workspace-manifest-required"))?;
     let members = members(&root, selector, &workspace)?;
+    detect_import_cycle(&members)?;
     let mut blocked = false;
     let mut pending = false;
+    let mut has_evidence = false;
     let mut children = BTreeMap::new();
+    let mut child_evidence = BTreeMap::new();
     let mut edges = Vec::new();
     for (alias, import) in &workspace.imports {
         let edge = inspect_import(&root, None, alias, import, &members);
@@ -522,6 +568,15 @@ fn inspect_workspace(selector: &str) -> Result<Value> {
         } else {
             json!({"state":"not-configured"})
         };
+        let evidence = lekalo_core::observed::inspect_evidence_config(&member.path);
+        has_evidence |= !matches!(
+            evidence,
+            lekalo_core::observed::EvidenceConfigStatus::NotConfigured
+        );
+        let evidence_blocked = matches!(
+            evidence,
+            lekalo_core::observed::EvidenceConfigStatus::Blocked { .. }
+        );
         let schema_pins = match lekalo_core::lockfile::plan::LockService::check_project_schemas_at(
             &member.path,
         ) {
@@ -534,8 +589,10 @@ fn inspect_workspace(selector: &str) -> Result<Value> {
         };
         blocked |= (!has_model && !configured)
             || (has_model && model["state"] != "valid")
-            || runtime["state"] == "blocked";
+            || runtime["state"] == "blocked"
+            || evidence_blocked;
         pending |= runtime["state"] == "pinned";
+        child_evidence.insert(member.name, json!(evidence));
         children.insert(
             member.name,
             json!({"path":member.relative, "model":model, "runtime":runtime, "schemaPins":schema_pins}),
@@ -549,6 +606,22 @@ fn inspect_workspace(selector: &str) -> Result<Value> {
             }
         }
     }
+    let (schema_version, identity) = if has_evidence {
+        for (name, child) in &mut children {
+            if let Some(obj) = child.as_object_mut() {
+                obj.insert("evidence".to_owned(), child_evidence[name].clone());
+            }
+        }
+        (
+            "lekalo/workspace-doctor/v1.3.7",
+            "dev.lekalo.workspace-doctor@1.3.7",
+        )
+    } else {
+        (
+            "lekalo/workspace-doctor/v1.3.1",
+            "dev.lekalo.workspace-doctor@1.3.1",
+        )
+    };
     let verdict = if blocked {
         "blocked"
     } else if pending {
@@ -558,8 +631,8 @@ fn inspect_workspace(selector: &str) -> Result<Value> {
     };
     Ok(json!({
         "status":"valid",
-        "schemaVersion":"lekalo/workspace-doctor/v1.3.1",
-        "identity":"dev.lekalo.workspace-doctor@1.3.1",
+        "schemaVersion":schema_version,
+        "identity":identity,
         "verdict":verdict,
         "children":children,
         "contracts":edges,

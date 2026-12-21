@@ -428,3 +428,261 @@ fn platform_notes_cover_the_running_platform() {
     #[cfg(target_os = "windows")]
     assert!(notes.contains(&"symlink-privilege-required"));
 }
+
+#[test]
+fn doctor_reports_packs_inventory_digests_and_mismatches_under_1_3_7() {
+    use serde_json::json;
+
+    let dir = locked_fixture_copy("packs-1-3-7");
+
+    // 1. Pack-free baseline stays on `lekalo/doctor/v0.3.2` with no `packs` section,
+    // and `validate --strict` output is recorded before adding any packs.
+    let baseline_validate = lekalo_in(&dir, &["--json", "validate", "--strict", "--project", "."]);
+    assert_eq!(
+        exit_code(&baseline_validate),
+        0,
+        "{}",
+        stderr_text(&baseline_validate)
+    );
+    let baseline_doctor = lekalo_in(&dir, &["--json", "doctor", "--project", "."]);
+    assert_eq!(exit_code(&baseline_doctor), 0);
+    let baseline_doc: serde_json::Value =
+        serde_json::from_str(&stdout_text(&baseline_doctor)).expect("baseline doctor parses");
+    assert_eq!(baseline_doc["schemaVersion"], "lekalo/doctor/v0.3.2");
+    assert!(baseline_doc.get("packs").is_none());
+
+    // 2. Add a project JSON schema (`lekalo/contracts/action/1.0.0.schema.json`) AND
+    // a pinned evidence package (`lekalo.evidence.json` + `bindings.json`).
+    let schema_dir = dir.join("lekalo/contracts/action");
+    std::fs::create_dir_all(&schema_dir).expect("contracts dir");
+    let schema_file = schema_dir.join("1.0.0.schema.json");
+    let schema_bytes =
+        br#"{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}}"#;
+    std::fs::write(&schema_file, schema_bytes).expect("write project schema");
+    let expected_schema_digest = lekalo_core::runtime::digest(schema_bytes);
+
+    let pkg_dir = dir.join("demo-evidence");
+    std::fs::create_dir_all(&pkg_dir).expect("evidence package dir");
+    let manifest = serde_json::to_vec(&json!({
+        "schema": "lekalo/package/v1",
+        "id": "demo-evidence",
+        "version": "1.0.0",
+        "kind": "evidence",
+        "files": ["payload.schema.json", "bindings.json"]
+    }))
+    .unwrap();
+    let payload_schema = serde_json::to_vec(&json!({
+        "type": "object",
+        "required": ["id"],
+        "properties": {"id": {"type": "string"}}
+    }))
+    .unwrap();
+    let binding_rule = serde_json::to_vec(&json!({
+        "schema": "lekalo/evidence-binding-rules/v1.3.1",
+        "kind": "command",
+        "identity": ["id"],
+        "match": {"id": "id"},
+        "source_roles": ["subject"]
+    }))
+    .unwrap();
+    std::fs::write(pkg_dir.join("lekalo.package.json"), &manifest).unwrap();
+    std::fs::write(pkg_dir.join("payload.schema.json"), &payload_schema).unwrap();
+    std::fs::write(pkg_dir.join("bindings.json"), &binding_rule).unwrap();
+    let payload_digest = lekalo_core::runtime::digest(&payload_schema);
+    let inventory = json!({
+        "lekalo.package.json": lekalo_core::runtime::digest(&manifest),
+        "payload.schema.json": payload_digest,
+        "bindings.json": lekalo_core::runtime::digest(&binding_rule),
+    });
+    let package_digest = lekalo_core::runtime::digest(&serde_json::to_vec(&inventory).unwrap());
+    let dummy_digest = lekalo_core::runtime::digest(b"offline-doctor");
+    let evidence_config = json!({
+        "schema": "lekalo/evidence-config/v1",
+        "scans": [{
+            "target": "example",
+            "producer": {"id": "example", "version": "1.0.0", "digest": dummy_digest},
+            "entry_digest": dummy_digest,
+            "program_digest": dummy_digest,
+            "families": {
+                "actions": {
+                    "source": "path:demo-evidence",
+                    "package_digest": package_digest,
+                    "schema_digest": payload_digest
+                }
+            }
+        }]
+    });
+    std::fs::write(
+        dir.join("lekalo.evidence.json"),
+        serde_json::to_vec(&evidence_config).unwrap(),
+    )
+    .unwrap();
+
+    // Before refreshing `lekalo.lock`, doctor detects unpinned project schemas under 1.3.7
+    // without mutating disk, and `--fix` previews the `verify-packs` recipe.
+    let before = fingerprint(&dir);
+    let blocked_out = lekalo_in(&dir, &["--json", "doctor", "--fix", "--project", "."]);
+    assert_eq!(exit_code(&blocked_out), 0);
+    let blocked_doc: serde_json::Value =
+        serde_json::from_str(&stdout_text(&blocked_out)).expect("blocked doctor parses");
+    assert_eq!(blocked_doc["schemaVersion"], "lekalo/doctor/v1.3.7");
+    assert_eq!(blocked_doc["identity"], "dev.lekalo.doctor@1.3.7");
+    assert_eq!(blocked_doc["verdict"], "blocked");
+    assert_eq!(blocked_doc["packs"]["runtime"]["state"], "not-configured");
+    assert_eq!(blocked_doc["packs"]["evidence"]["state"], "valid");
+    assert_eq!(
+        blocked_doc["packs"]["evidence"]["scans"][0]["families"]["actions"]["packageDigest"],
+        package_digest
+    );
+    assert_eq!(
+        blocked_doc["packs"]["evidence"]["scans"][0]["families"]["actions"]["bindingRule"],
+        true
+    );
+    assert_eq!(blocked_doc["packs"]["projectSchemas"]["state"], "blocked");
+    let packs_check = blocked_doc["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "packs.consistency")
+        .expect("packs.consistency check present");
+    assert_eq!(packs_check["state"], "blocked");
+    assert_eq!(packs_check["nextAction"], "verify-packs");
+    assert!(blocked_doc["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["id"] == "verify-packs" && r["mutating"] == false));
+    assert_eq!(fingerprint(&dir), before, "doctor --fix never mutates disk");
+
+    // 3. Pin `lekalo/contracts/` via `lekalo lock`: `packs.consistency` turns `ok` and
+    // lists the pinned project schema id & digest.
+    std::fs::remove_file(dir.join("lekalo.lock")).unwrap();
+    let relock = lekalo_in(&dir, &["lock"]);
+    assert_eq!(exit_code(&relock), 0, "{}", stderr_text(&relock));
+    let clean_out = lekalo_in(&dir, &["--json", "doctor", "--project", "."]);
+    assert_eq!(exit_code(&clean_out), 0);
+    let clean_doc: serde_json::Value =
+        serde_json::from_str(&stdout_text(&clean_out)).expect("clean doctor parses");
+    assert_eq!(clean_doc["schemaVersion"], "lekalo/doctor/v1.3.7");
+    assert_eq!(clean_doc["packs"]["projectSchemas"]["state"], "pinned");
+    assert_eq!(
+        clean_doc["packs"]["projectSchemas"]["schemas"][0]["id"],
+        "action@1.0.0"
+    );
+    assert_eq!(
+        clean_doc["packs"]["projectSchemas"]["schemas"][0]["digest"],
+        expected_schema_digest
+    );
+    let ok_check = clean_doc["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "packs.consistency")
+        .unwrap();
+    assert_eq!(ok_check["state"], "ok");
+    assert_eq!(ok_check["reason"], "consistent");
+
+    // 4. Tamper the evidence package `bindings.json`: doctor reports blocked evidence pin
+    // mismatch with `runtime.refused`, and `lekalo explain` covers all emitted rule codes.
+    std::fs::write(pkg_dir.join("bindings.json"), b"{}").unwrap();
+    let drifted_out = lekalo_in(&dir, &["--json", "doctor", "--project", "."]);
+    assert_eq!(exit_code(&drifted_out), 0);
+    let drifted_doc: serde_json::Value =
+        serde_json::from_str(&stdout_text(&drifted_out)).expect("drifted doctor parses");
+    assert_eq!(drifted_doc["verdict"], "blocked");
+    assert_eq!(drifted_doc["packs"]["evidence"]["state"], "blocked");
+    assert_eq!(
+        drifted_doc["packs"]["evidence"]["reason"],
+        "evidence-package-invalid"
+    );
+    let drifted_check = drifted_doc["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "packs.consistency")
+        .unwrap();
+    assert_eq!(drifted_check["state"], "blocked");
+    assert!(drifted_check["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|id| id == "runtime.refused"));
+
+    // 5. Re-pin with an invalid binding rule (`evidence-binding-rule-invalid`) and
+    // with a missing payload field (`evidence-binding-payload-field`) — distinct reasons.
+    let repin_evidence = |binding_bytes: &[u8]| {
+        std::fs::write(pkg_dir.join("bindings.json"), binding_bytes).unwrap();
+        let inv = json!({
+            "lekalo.package.json": lekalo_core::runtime::digest(&manifest),
+            "payload.schema.json": payload_digest,
+            "bindings.json": lekalo_core::runtime::digest(binding_bytes),
+        });
+        let pkg_dig = lekalo_core::runtime::digest(&serde_json::to_vec(&inv).unwrap());
+        let cfg = json!({
+            "schema": "lekalo/evidence-config/v1",
+            "scans": [{
+                "target": "example",
+                "producer": {"id": "example", "version": "1.0.0", "digest": dummy_digest},
+                "entry_digest": dummy_digest,
+                "program_digest": dummy_digest,
+                "families": {
+                    "actions": {
+                        "source": "path:demo-evidence",
+                        "package_digest": pkg_dig,
+                        "schema_digest": payload_digest
+                    }
+                }
+            }]
+        });
+        std::fs::write(
+            dir.join("lekalo.evidence.json"),
+            serde_json::to_vec(&cfg).unwrap(),
+        )
+        .unwrap();
+    };
+    repin_evidence(b"{}");
+    let invalid_rule_out = lekalo_in(&dir, &["--json", "doctor", "--project", "."]);
+    assert_eq!(exit_code(&invalid_rule_out), 0);
+    let invalid_rule_doc: serde_json::Value =
+        serde_json::from_str(&stdout_text(&invalid_rule_out)).unwrap();
+    assert_eq!(invalid_rule_doc["verdict"], "blocked");
+    assert_eq!(
+        invalid_rule_doc["packs"]["evidence"]["reason"],
+        "evidence-binding-rule-invalid"
+    );
+
+    let missing_field_rule = serde_json::to_vec(&json!({
+        "schema": "lekalo/evidence-binding-rules/v1.3.1",
+        "kind": "command",
+        "identity": ["missing_field"],
+        "match": {"id": "missing_field"},
+        "source_roles": ["subject"]
+    }))
+    .unwrap();
+    repin_evidence(&missing_field_rule);
+    let missing_field_out = lekalo_in(&dir, &["--json", "doctor", "--project", "."]);
+    assert_eq!(exit_code(&missing_field_out), 0);
+    let missing_field_doc: serde_json::Value =
+        serde_json::from_str(&stdout_text(&missing_field_out)).unwrap();
+    assert_eq!(missing_field_doc["verdict"], "blocked");
+    assert_eq!(
+        missing_field_doc["packs"]["evidence"]["reason"],
+        "evidence-binding-payload-field"
+    );
+
+    for code in [
+        "runtime.refused",
+        "runtime.incompatible",
+        "runtime.rule-failed",
+        "lock.digest-mismatch",
+        "structure.path-link",
+    ] {
+        let explained = lekalo_in(&dir, &["--json", "explain", code]);
+        assert_eq!(
+            exit_code(&explained),
+            0,
+            "explain {code} failed: {}",
+            stderr_text(&explained)
+        );
+    }
+}

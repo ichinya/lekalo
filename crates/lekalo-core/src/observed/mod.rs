@@ -20,7 +20,10 @@ mod binding_rule;
 pub mod bindings;
 pub mod diagnostic;
 mod evidence;
-pub use evidence::{verify_config as verify_evidence_config, GroupRecord as EvidenceGroup};
+pub use evidence::{
+    inspect_config as inspect_evidence_config, verify_config as verify_evidence_config,
+    EvidenceConfigStatus, EvidenceFamilySummary, EvidenceScanSummary, GroupRecord as EvidenceGroup,
+};
 pub mod index;
 pub mod promote;
 pub mod scan_service;

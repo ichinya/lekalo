@@ -1,6 +1,7 @@
 // Exercise parent imports and module exports through a standalone protocol fixture.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -315,4 +316,84 @@ test('parent workspace rules are never implicitly inherited by physically nested
   writeFileSync(join(parentSrc, 'routes.zen'), 'GET /other\n');
   assert.equal(run(parent, ['validate', '--strict'], 1).diagnostics[0].data.rule, 'admin-route');
   run(web, ['validate', '--strict']);
+});
+
+test('workspace rejects cyclic child imports and surfaces child evidence packs under 1.3.7 (#201)', t => {
+  const {tmp, run} = fixture(t);
+  const parent = join(tmp, 'workspace');
+  const api = join(parent, 'api');
+  const web = join(parent, 'web');
+  cpSync(resolve('tests/fixtures/validation/valid/base'), api, {recursive: true});
+  cpSync(resolve('tests/fixtures/validation/valid/base'), web, {recursive: true});
+  workspace(parent, {children: {api: 'api', web: 'web'}});
+
+  // 1. Cyclic imports (`api` -> `web` -> `api`) refuse with `workspace-import-cycle` in validate and doctor.
+  const dummyDigest = 'sha256:' + 'a'.repeat(64);
+  workspace(api, {imports: {from_web: {from: 'web', export: 'ui', bundle: 'ui.json', digest: dummyDigest}}});
+  workspace(web, {imports: {from_api: {from: 'api', export: 'routes', bundle: 'routes.json', digest: dummyDigest}}});
+  assert.equal(run(parent, ['validate', '--strict'], 1).diagnostics[0].data.detail, 'workspace-import-cycle');
+  assert.equal(run(parent, ['doctor', '--workspace'], 1).diagnostics[0].data.detail, 'workspace-import-cycle');
+
+  // Self-import (`api` -> `api`) also refuses with `workspace-import-cycle`.
+  rmSync(join(web, 'lekalo.workspace.yaml'));
+  workspace(api, {imports: {self_ref: {from: 'api', export: 'routes', bundle: 'routes.json', digest: dummyDigest}}});
+  assert.equal(run(parent, ['validate', '--strict'], 1).diagnostics[0].data.detail, 'workspace-import-cycle');
+  rmSync(join(api, 'lekalo.workspace.yaml'));
+
+  // 2. Child with `lekalo.evidence.json` upgrades `doctor --workspace` to `1.3.7` and reports digests/drift.
+  const pkgDir = join(api, 'ev-pack');
+  mkdirSync(pkgDir, {recursive: true});
+  const manifest = JSON.stringify({
+    schema: 'lekalo/package/v1', id: 'ev-pack', version: '1.0.0', kind: 'evidence',
+    files: ['payload.schema.json'],
+  });
+  const payloadSchema = JSON.stringify({type: 'object'});
+  writeFileSync(join(pkgDir, 'lekalo.package.json'), manifest);
+  writeFileSync(join(pkgDir, 'payload.schema.json'), payloadSchema);
+  const sha = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+  const schemaDigest = sha(payloadSchema);
+  const packageDigest = sha(JSON.stringify({
+    'lekalo.package.json': sha(manifest),
+    'payload.schema.json': schemaDigest,
+  }));
+  write(join(api, 'lekalo.evidence.json'), {
+    schema: 'lekalo/evidence-config/v1',
+    scans: [{
+      target: 'demo',
+      producer: {id: 'demo', version: '1.0.0', digest: dummyDigest},
+      entry_digest: dummyDigest,
+      program_digest: dummyDigest,
+      families: {demo: {source: 'path:ev-pack', package_digest: packageDigest, schema_digest: schemaDigest}},
+    }],
+  });
+
+  const clean = run(parent, ['doctor', '--workspace']);
+  assert.equal(clean.schemaVersion, 'lekalo/workspace-doctor/v1.3.7');
+  assert.equal(clean.identity, 'dev.lekalo.workspace-doctor@1.3.7');
+  assert.equal(clean.verdict, 'ready');
+  assert.equal(clean.children.api.evidence.state, 'valid');
+  assert.equal(clean.children.api.evidence.scans[0].families.demo.packageDigest, packageDigest);
+  assert.equal(clean.children.web.evidence.state, 'not-configured');
+
+  // 3. Single-project `lekalo doctor` on a Model + `lekalo.yaml` project also emits 1.3.7 `packs.runtime`.
+  const zen = join(tmp, 'zen.mjs');
+  writeFileSync(zen, independentRuntime);
+  mkdirSync(join(web, 'src'), {recursive: true});
+  writeFileSync(join(web, 'src/routes.zen'), 'GET /health\n');
+  write(join(web, 'lekalo.yaml'), {
+    schema: 'lekalo/runtime-config/v1',
+    components: {app: {path: 'src', runtime: {command: [process.execPath, zen]}, rules: []}},
+  });
+  run(web, ['runtime', 'lock']);
+  const webDoctor = run(web, ['doctor']);
+  assert.equal(webDoctor.schemaVersion, 'lekalo/doctor/v1.3.7');
+  assert.equal(webDoctor.packs.runtime.state, 'pinned');
+  assert.equal(webDoctor.packs.runtime.components.app.runtime.id, 'independent-zen');
+
+  // Tampering `ev-pack/payload.schema.json` blocks `doctor --workspace`.
+  writeFileSync(join(pkgDir, 'payload.schema.json'), '{"type":"string"}');
+  const blocked = run(parent, ['doctor', '--workspace']);
+  assert.equal(blocked.verdict, 'blocked');
+  assert.equal(blocked.children.api.evidence.state, 'blocked');
+  assert.equal(blocked.children.api.evidence.reason, 'evidence-package-invalid');
 });

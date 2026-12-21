@@ -107,6 +107,103 @@ fn selections(root: &Path) -> Result<Vec<Selection>> {
     Ok(config.scans)
 }
 
+/// Read-only summary of one configured evidence family in `lekalo.evidence.json`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct EvidenceFamilySummary {
+    pub id: String,
+    #[serde(rename = "packageDigest")]
+    pub package_digest: String,
+    #[serde(rename = "schemaDigest")]
+    pub schema_digest: String,
+    #[serde(rename = "bindingRule")]
+    pub binding_rule: bool,
+}
+
+/// Read-only summary of one scan entry in `lekalo.evidence.json`.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct EvidenceScanSummary {
+    pub target: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    pub producer: String,
+    pub families: BTreeMap<String, EvidenceFamilySummary>,
+}
+
+/// Read-only status of `lekalo.evidence.json` and its pinned packages.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "kebab-case")]
+pub enum EvidenceConfigStatus {
+    NotConfigured,
+    Valid { scans: Vec<EvidenceScanSummary> },
+    Blocked { reason: String },
+}
+
+/// Inspect `lekalo.evidence.json` and verify every pinned package offline without
+/// launching any adapter or mutating project state.
+pub fn inspect_config(root: &Path) -> EvidenceConfigStatus {
+    let fs = match Fs::open(root) {
+        Ok(fs) => fs,
+        Err(_) => {
+            return EvidenceConfigStatus::Blocked {
+                reason: "evidence-config-unreadable".to_owned(),
+            }
+        }
+    };
+    match fs.entry_type("", CONFIG) {
+        Err(FsErrorKind::NotFound) => return EvidenceConfigStatus::NotConfigured,
+        Ok(crate::project_fs::EntryType::File) => {}
+        Ok(_) | Err(_) => {
+            return EvidenceConfigStatus::Blocked {
+                reason: "evidence-config-unreadable".to_owned(),
+            }
+        }
+    }
+    let parsed = match selections(root) {
+        Ok(parsed) => parsed,
+        Err(reason) => {
+            return EvidenceConfigStatus::Blocked {
+                reason: reason.to_owned(),
+            }
+        }
+    };
+    let mut scans = Vec::with_capacity(parsed.len());
+    for selection in parsed {
+        let target = selection.target.clone();
+        let profile = selection.profile.clone();
+        let producer = selection.producer.id.clone();
+        let policy = match Policy::from_selection(root, selection) {
+            Ok(policy) => policy,
+            Err(reason) => {
+                return EvidenceConfigStatus::Blocked {
+                    reason: reason.to_owned(),
+                }
+            }
+        };
+        let families = policy
+            .families
+            .into_iter()
+            .map(|(family, provider)| {
+                (
+                    family,
+                    EvidenceFamilySummary {
+                        id: provider.id,
+                        package_digest: provider.pin.package_digest,
+                        schema_digest: provider.pin.schema_digest,
+                        binding_rule: provider.binding.is_some(),
+                    },
+                )
+            })
+            .collect();
+        scans.push(EvidenceScanSummary {
+            target,
+            profile,
+            producer,
+            families,
+        });
+    }
+    EvidenceConfigStatus::Valid { scans }
+}
+
 /// Verify all configured provider schemas and their project-local pins offline.
 pub fn verify_config(root: &Path) -> Result<()> {
     for selection in selections(root)? {
