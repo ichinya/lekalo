@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 /// impact over closed, versioned MCP tool transport attachments without
 /// colliding with Lekalo's own MCP server (`lekalo mcp`, issue #33).
 #[derive(Debug, Subcommand)]
-pub(crate) enum TransportMcpCommands {
+pub(crate) enum ToolTransportCommands {
     /// Validate an MCP transport attachment against the selected project:
     /// bounded JSON Schema subset, tool identity uniqueness, semantic
     /// operation references, input/result/error bindings, and authorization.
@@ -82,9 +82,9 @@ pub(crate) enum TransportMcpCommands {
     },
 }
 
-pub(crate) fn run(command: TransportMcpCommands) -> DomainResult {
+pub(crate) fn run(command: ToolTransportCommands) -> DomainResult {
     match command {
-        TransportMcpCommands::Validate {
+        ToolTransportCommands::Validate {
             path,
             project,
             errors,
@@ -99,14 +99,14 @@ pub(crate) fn run(command: TransportMcpCommands) -> DomainResult {
             authorization.as_deref(),
             strict,
         ),
-        TransportMcpCommands::Inspect {
+        ToolTransportCommands::Inspect {
             path,
             server,
             tool,
             project,
         } => cmd_inspect(&path, &server, &tool, &project),
-        TransportMcpCommands::Diff { base, candidate } => cmd_diff(&base, &candidate),
-        TransportMcpCommands::Impact {
+        ToolTransportCommands::Diff { base, candidate } => cmd_diff(&base, &candidate),
+        ToolTransportCommands::Impact {
             base,
             candidate,
             project,
@@ -575,4 +575,76 @@ pub(crate) fn impact_home(
         observed.as_ref(),
         Some(root),
     ))
+}
+
+/// Attach optional `mcpTransport` projection to `lekalo diff` JSON & human lines.
+pub(crate) fn format_diff_envelope(
+    payload: &str,
+    human: &mut Vec<String>,
+    attachment: Option<&Value>,
+) -> String {
+    match attachment {
+        Some(val) => {
+            human.push(format!(
+                "  mcp-transport equal={} breaking={} affected-tools={}",
+                val["equal"].as_bool().unwrap_or(true),
+                val["breaking"].as_bool().unwrap_or(false),
+                val["affectedTools"].as_array().map_or(0, Vec::len),
+            ));
+            format!(
+                "{{\"status\":\"valid\",\"diff\":{payload},\"mcpTransport\":{}}}",
+                serde_json::to_string(val).unwrap()
+            )
+        }
+        None => format!("{{\"status\":\"valid\",\"diff\":{payload}}}"),
+    }
+}
+
+/// Attach optional `mcpTransport` projection to `lekalo context` JSON & Markdown.
+pub(crate) fn format_context_envelope(
+    capsule_json: &str,
+    markdown: &mut String,
+    attachment: Option<&Value>,
+) -> String {
+    match attachment {
+        Some(val) => {
+            if let Some(tools) = val["tools"].as_array() {
+                markdown.push_str("\n## MCP Transport\n");
+                for tool in tools {
+                    markdown.push_str(&format!(
+                        "- `{}` -> `{}` (freshness: {})\n",
+                        tool["key"].as_str().unwrap_or(""),
+                        tool["invokes"].as_str().unwrap_or(""),
+                        tool["freshness"]["freshness"].as_str().unwrap_or("unknown"),
+                    ));
+                }
+            }
+            format!(
+                "{{\"status\":\"valid\",\"context\":{capsule_json},\"mcpTransport\":{}}}",
+                serde_json::to_string(val).unwrap()
+            )
+        }
+        None => format!("{{\"status\":\"valid\",\"context\":{capsule_json}}}"),
+    }
+}
+
+/// Attach optional `mcpTransport` projection to `lekalo impact` JSON & human lines.
+pub(crate) fn format_impact_envelope(
+    bytes: &str,
+    human: &mut Vec<String>,
+    attachment: Option<&Value>,
+) -> String {
+    match attachment {
+        Some(val) => {
+            human.push(format!(
+                "  mcp-transport affected-tools {}",
+                val["affectedTools"].as_array().map_or(0, Vec::len)
+            ));
+            format!(
+                "{{\"status\":\"valid\",\"impact\":{bytes},\"mcpTransport\":{}}}",
+                serde_json::to_string(val).unwrap()
+            )
+        }
+        None => format!("{{\"status\":\"valid\",\"impact\":{bytes}}}"),
+    }
 }
