@@ -585,3 +585,118 @@ test('one SQL package compares the same types under each component dialect', (t)
   refused(command(project, ['runtime', 'lock']), 'config-invalid');
   assert.deepEqual(readFileSync(lockPath), before);
 });
+
+test('neutral runtime, multi-pack disjoint composition, and overlapping capability-binding conflict (#197)', (t) => {
+  const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-multipack-197-'));
+  t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  const project = join(scratch, 'project');
+  const cache = join(scratch, 'cache');
+  const neutralDir = join(project, 'neutral');
+  const serviceDir = join(project, 'service');
+  for (const dir of [project, cache, neutralDir, serviceDir]) mkdirSync(dir, {recursive: true});
+
+  const multiRuntimePath = join(scratch, 'multi-runtime.mjs');
+  writeFileSync(multiRuntimePath, `import {readFileSync} from 'node:fs';
+const request = JSON.parse(readFileSync(0, 'utf8'));
+const description = {
+  id: 'third-party-multi',
+  version: '1.0.0',
+  rules_api: ['lekalo/contract-rules/v1'],
+  capabilities: ['http.routes/v1', 'mcp.tools/v1'],
+  binding_apis: ['multi.extractor/v1', 'alt.http/v1'],
+  operations: ['check'],
+};
+let result = description;
+if (request.operation === 'check') {
+  const facts = {};
+  for (const pack of request.input.rules) {
+    facts[pack.id] = {};
+    for (const check of pack.rules.checks) {
+      facts[pack.id][check.id] = pack.rules.requires.includes('mcp.tools/v1')
+        ? {tools: [{name: 'ping'}]}
+        : {routes: [{method: 'GET', path: '/health'}]};
+    }
+  }
+  result = {state: 'complete', facts};
+}
+process.stdout.write(JSON.stringify({protocol: request.protocol, request_id: request.request_id, result}));
+`);
+
+  const writePack = (dirName, id, rulesDoc) => {
+    const dir = join(scratch, dirName);
+    mkdirSync(dir, {recursive: true});
+    emit(join(dir, 'lekalo.package.json'), {
+      schema: 'lekalo/package/v1',
+      id,
+      version: '1.0.0',
+      kind: 'rules',
+      files: ['rules.json'],
+      rules: 'rules.json',
+    });
+    emit(join(dir, 'rules.json'), rulesDoc);
+    return `path:${dir}`;
+  };
+
+  const httpPackA = writePack('http-a', 'http-provider-a', {
+    schema: 'lekalo/contract-rules/v1',
+    requires: ['http.routes/v1'],
+    bindings: {'multi.extractor/v1': {capability: 'http.routes/v1', style: 'a'}},
+    checks: [{id: 'health', schema: {type: 'object', required: ['routes']}}],
+  });
+  const httpPackB = writePack('http-b', 'http-provider-b', {
+    schema: 'lekalo/contract-rules/v1',
+    requires: ['http.routes/v1'],
+    bindings: {'alt.http/v1': {style: 'b'}},
+    checks: [{id: 'health', schema: {type: 'object', required: ['routes']}}],
+  });
+  const mcpPack = writePack('mcp-pack', 'mcp-provider', {
+    schema: 'lekalo/contract-rules/v1',
+    requires: ['mcp.tools/v1'],
+    bindings: {'multi.extractor/v1': {capability: 'mcp.tools/v1', style: 'mcp'}},
+    checks: [{id: 'tools', schema: {type: 'object', required: ['tools']}}],
+  });
+  const portableHttpPolicy = writePack('http-policy', 'portable-http-policy', {
+    schema: 'lekalo/contract-rules/v1',
+    requires: ['http.routes/v1'],
+    checks: [{id: 'has-routes', schema: {type: 'object', required: ['routes']}}],
+  });
+
+  writeFileSync(join(neutralDir, 'index.zen'), 'neutral\n');
+  writeFileSync(join(serviceDir, 'server.zen'), 'service\n');
+
+  const rtCmd = {command: [process.execPath, multiRuntimePath]};
+  // 1. Neutral component (no framework rules) + service component composing:
+  //    http-provider-a (`http.routes/v1`), mcp-provider (`mcp.tools/v1`), and portable-http-policy (no bindings).
+  const validConfig = {
+    schema: 'lekalo/runtime-config/v1',
+    components: {
+      neutral: {path: 'neutral', runtime: rtCmd, rules: []},
+      service: {path: 'service', runtime: rtCmd, rules: [httpPackA, mcpPack, portableHttpPolicy]},
+    },
+  };
+  const configPath = join(project, 'lekalo.yaml');
+  const lockPath = join(project, 'lekalo.runtime.lock');
+  emit(configPath, validConfig);
+  const locked = ok(run(project, ['runtime', 'lock'], cache)).lock;
+  assert.equal(locked.components.neutral.rules.length, 0);
+  assert.equal(locked.components.service.rules.length, 3);
+  const checkReport = ok(run(project, ['runtime', 'check'], cache));
+  assert.equal(checkReport.status, 'valid');
+  assert.equal(checkReport.components.length, 2);
+  ok(run(project, ['validate', '--strict'], cache));
+  const priorLock = readFileSync(lockPath);
+
+  // 2. Two conflicting framework binding packs claiming `http.routes/v1` on the same component refuse with exit 5.
+  const conflictingConfig = structuredClone(validConfig);
+  conflictingConfig.components.service.rules = [httpPackA, httpPackB];
+  emit(configPath, conflictingConfig);
+  const conflictRes = run(project, ['runtime', 'lock'], cache);
+  assert.equal(conflictRes.status, 5, conflictRes.stderr);
+  const diag = JSON.parse(conflictRes.stderr).diagnostics[0];
+  assert.equal(diag.id, 'runtime.incompatible');
+  assert.equal(diag.data.detail, 'rules-capability-conflict');
+  assert.equal(diag.data.component, 'service');
+  assert.equal(diag.data.subject, 'http.routes/v1');
+  assert.equal(diag.data.reason, 'http-provider-a vs http-provider-b');
+  assert.deepEqual(readFileSync(lockPath), priorLock, 'conflicting composition preserves prior lock');
+});
