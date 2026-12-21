@@ -55,7 +55,7 @@
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "5ef6179dc75789f9b3a8d63e79318e68239b36d6",
+      "commit": "864e1d9e189de74242997a4507654cb228e151f4",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
@@ -90,14 +90,14 @@
     },
     "lekalo-python-fastapi": {
       "repository": "https://github.com/ichinya/lekalo-python-fastapi.git",
-      "commit": "abe611281bf7c6d4ed8d294dacdf6a99cb9d2ae1",
+      "commit": "5148612a6dfd045a91ecd4d3e421def92e12e5dc",
       "testFixtures": [
         "tests/fixtures/python-scan/fastapi"
       ]
     },
     "lekalo-python-fastmcp": {
       "repository": "https://github.com/ichinya/lekalo-python-fastmcp.git",
-      "commit": "5c02ec5e687512651e341b0d7901595c53087c90"
+      "commit": "04999464cade64b2e5b4a150f436b95a7dd409ea"
     },
     "lekalo-ruby": {
       "repository": "https://github.com/ichinya/lekalo-ruby.git",
