@@ -7,7 +7,7 @@
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "b0d1883aefb13a80e84a3d94605a615bd677f764",
+      "commit": "441581746850c2b63e55ff8eaa01ab38ad3d1d6b",
       "testFixtures": [
         "tests/fixtures/ai-lint/model/src",
         "tests/fixtures/bindings/app/src",
@@ -55,7 +55,7 @@
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "2bcf823770ed12e98df0e9973c47ff1228066c56",
+      "commit": "5ef6179dc75789f9b3a8d63e79318e68239b36d6",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
@@ -78,7 +78,7 @@
     },
     "lekalo-php-laravel": {
       "repository": "https://github.com/ichinya/lekalo-php-laravel.git",
-      "commit": "f18718f2acf6163a540d2eae4b766cfe214fdbd7",
+      "commit": "5a66710aa67c3a0b6676b8d4ba21e6c1a5f5bc63",
       "testFixtures": [
         "tests/fixtures/laravel-migrations",
         "tests/fixtures/php-laravel"
@@ -97,7 +97,7 @@
     },
     "lekalo-python-fastmcp": {
       "repository": "https://github.com/ichinya/lekalo-python-fastmcp.git",
-      "commit": "8aafca13689ba2ac5583732e5f627e664f2b98a2"
+      "commit": "5c02ec5e687512651e341b0d7901595c53087c90"
     },
     "lekalo-ruby": {
       "repository": "https://github.com/ichinya/lekalo-ruby.git",
