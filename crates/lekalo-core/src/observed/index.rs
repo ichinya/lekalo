@@ -453,23 +453,42 @@ fn merge_index(
         })
         .unwrap_or_default();
     let rule_fact_indexes = match (&evidence, &previous) {
-        (Some(ev), Some(prev)) => Some((
-            super::evidence::RuleFactIndex::new(
-                prev.evidence_groups.as_deref().unwrap_or_default(),
-            ),
-            ev.rule_fact_index(),
-        )),
+        (Some(ev), Some(prev)) => {
+            let prior_native_paths: std::collections::BTreeMap<&str, &str> = prev
+                .native_symbols
+                .iter()
+                .map(|node| (node.native.as_str(), node.path.as_str()))
+                .collect();
+            let current_native_paths: std::collections::BTreeMap<&str, &str> = scan
+                .native_symbols
+                .iter()
+                .map(|node| (node.native.as_str(), node.path.as_str()))
+                .collect();
+            Some((
+                super::evidence::RuleFactIndex::new(
+                    prev.evidence_groups.as_deref().unwrap_or_default(),
+                ),
+                prior_native_paths,
+                ev.rule_fact_index(),
+                current_native_paths,
+            ))
+        }
         _ => None,
     };
     for symbol in &scan.symbols {
         let previous_record = previous_by_id.get(symbol.id.as_str()).copied();
-        if let (Some(evidence), Some((prior_rules, current_rules)), Some(old)) =
-            (&evidence, &rule_fact_indexes, previous_record)
+        if let (
+            Some(evidence),
+            Some((prior_rules, prior_native_paths, current_rules, current_native_paths)),
+            Some(old),
+        ) = (&evidence, &rule_fact_indexes, previous_record)
         {
             if old.status != BindingStatus::Inferred || old.promoted {
                 if let Some(unchanged) = evidence.owned_binding_current_indexed(
                     prior_rules,
+                    prior_native_paths,
                     current_rules,
+                    current_native_paths,
                     old,
                     symbol,
                     &scan.binding_evidence,
@@ -891,11 +910,17 @@ pub fn confirm_binding(
     if index.evidence_groups.is_some() && index.symbols[position].candidates.len() > 1 {
         return Err(diagnostic::ambiguous_set(symbol_id, "ambiguous-candidates"));
     }
+    let policy = super::evidence::Policy::load_for_index(&ctx.root, &index);
     if index.symbols[position]
         .stable_key
         .as_deref()
         .is_some_and(|native| {
-            !super::evidence::candidate_sources_current_cached(&index, &mut fingerprints, native)
+            !super::evidence::candidate_sources_current_cached(
+                &index,
+                &mut fingerprints,
+                native,
+                policy.as_ref(),
+            )
         })
     {
         return Err(diagnostic::plan_mismatch_set("candidate-source-drift"));

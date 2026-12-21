@@ -94,6 +94,22 @@ impl Rule {
         self.kind
     }
 
+    pub(super) fn source_roles(&self) -> &[String] {
+        &self.source_roles
+    }
+
+    /// Resolve the project-relative source paths owned by this rule's
+    /// declared `source_roles` (`"subject"` plus named reference roles).
+    /// Returns `None` if a declared role or native symbol cannot be resolved,
+    /// so callers fail closed.
+    pub(super) fn projected_source_paths<'a>(
+        &self,
+        fact: &'a Fact,
+        native_paths: &BTreeMap<&'a str, &'a str>,
+    ) -> Option<BTreeSet<&'a str>> {
+        projected_source_paths_for_roles(&self.source_roles, fact, native_paths)
+    }
+
     /// Index the existing Model symbols once per rule, using the same
     /// selector order for the Model attributes and for each fact's payload.
     pub(super) fn model_targets<'a>(
@@ -165,4 +181,137 @@ impl Rule {
 
 fn bounded_unique(values: &[String]) -> bool {
     (1..=8).contains(&values.len()) && values.iter().collect::<BTreeSet<_>>().len() == values.len()
+}
+
+/// Resolve the project-relative source paths owned by a slice of declared
+/// `source_roles` (`"subject"` plus named reference roles). Returns `None`
+/// if any declared role or native symbol cannot be resolved so callers fail
+/// closed.
+pub(super) fn projected_source_paths_for_roles<'a>(
+    source_roles: &[String],
+    fact: &'a Fact,
+    native_paths: &BTreeMap<&'a str, &'a str>,
+) -> Option<BTreeSet<&'a str>> {
+    let mut paths = BTreeSet::new();
+    for role in source_roles {
+        let native = if role == "subject" {
+            fact.subject.as_str()
+        } else {
+            fact.references.get(role)?.as_str()
+        };
+        let path = *native_paths.get(native)?;
+        paths.insert(path);
+    }
+    Some(paths)
+}
+
+/// Resolve the declared non-`subject` role references for stable rescan
+/// comparison. Returns `None` if a declared role is missing.
+pub(super) fn projected_references_for_roles<'a>(
+    source_roles: &'a [String],
+    fact: &'a Fact,
+) -> Option<BTreeMap<&'a str, &'a str>> {
+    let mut refs = BTreeMap::new();
+    for role in source_roles {
+        if role != "subject" {
+            let native = fact.references.get(role)?.as_str();
+            refs.insert(role.as_str(), native);
+        }
+    }
+    Some(refs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::target_protocol::scan_evidence::Source;
+    use serde_json::json;
+
+    fn sample_rule(roles: &[&str]) -> Rule {
+        let schema = json!({
+            "type": "object",
+            "required": ["id"],
+            "properties": { "id": { "type": "string" } }
+        });
+        let raw = json!({
+            "schema": VERSION,
+            "kind": "command",
+            "identity": ["id"],
+            "match": { "id": "id" },
+            "source_roles": roles,
+        });
+        Rule::parse(&serde_json::to_vec(&raw).unwrap(), &schema).expect("rule parses")
+    }
+
+    fn sample_fact() -> Fact {
+        Fact {
+            subject: "root".into(),
+            key: "binding:sha256:0000".into(),
+            references: BTreeMap::from([
+                ("dependency".into(), "dep".into()),
+                ("extra".into(), "extra_node".into()),
+            ]),
+            sources: vec![
+                Source {
+                    path: "src/extra.ts".into(),
+                    source_digest: format!("sha256:{}", "3".repeat(64)),
+                },
+                Source {
+                    path: "src/ids.ts".into(),
+                    source_digest: format!("sha256:{}", "2".repeat(64)),
+                },
+                Source {
+                    path: "src/tasks.ts".into(),
+                    source_digest: format!("sha256:{}", "1".repeat(64)),
+                },
+            ],
+            payload: json!({"id": "taskboard.task"}),
+        }
+    }
+
+    #[test]
+    fn projects_only_declared_source_roles_and_fails_closed_when_unresolved() {
+        let fact = sample_fact();
+        let native_paths = BTreeMap::from([
+            ("root", "src/tasks.ts"),
+            ("dep", "src/ids.ts"),
+            ("extra_node", "src/extra.ts"),
+        ]);
+
+        let subject_only = sample_rule(&["subject"]);
+        assert_eq!(
+            subject_only.projected_source_paths(&fact, &native_paths),
+            Some(BTreeSet::from(["src/tasks.ts"]))
+        );
+        assert_eq!(
+            projected_references_for_roles(subject_only.source_roles(), &fact),
+            Some(BTreeMap::new())
+        );
+
+        let with_dep = sample_rule(&["subject", "dependency"]);
+        assert_eq!(
+            with_dep.projected_source_paths(&fact, &native_paths),
+            Some(BTreeSet::from(["src/tasks.ts", "src/ids.ts"]))
+        );
+        assert_eq!(
+            projected_references_for_roles(with_dep.source_roles(), &fact),
+            Some(BTreeMap::from([("dependency", "dep")]))
+        );
+
+        let missing_role = sample_rule(&["subject", "missing"]);
+        assert_eq!(
+            missing_role.projected_source_paths(&fact, &native_paths),
+            None
+        );
+        assert_eq!(
+            projected_references_for_roles(missing_role.source_roles(), &fact),
+            None
+        );
+
+        let incomplete_nodes = BTreeMap::from([("root", "src/tasks.ts")]);
+        assert_eq!(
+            with_dep.projected_source_paths(&fact, &incomplete_nodes),
+            None
+        );
+    }
 }

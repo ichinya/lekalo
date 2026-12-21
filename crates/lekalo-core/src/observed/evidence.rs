@@ -11,7 +11,7 @@ use crate::runtime;
 use crate::target_protocol::scan_evidence::{self, Coverage, Fact};
 use crate::target_protocol::{scopes, version, wire, LaunchPin};
 
-use super::binding_rule::Rule;
+use super::binding_rule::{projected_references_for_roles, projected_source_paths_for_roles, Rule};
 use super::index::FingerprintCache;
 use super::types::{
     BindingEvidence, BindingState, ObservedIndex, ScanSymbol, SymbolKind, SymbolRecord,
@@ -124,6 +124,22 @@ impl Policy {
             .transpose()
     }
 
+    pub(super) fn load_for_index(root: &Path, index: &ObservedIndex) -> Option<Self> {
+        index.evidence_groups.as_ref()?;
+        let target = index.target.as_deref()?;
+        Self::load(root, target, index.profile.as_deref())
+            .ok()
+            .flatten()
+    }
+
+    fn rule_for(&self, family: &str, record: &Record) -> Option<&Rule> {
+        let provider = self.families.get(family)?;
+        if provider.pin.package_digest != record.provenance.package_digest {
+            return None;
+        }
+        provider.binding.as_ref()
+    }
+
     fn from_selection(root: &Path, selection: Selection) -> Result<Self> {
         let mut families = BTreeMap::new();
         for (family, pin) in selection.families {
@@ -232,6 +248,7 @@ pub(super) struct Admitted {
     groups: Vec<GroupRecord>,
     pub(super) http_projection: Option<String>,
     bindings: BTreeMap<String, (String, SymbolKind)>,
+    rule_roles: BTreeMap<String, (String, Vec<String>)>,
 }
 
 impl Admitted {
@@ -282,12 +299,76 @@ impl Admitted {
         RuleFactIndex::new(&self.groups)
     }
 
+    fn rule_roles_for(&self, family: &str, record: &Record) -> Option<&[String]> {
+        let (package_digest, roles) = self.rule_roles.get(family)?;
+        if package_digest != &record.provenance.package_digest {
+            return None;
+        }
+        Some(roles.as_slice())
+    }
+
+    fn projected_rule_facts<'a>(
+        &'a self,
+        records: &[(&'a str, &'a Record)],
+        native_paths: &BTreeMap<&'a str, &'a str>,
+    ) -> Vec<ProjectedRuleFact<'a>> {
+        records
+            .iter()
+            .map(|&(family, record)| self.project_rule_fact(family, record, native_paths))
+            .collect()
+    }
+
+    fn project_rule_fact<'a>(
+        &'a self,
+        family: &'a str,
+        record: &'a Record,
+        native_paths: &BTreeMap<&'a str, &'a str>,
+    ) -> ProjectedRuleFact<'a> {
+        let Some(roles) = self.rule_roles_for(family, record) else {
+            return ProjectedRuleFact::Raw(family, record);
+        };
+        let Some(references) = projected_references_for_roles(roles, &record.fact) else {
+            return ProjectedRuleFact::Raw(family, record);
+        };
+        let Some(paths) = projected_source_paths_for_roles(roles, &record.fact, native_paths)
+        else {
+            return ProjectedRuleFact::Raw(family, record);
+        };
+        let mut sources = BTreeMap::new();
+        for path in paths {
+            let Some(source) = record
+                .fact
+                .sources
+                .iter()
+                .find(|source| source.path == path)
+            else {
+                return ProjectedRuleFact::Raw(family, record);
+            };
+            sources.insert(path, source.source_digest.as_str());
+        }
+        ProjectedRuleFact::Projected {
+            family,
+            id: record.id.as_str(),
+            provider: record.provider.as_str(),
+            package_digest: record.provenance.package_digest.as_str(),
+            schema_digest: record.provenance.schema_digest.as_str(),
+            subject: record.fact.subject.as_str(),
+            key: record.fact.key.as_str(),
+            payload: &record.fact.payload,
+            references,
+            sources,
+        }
+    }
+
     /// Existing confirmation refers to exact evidence. A rule-driven
     /// rescan can offer new candidates, but cannot reapprove them.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn owned_binding_current_indexed(
         &self,
         prior_rules: &RuleFactIndex<'_>,
+        prior_native_paths: &BTreeMap<&str, &str>,
         current_rules: &RuleFactIndex<'_>,
+        current_native_paths: &BTreeMap<&str, &str>,
         old: &SymbolRecord,
         current: &ScanSymbol,
         bindings: &[BindingEvidence],
@@ -318,7 +399,10 @@ impl Admitted {
                             .cmp(&(old.id.as_str(), id))
                     })
                     .is_ok_and(|position| bindings[position].evidence == old.evidence)
-                && prior.is_some_and(|prior| prior == current_rules.get(id))
+                && prior.is_some_and(|prior| {
+                    self.projected_rule_facts(prior, prior_native_paths)
+                        == self.projected_rule_facts(current_rules.get(id), current_native_paths)
+                })
         });
         Some(unchanged)
     }
@@ -575,8 +659,18 @@ pub(super) fn admit(
             },
         );
     }
+    let mut rule_roles = BTreeMap::new();
     if let Some(policy) = policy {
-        for family in policy.families.keys() {
+        for (family, provider) in &policy.families {
+            if let Some(binding) = &provider.binding {
+                rule_roles.insert(
+                    family.clone(),
+                    (
+                        provider.pin.package_digest.clone(),
+                        binding.source_roles().to_vec(),
+                    ),
+                );
+            }
             admitted
                 .entry(family.clone())
                 .or_insert_with(|| unassessed(family));
@@ -586,6 +680,7 @@ pub(super) fn admit(
         groups: admitted.into_values().collect(),
         http_projection: policy.and_then(|p| p.http_projection.clone()),
         bindings: BTreeMap::new(),
+        rule_roles,
     }))
 }
 
@@ -665,14 +760,84 @@ impl Admitted {
     }
 }
 
+#[derive(Eq, PartialEq)]
+enum ProjectedRuleFact<'a> {
+    Projected {
+        family: &'a str,
+        id: &'a str,
+        provider: &'a str,
+        package_digest: &'a str,
+        schema_digest: &'a str,
+        subject: &'a str,
+        key: &'a str,
+        payload: &'a serde_json::Value,
+        references: BTreeMap<&'a str, &'a str>,
+        sources: BTreeMap<&'a str, &'a str>,
+    },
+    Raw(&'a str, &'a Record),
+}
+
+fn current_records(index: &ObservedIndex) -> impl Iterator<Item = (&str, &Record)> {
+    index.evidence_groups.iter().flatten().flat_map(|group| {
+        group
+            .facts
+            .iter()
+            .filter(|record| record.state == State::Current)
+            .map(move |record| (group.family.as_str(), record))
+    })
+}
+
 fn current_facts(index: &ObservedIndex) -> impl Iterator<Item = &Fact> {
-    index
-        .evidence_groups
+    current_records(index).map(|(_, record)| &record.fact)
+}
+
+fn binding_source_paths<'a>(
+    family: &str,
+    record: &'a Record,
+    native_paths: &BTreeMap<&'a str, &'a str>,
+    policy: Option<&Policy>,
+) -> Vec<&'a str> {
+    if is_current_rule_fact(record) {
+        if let Some(paths) = policy
+            .and_then(|p| p.rule_for(family, record))
+            .and_then(|rule| rule.projected_source_paths(&record.fact, native_paths))
+        {
+            return paths.into_iter().collect();
+        }
+    }
+    record
+        .fact
+        .sources
         .iter()
-        .flatten()
-        .flat_map(|group| &group.facts)
-        .filter(|record| record.state == State::Current)
-        .map(|record| &record.fact)
+        .map(|source| source.path.as_str())
+        .collect()
+}
+
+fn binding_sources_current(
+    family: &str,
+    record: &Record,
+    native_paths: &BTreeMap<&str, &str>,
+    policy: Option<&Policy>,
+    fingerprints: &mut FingerprintCache<'_>,
+) -> bool {
+    if is_current_rule_fact(record) {
+        if let Some(rule) = policy.and_then(|p| p.rule_for(family, record)) {
+            let Some(paths) = rule.projected_source_paths(&record.fact, native_paths) else {
+                return false;
+            };
+            return paths.into_iter().all(|path| {
+                record
+                    .fact
+                    .sources
+                    .iter()
+                    .find(|source| source.path == path)
+                    .is_some_and(|source| {
+                        fingerprints.get(path) == Some(source.source_digest.as_str())
+                    })
+            });
+        }
+    }
+    sources_current(&record.fact, fingerprints)
 }
 
 pub(super) fn check_sources_cached(
@@ -690,33 +855,45 @@ pub(super) fn check_sources_cached(
     current_facts(index).all(|fact| sources_current(fact, fingerprints))
 }
 
-/// Bind confirmation to the candidate's own admitted facts. Other native
+/// Bind confirmation to the candidate's own admitted facts, projected to each
+/// rule's declared `source_roles` when the pinned package matches. Other native
 /// subjects can have stale facts without invalidating this candidate.
 pub(super) fn candidate_sources_current_cached(
     index: &ObservedIndex,
     fingerprints: &mut FingerprintCache<'_>,
     native: &str,
+    policy: Option<&Policy>,
 ) -> bool {
-    current_facts(index)
-        .filter(|fact| fact.subject == native)
-        .all(|fact| sources_current(fact, fingerprints))
+    let nodes = native_paths(&index.native_symbols);
+    current_records(index)
+        .filter(|(_, record)| record.fact.subject == native)
+        .all(|(family, record)| {
+            binding_sources_current(family, record, &nodes, policy, fingerprints)
+        })
 }
 
 /// Pre-indexed current facts by native subject for batch confirmation.
 pub(super) struct FactsBySubject<'a> {
-    by_subject: HashMap<&'a str, Vec<&'a Fact>>,
+    nodes: BTreeMap<&'a str, &'a str>,
+    by_subject: HashMap<&'a str, Vec<(&'a str, &'a Record)>>,
+    policy: Option<&'a Policy>,
 }
 
 impl<'a> FactsBySubject<'a> {
-    pub(super) fn new(index: &'a ObservedIndex) -> Self {
-        let mut by_subject: HashMap<&'a str, Vec<&'a Fact>> = HashMap::new();
-        for fact in current_facts(index) {
+    pub(super) fn new(index: &'a ObservedIndex, policy: Option<&'a Policy>) -> Self {
+        let nodes = native_paths(&index.native_symbols);
+        let mut by_subject: HashMap<&'a str, Vec<(&'a str, &'a Record)>> = HashMap::new();
+        for (family, record) in current_records(index) {
             by_subject
-                .entry(fact.subject.as_str())
+                .entry(record.fact.subject.as_str())
                 .or_default()
-                .push(fact);
+                .push((family, record));
         }
-        Self { by_subject }
+        Self {
+            nodes,
+            by_subject,
+            policy,
+        }
     }
 
     pub(super) fn candidate_current(
@@ -724,27 +901,32 @@ impl<'a> FactsBySubject<'a> {
         native: &str,
         fingerprints: &mut FingerprintCache<'_>,
     ) -> bool {
-        self.by_subject
-            .get(native)
-            .is_none_or(|facts| facts.iter().all(|fact| sources_current(fact, fingerprints)))
+        self.by_subject.get(native).is_none_or(|records| {
+            records.iter().all(|&(family, record)| {
+                binding_sources_current(family, record, &self.nodes, self.policy, fingerprints)
+            })
+        })
     }
 }
 
 pub(super) fn stale_subjects_cached<'a>(
     index: &'a ObservedIndex,
     fingerprints: &mut FingerprintCache<'_>,
+    policy: Option<&Policy>,
 ) -> BTreeSet<&'a str> {
+    let nodes = native_paths(&index.native_symbols);
     {
         let _span = crate::timings::span("observed.fingerprint");
         fingerprints.prefetch(
-            current_facts(index)
-                .flat_map(|fact| &fact.sources)
-                .map(|source| source.path.as_str()),
+            current_records(index)
+                .flat_map(|(family, record)| binding_source_paths(family, record, &nodes, policy)),
         );
     }
-    current_facts(index)
-        .filter(|fact| !sources_current(fact, fingerprints))
-        .map(|fact| fact.subject.as_str())
+    current_records(index)
+        .filter(|(family, record)| {
+            !binding_sources_current(family, record, &nodes, policy, fingerprints)
+        })
+        .map(|(_, record)| record.fact.subject.as_str())
         .collect()
 }
 
