@@ -1113,6 +1113,13 @@ enum BindingsCommands {
         /// The native candidate an ambiguous proposal resolves to.
         #[arg(long, value_name = "NATIVE")]
         candidate: Option<String>,
+        /// Optional unconfirmed BindingCandidateAssessment observation JSON
+        /// whose revision/model/candidate-set/rubric pins are re-verified before confirmation.
+        #[arg(long, value_name = "FILE", conflicts_with = "batch")]
+        assessment: Option<PathBuf>,
+        /// Optional rubric file re-checked against `--assessment`.
+        #[arg(long, value_name = "FILE", requires = "assessment")]
+        rubric: Option<PathBuf>,
         /// Confirm every unambiguous current proposal as one batch.
         #[arg(long)]
         batch: bool,
@@ -1126,6 +1133,31 @@ enum BindingsCommands {
         #[arg(long, value_name = "DIR")]
         project: Option<String>,
     },
+    /// Optional read-only BindingCandidateAssessment preview over already-scanned
+    /// proposals (issue #126). Never creates confirmed bindings or edits source.
+    Assess {
+        /// Optional proposal id (`prop-<64 hex>`) to assess; defaults to all proposals.
+        #[arg(long, value_name = "PROPOSAL")]
+        proposal: Option<String>,
+        /// Evaluator backend: offline deterministic `rules` baseline or locked `service` (`binding-assessment`).
+        #[arg(long, value_enum, default_value_t = AssessmentEvaluatorArg::Rules)]
+        evaluator: AssessmentEvaluatorArg,
+        /// Optional rubric JSON file pinned by SHA-256 in the observation.
+        #[arg(long, value_name = "FILE")]
+        rubric: Option<PathBuf>,
+        /// Include bounded privacy-filtered source snippets for candidate lines.
+        #[arg(long)]
+        include_snippets: bool,
+        /// Egress boundary policy (`local-only` never calls cloud/remote-egress providers).
+        #[arg(long, value_enum, default_value_t = AssessmentEgressArg::LocalOnly)]
+        egress: AssessmentEgressArg,
+        /// Optional output file to write one observation (when `--proposal` is set) or the full report JSON.
+        #[arg(long, value_name = "FILE")]
+        output: Option<PathBuf>,
+        /// Project root selector, relative to the invocation directory.
+        #[arg(long, value_name = "DIR")]
+        project: Option<String>,
+    },
     /// Re-fingerprint every binding after source changes: a changed
     /// signature or path is stale (gate failure) or correctly
     /// re-resolved, never silent.
@@ -1134,6 +1166,24 @@ enum BindingsCommands {
         #[arg(long, value_name = "DIR")]
         project: Option<String>,
     },
+}
+
+#[derive(Clone, Copy, Debug, Default, ValueEnum)]
+enum AssessmentEvaluatorArg {
+    /// Offline deterministic rules baseline (no network, no LLM).
+    #[default]
+    Rules,
+    /// Locked external `binding-assessment` runtime service in `lekalo.yaml`.
+    Service,
+}
+
+#[derive(Clone, Copy, Debug, Default, ValueEnum)]
+enum AssessmentEgressArg {
+    /// Local-only evaluation; refuses providers advertising remote/cloud egress.
+    #[default]
+    LocalOnly,
+    /// Explicitly allow a configured external provider.
+    ExplicitProvider,
 }
 
 /// The `observe` subcommands: the observed-mode surface (issue #39).
@@ -13081,6 +13131,8 @@ fn run_bindings(command: BindingsCommands) -> DomainResult {
         BindingsCommands::Confirm {
             proposal,
             candidate,
+            assessment,
+            rubric,
             batch,
             preview,
             confirm,
@@ -13128,11 +13180,23 @@ fn run_bindings(command: BindingsCommands) -> DomainResult {
                 }
             } else {
                 let proposal_id = proposal.as_deref().expect("exclusivity checked above");
-                match lekalo_core::observed::bindings::confirm(
-                    &context,
-                    proposal_id,
-                    candidate.as_deref(),
-                ) {
+                let result = match assessment.as_deref() {
+                    Some(assessment_path) => {
+                        lekalo_core::binding_assessment::confirm_with_assessment(
+                            &context,
+                            proposal_id,
+                            candidate.as_deref(),
+                            assessment_path,
+                            rubric.as_deref(),
+                        )
+                    }
+                    None => lekalo_core::observed::bindings::confirm(
+                        &context,
+                        proposal_id,
+                        candidate.as_deref(),
+                    ),
+                };
+                match result {
                     Ok(receipt) => DomainResult::receipt(
                         serde_json::to_string_pretty(&receipt).expect("receipt serializes"),
                         format!(
@@ -13146,6 +13210,98 @@ fn run_bindings(command: BindingsCommands) -> DomainResult {
                     ),
                     Err(set) => DomainResult::invalid(set),
                 }
+            }
+        }
+        BindingsCommands::Assess {
+            proposal,
+            evaluator,
+            rubric,
+            include_snippets,
+            egress,
+            output,
+            project,
+        } => {
+            let context = match observed_context(&project) {
+                Ok(context) => context,
+                Err(result) => return result,
+            };
+            let options = lekalo_core::binding_assessment::AssessOptions {
+                proposal: proposal.as_deref(),
+                evaluator: match evaluator {
+                    AssessmentEvaluatorArg::Rules => {
+                        lekalo_core::binding_assessment::EvaluatorMode::Rules
+                    }
+                    AssessmentEvaluatorArg::Service => {
+                        lekalo_core::binding_assessment::EvaluatorMode::Service
+                    }
+                },
+                rubric_path: rubric.as_deref(),
+                include_snippets,
+                egress: match egress {
+                    AssessmentEgressArg::LocalOnly => {
+                        lekalo_core::binding_assessment::EgressPolicy::LocalOnly
+                    }
+                    AssessmentEgressArg::ExplicitProvider => {
+                        lekalo_core::binding_assessment::EgressPolicy::ExplicitProvider
+                    }
+                },
+            };
+            match lekalo_core::binding_assessment::assess(&context, &options) {
+                Ok(report) => {
+                    if let Some(out_path) = output.as_deref() {
+                        let write_bytes = if proposal.is_some() && report.observations.len() == 1 {
+                            serde_json::to_vec_pretty(&report.observations[0])
+                        } else {
+                            serde_json::to_vec_pretty(&report)
+                        };
+                        let Ok(bytes) = write_bytes else {
+                            return DomainResult::usage_error();
+                        };
+                        if let Some(parent) =
+                            out_path.parent().filter(|p| !p.as_os_str().is_empty())
+                        {
+                            if std::fs::create_dir_all(parent).is_err() {
+                                return DomainResult::invalid(
+                                    lekalo_core::observed::scan_io_failure(
+                                        "assessment-output-unwritable",
+                                    ),
+                                );
+                            }
+                        }
+                        if std::fs::write(out_path, bytes).is_err() {
+                            return DomainResult::invalid(lekalo_core::observed::scan_io_failure(
+                                "assessment-output-unwritable",
+                            ));
+                        }
+                    }
+                    let mut lines = vec![format!(
+                        "bindings assess {} observations (unconfirmed preview)",
+                        report.observations.len()
+                    )];
+                    for obs in &report.observations {
+                        let outcome = obs
+                            .verdict
+                            .as_ref()
+                            .map(|v| format!("{:?}", v.outcome))
+                            .unwrap_or_else(|| format!("{:?}", obs.execution_outcome));
+                        lines.push(format!(
+                            "  {} {} {} (recommended: {})",
+                            obs.assessment_id,
+                            obs.symbol,
+                            outcome,
+                            obs.verdict
+                                .as_ref()
+                                .and_then(|v| v.recommended_candidate.as_deref())
+                                .unwrap_or("-")
+                        ));
+                    }
+                    DomainResult::receipt(
+                        serde_json::to_string_pretty(&report)
+                            .expect("assessment report serializes"),
+                        lines.join("\n"),
+                    )
+                }
+                Err(set) => DomainResult::invalid(set),
             }
         }
         BindingsCommands::Audit { project } => {

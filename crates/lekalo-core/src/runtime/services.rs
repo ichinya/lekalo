@@ -6,6 +6,7 @@ use std::{collections::BTreeMap, path::Path};
 pub(super) fn check_role(id: &str, description: &super::Description) -> Result<()> {
     let required: &[&str] = match id.split('/').next() {
         Some("attachments") => &["attachments.check"],
+        Some("binding-assessment") => &["bindings.assess"],
         Some("managed") => &["managed.layout", "managed.render"],
         Some("expressions") => &["expressions.render"],
         Some("discovery") => &["discovery.describe", "discovery.inspect"],
@@ -32,7 +33,7 @@ pub struct Service {
     pin: Option<super::RuntimePin>,
 }
 impl Service {
-    pub(super) fn capabilities(&self) -> &[String] {
+    pub fn capabilities(&self) -> &[String] {
         &self.description.capabilities
     }
 

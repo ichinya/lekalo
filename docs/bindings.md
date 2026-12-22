@@ -108,7 +108,8 @@ edit to a file outside the declared `source_roles` leaves the binding current.
 lekalo scan --target node-typescript [--profile PROFILE] [--timeout-ms MS] [--project DIR] PROGRAM [ARGS]...
 lekalo bindings list [--project DIR]
 lekalo bindings propose [--project DIR]
-lekalo bindings confirm PROPOSAL [--candidate NATIVE] [--project DIR]
+lekalo bindings assess [--proposal PROP] [--evaluator rules|service] [--rubric FILE] [--include-snippets] [--egress local-only|explicit-provider] [--output FILE] [--project DIR]
+lekalo bindings confirm PROPOSAL [--candidate NATIVE] [--assessment FILE] [--rubric FILE] [--project DIR]
 lekalo bindings confirm --batch --preview [--project DIR]
 lekalo bindings confirm --batch --confirm sha256:PLAN_ID [--project DIR]
 lekalo bindings audit [--project DIR]
@@ -167,6 +168,44 @@ Adapter evidence lives in the registry under the accepted
 `lekalo.observed-model-draft` authority home (`.lekalo/import/**`),
 outside the canonical Model; only the #39 promotion workflow moves
 confirmed facts into the canonical model.
+
+## Optional candidate assessment (`BindingCandidateAssessment`, issue #126)
+
+`lekalo bindings assess` runs an opt-in, read-only assessment over already-scanned
+unconfirmed proposals (`bindings propose`) outside the deterministic kernel. It
+never modifies `lekalo/`, source code, or `.lekalo/import/observed/index.json`,
+never overwrites explicit or confirmed bindings, and never creates a confirmed
+binding automatically (`confirmed: false`, `requiresExplicitConfirmation: true`).
+
+The versioned contract is
+[`contracts/binding-candidate-assessment.schema.v1.3.8.json`](../contracts/binding-candidate-assessment.schema.v1.3.8.json)
+(`lekalo/binding-candidate-assessment/v1.3.8`). Every observation pins the
+`proposalId`, `symbol`, `modelDigest`, `target`, `profile`, `adapter`,
+`scanRevision`, `candidateSetDigest`, `truncated` flag, `rubric` digest, and
+provider provenance.
+
+- **Semantic vs execution outcomes:** semantic verdicts distinguish `candidate`,
+  `ambiguous`, `related-only`, `none` (with `scope: "evaluated-candidates-only"`
+  whenever the candidate set is truncated), and `abstain`; execution failures
+  are reported separately as `error`, `unsupported-contract`, `malformed-output`,
+  `timeout`, `cancelled`, `privacy-refused`, or `disabled`.
+- **Evaluator backends:** `--evaluator rules` runs a local deterministic offline
+  baseline (no network, no LLM); `--evaluator service` invokes an explicitly
+  locked `binding-assessment` external service (`bindings.assess`) via the
+  confined `lekalo/runtime/v1` boundary.
+- **Privacy, egress, and hallucination checks:** excluded/sensitive paths
+  (`.env`, `*.key`, `*.pem`, `secrets/`, `.git/`, symlinks) and secret literals
+  are blocked before snippet attachment; `--egress local-only` refuses services
+  advertising remote/cloud egress; code rejects invented candidate IDs, invented
+  file paths, hidden reasoning fields, and forced single-candidate verdicts when
+  multiple candidates have `relation: "implements"`.
+- **Re-verified confirmation:** `lekalo bindings confirm PROPOSAL --assessment FILE`
+  re-verifies `assessmentId`, `proposalId`, `modelDigest`, `candidateSetDigest`,
+  `target`/`profile`/`adapter`/`scanRevision`, optional `--rubric` digest, and
+  live source fingerprints before delegating to the existing binding owner.
+  Ambiguous proposals still require an explicit `--candidate NATIVE`. Any model,
+  scan, source, or rubric change rejects the stale observation with
+  `bindings.plan-mismatch`.
 
 ## Diagnostics
 
