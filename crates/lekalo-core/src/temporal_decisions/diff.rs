@@ -113,7 +113,7 @@ pub fn diff_decision_sets(
             for f in proj_base
                 .omitted_fields
                 .into_iter()
-                .chain(proj_cand.omitted_fields.into_iter())
+                .chain(proj_cand.omitted_fields)
             {
                 omitted.insert(f);
             }
