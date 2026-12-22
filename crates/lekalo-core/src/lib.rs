@@ -24,6 +24,7 @@ pub use lekalo_workflows::{
 };
 
 pub mod architecture_profile;
+pub mod binding_assessment;
 pub mod ci_report;
 pub mod dataflow;
 pub mod framework_lift;

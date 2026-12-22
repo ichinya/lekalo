@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "productVersion": "1.3.8",
-  "cliSourceDigest": "sha256:7ab91382806f43c5fdeda752b555113c5173f09b8e69426bc6e5b17efc791c43",
+  "cliSourceDigest": "sha256:698376dc49619288b97389c2dd279263ccd7b07e12468e2231a180155fa7b757",
   "p0Pages": [
     {
       "page": "README.md",
@@ -392,9 +392,20 @@
       "kind": "command",
       "command": "bindings",
       "usage": "lekalo bindings [OPTIONS] <COMMAND>",
-      "helpDigest": "sha256:3d7f3d3c3fc8b102075d996f7317197173fe0950e5a0dec0d728d94f15db1b14",
+      "helpDigest": "sha256:d463d2c0d4702109a2ddf097a98ced35db9c1d81869e8c398b1754873c3065c1",
       "summary": "List, propose, confirm, and audit the binding registry (issue #42). The core owns every decision; this binary only selects, renders, and maps exits",
       "leaf": false,
+      "owner": "docs/bindings.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:bindings assess",
+      "kind": "command",
+      "command": "bindings assess",
+      "usage": "lekalo bindings assess [OPTIONS]",
+      "helpDigest": "sha256:fe4bdd9f3e2716f5c9c36d8a21831a73fc5267745de79f9d17ba2e763c71d619",
+      "summary": "Optional read-only BindingCandidateAssessment preview over already-scanned proposals (issue #126). Never creates confirmed bindings or edits source",
+      "leaf": true,
       "owner": "docs/bindings.md",
       "status": "implemented"
     },
@@ -414,7 +425,7 @@
       "kind": "command",
       "command": "bindings confirm",
       "usage": "lekalo bindings confirm [OPTIONS] [PROPOSAL]",
-      "helpDigest": "sha256:7fe1793c9469a583012e5f40dfebae4afefc822cf063d7d6314ee368f07af450",
+      "helpDigest": "sha256:617579a119665a8eb02a1e8d944c6a0574a49368d902867b9918a26238e01f43",
       "summary": "Confirm inferred bindings: one by proposal id (with --candidate for an ambiguous proposal), or the unambiguous set as a batch with the planned-and-confirmed preview",
       "leaf": true,
       "owner": "docs/bindings.md",
@@ -3463,6 +3474,15 @@
       "source": "contracts/authorization.schema.v1.3.6.json",
       "sourceDigest": "sha256:293e609878ed1c539c1dc577d3dce26177253bdeb680910bd9bb66f24df41cb3",
       "owner": "docs/authorization.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
+      "id": "contract:contracts/binding-candidate-assessment.schema.v1.3.8.json",
+      "kind": "contract",
+      "source": "contracts/binding-candidate-assessment.schema.v1.3.8.json",
+      "sourceDigest": "sha256:bc15feb8be9f0b82e07dc63b967f747cd73efbcb0cefa62c00c560c2147316f9",
+      "owner": "docs/bindings.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },

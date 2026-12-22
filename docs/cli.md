@@ -333,6 +333,7 @@ Status: **Implemented** command handlers for product 1.3.8. Handler existence do
 | `lekalo architecture-profile lock` | `lekalo architecture-profile lock [OPTIONS]` | [reference](architecture-profile.md) |
 | `lekalo architecture-profile resolve` | `lekalo architecture-profile resolve [OPTIONS] --architecture-profile <ARCHITECTURE_PROFILE>` | [reference](architecture-profile.md) |
 | `lekalo bindings` | `lekalo bindings [OPTIONS] <COMMAND>` | [reference](bindings.md) |
+| `lekalo bindings assess` | `lekalo bindings assess [OPTIONS]` | [reference](bindings.md) |
 | `lekalo bindings audit` | `lekalo bindings audit [OPTIONS]` | [reference](bindings.md) |
 | `lekalo bindings confirm` | `lekalo bindings confirm [OPTIONS] [PROPOSAL]` | [reference](bindings.md) |
 | `lekalo bindings list` | `lekalo bindings list [OPTIONS]` | [reference](bindings.md) |
