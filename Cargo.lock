@@ -573,7 +573,7 @@ dependencies = [
 
 [[package]]
 name = "lekalo-analysis"
-version = "1.3.7"
+version = "1.3.8"
 dependencies = [
  "jsonschema",
  "lekalo-kernel",
@@ -589,7 +589,7 @@ dependencies = [
 
 [[package]]
 name = "lekalo-cli"
-version = "1.3.7"
+version = "1.3.8"
 dependencies = [
  "clap",
  "lekalo-core",
@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "lekalo-core"
-version = "1.3.7"
+version = "1.3.8"
 dependencies = [
  "jsonschema",
  "lekalo-analysis",
@@ -621,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "lekalo-kernel"
-version = "1.3.7"
+version = "1.3.8"
 dependencies = [
  "ignore",
  "jsonschema",
@@ -640,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "lekalo-workflows"
-version = "1.3.7"
+version = "1.3.8"
 dependencies = [
  "jsonschema",
  "lekalo-analysis",
