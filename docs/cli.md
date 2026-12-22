@@ -551,6 +551,13 @@ Status: **Implemented** command handlers for product 1.3.8. Handler existence do
 | `lekalo task-links inspect` | `lekalo task-links inspect [OPTIONS] --attachment <PATH> <SYMBOL>` | [reference](task-external-links.md) |
 | `lekalo task-links portability` | `lekalo task-links portability [OPTIONS] --from-profile <PATH> --to-profile <PATH> <PATH>` | [reference](task-external-links.md) |
 | `lekalo task-links validate` | `lekalo task-links validate [OPTIONS] <PATH>` | [reference](task-external-links.md) |
+| `lekalo temporal` | `lekalo temporal [OPTIONS] <COMMAND>` | [reference](temporal-decisions.md) |
+| `lekalo temporal diff` | `lekalo temporal diff [OPTIONS] --corpus <FILE> <BASE> <CANDIDATE>` | [reference](temporal-decisions.md) |
+| `lekalo temporal evaluate` | `lekalo temporal evaluate [OPTIONS] --input <FILE> <SET>` | [reference](temporal-decisions.md) |
+| `lekalo temporal replay` | `lekalo temporal replay [OPTIONS] --snapshot <FILE> <SET>` | [reference](temporal-decisions.md) |
+| `lekalo temporal snapshot` | `lekalo temporal snapshot [OPTIONS] --input <FILE> --record-kind <KIND> --record-id <ID> <SET>` | [reference](temporal-decisions.md) |
+| `lekalo temporal snapshot-verify` | `lekalo temporal snapshot-verify [OPTIONS] <SNAPSHOT>` | [reference](temporal-decisions.md) |
+| `lekalo temporal validate` | `lekalo temporal validate [OPTIONS] <SET>` | [reference](temporal-decisions.md) |
 | `lekalo trace` | `lekalo trace [OPTIONS] <COMMAND>` | [reference](trace-manifest.md) |
 | `lekalo trace assess` | `lekalo trace assess [OPTIONS] --evidence <PATH> <PATH>` | [reference](trace-manifest.md) |
 | `lekalo trace collect` | `lekalo trace collect [OPTIONS]` | [reference](trace-manifest.md) |

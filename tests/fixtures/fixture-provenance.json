@@ -405,6 +405,11 @@
       "note": "Issue #52 multi-provider TaskExternalLink pilot: authored synthetic planner/tasklinks model, integration attachment, mock provider snapshots, scenario docs and evidence; the GitHub-Issues provider row is public-contract metadata with a reviewed upstream pin and synthetic fixtures only. No consumer application name, repository URL, token, or private payload."
     },
     {
+      "family": "temporal-decisions",
+      "origin": "synthetic",
+      "note": "Issues #213-#216 synthetic dated vehicle-pricing decision sets, invalid-interval/duplicate negative controls, and frozen scenario corpus."
+    },
+    {
       "family": "trace",
       "origin": "synthetic"
     },

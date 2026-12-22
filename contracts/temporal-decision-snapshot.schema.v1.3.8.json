@@ -1,0 +1,433 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lekalo.dev/contracts/temporal-decision-snapshot.schema.v1.3.8.json",
+  "title": "Temporal Business Decision Portable Snapshot, Verification, and Replay Contracts (1.3.8)",
+  "description": "Issue #215 closed schemas for portable decision snapshots separating immutable decision evidence from optional replay material and explicit replay limits.",
+  "$ref": "#/$defs/snapshot",
+  "$defs": {
+    "semanticId": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9._-]{1,127}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "snapshotId": {
+      "type": "string",
+      "pattern": "^tds-[0-9a-f]{64}$"
+    },
+    "rfc3339": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "validityPeriod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "until"],
+      "properties": {
+        "from": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/rfc3339" }] },
+        "until": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/rfc3339" }] }
+      }
+    },
+    "modelPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "schemaVersion", "digest"],
+      "properties": {
+        "projectId": { "$ref": "#/$defs/semanticId" },
+        "schemaVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "digest": { "$ref": "#/$defs/digest" },
+        "operationId": { "type": ["string", "null"], "maxLength": 128 }
+      }
+    },
+    "irPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identity", "digest"],
+      "properties": {
+        "identity": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "digest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decisionSetId",
+        "decisionSetDigest",
+        "policyVersion",
+        "semanticsVersion",
+        "implementationRevision",
+        "modelRef",
+        "irRef"
+      ],
+      "properties": {
+        "decisionSetId": { "$ref": "#/$defs/semanticId" },
+        "decisionSetDigest": { "$ref": "#/$defs/digest" },
+        "policyVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "semanticsVersion": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "implementationRevision": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "modelRef": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/modelPin" }] },
+        "irRef": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/irPin" }] }
+      }
+    },
+    "moneyValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount", "currency"],
+      "properties": {
+        "amount": { "type": "string", "pattern": "^-?\\d+(?:\\.\\d{1,9})?$" },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+      }
+    },
+    "typedValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "null" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": { "kind": { "const": "boolean" }, "value": { "type": "boolean" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": { "kind": { "const": "integer" }, "value": { "type": "integer" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": { "kind": { "const": "decimal" }, "value": { "type": "string", "pattern": "^-?\\d+(?:\\.\\d{1,9})?$" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": { "kind": { "const": "string" }, "value": { "type": "string", "maxLength": 1024 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": { "kind": { "const": "money" }, "value": { "$ref": "#/$defs/moneyValue" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": {
+            "kind": { "const": "object" },
+            "value": {
+              "type": "object",
+              "maxProperties": 32,
+              "additionalProperties": { "$ref": "#/$defs/typedValue" }
+            }
+          }
+        }
+      ]
+    },
+    "diagnosticData": {
+      "type": "object",
+      "maxProperties": 16,
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string", "maxLength": 256 },
+          { "type": "integer" },
+          { "type": "boolean" },
+          { "type": "null" }
+        ]
+      }
+    },
+    "candidateEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ruleId",
+        "policyVersion",
+        "priority",
+        "validity",
+        "evaluated",
+        "applicability",
+        "role",
+        "reason",
+        "reasonCode",
+        "outcomePresent",
+        "candidateOutcome",
+        "diagnosticData"
+      ],
+      "properties": {
+        "ruleId": { "$ref": "#/$defs/semanticId" },
+        "policyVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "priority": { "type": "integer" },
+        "validity": { "$ref": "#/$defs/validityPeriod" },
+        "evaluated": { "type": "boolean" },
+        "applicability": {
+          "enum": ["applicable", "does-not-apply", "outside-validity", "operational-error", "unsupported"]
+        },
+        "role": {
+          "enum": ["winner", "shadowed", "conflicting", "not-applicable", "outside-validity", "errored", "unsupported"]
+        },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "reasonCode": { "type": ["string", "null"], "maxLength": 128 },
+        "outcomePresent": { "type": "boolean" },
+        "candidateOutcome": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/typedValue" }
+          ]
+        },
+        "diagnosticData": { "$ref": "#/$defs/diagnosticData" }
+      }
+    },
+    "resolutionEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "strategy",
+        "status",
+        "winnerRuleId",
+        "conflictingRuleIds",
+        "outcomePresent",
+        "outcome",
+        "reason",
+        "reasonCode"
+      ],
+      "properties": {
+        "strategy": { "enum": ["highest-priority-single-winner"] },
+        "status": {
+          "enum": ["winner", "no-match", "conflict", "operational-error", "unsupported"]
+        },
+        "winnerRuleId": { "type": ["string", "null"] },
+        "conflictingRuleIds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/semanticId" }
+        },
+        "outcomePresent": { "type": "boolean" },
+        "outcome": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/typedValue" }
+          ]
+        },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "reasonCode": { "type": ["string", "null"], "maxLength": 128 },
+        "errorDetail": { "type": ["string", "null"], "maxLength": 512 },
+        "unsupportedDetail": { "type": ["string", "null"], "maxLength": 512 }
+      }
+    },
+    "decisionEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcomeTypeKind", "outcomeNullable", "resolution", "candidates"],
+      "properties": {
+        "outcomeTypeKind": {
+          "enum": ["money", "decimal", "integer", "string", "boolean", "object"]
+        },
+        "outcomeNullable": { "type": "boolean" },
+        "resolution": { "$ref": "#/$defs/resolutionEvidence" },
+        "candidates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/candidateEvidence" }
+        }
+      }
+    },
+    "factBag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject", "context"],
+      "properties": {
+        "subject": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": { "$ref": "#/$defs/typedValue" }
+        },
+        "context": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": { "$ref": "#/$defs/typedValue" }
+        }
+      }
+    },
+    "inputFactProjection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "projectedFacts",
+        "omittedFields",
+        "retentionPolicy",
+        "privacyNotice"
+      ],
+      "properties": {
+        "mode": { "const": "explicit-allowlist" },
+        "projectedFacts": { "$ref": "#/$defs/factBag" },
+        "omittedFields": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "retentionPolicy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "privacyNotice": { "type": "string", "minLength": 1, "maxLength": 512 }
+      }
+    },
+    "replayMaterial": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "completeness",
+        "frozenInputs",
+        "dependencyVersions",
+        "executableSemanticsVersion",
+        "limitations"
+      ],
+      "properties": {
+        "completeness": { "enum": ["complete", "partial"] },
+        "frozenInputs": { "$ref": "#/$defs/factBag" },
+        "dependencyVersions": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "executableSemanticsVersion": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "limitations": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        }
+      }
+    },
+    "businessRecordRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "association"],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "association": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "persistenceBoundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "atomicityRequired", "canonicalModelUnmodified", "note"],
+      "properties": {
+        "owner": { "const": "application" },
+        "atomicityRequired": { "type": "boolean" },
+        "canonicalModelUnmodified": { "const": true },
+        "note": { "type": "string", "minLength": 1, "maxLength": 512 }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "identity",
+        "snapshotId",
+        "integrityDigest",
+        "provenance",
+        "timing",
+        "businessRecordRef",
+        "persistenceBoundary",
+        "decisionEvidence",
+        "inputFactProjection",
+        "replayMaterial"
+      ],
+      "properties": {
+        "schemaVersion": { "const": "lekalo/temporal-decision-snapshot/v1.3.8" },
+        "identity": { "const": "dev.lekalo.temporal-decision-snapshot@1.3.8" },
+        "snapshotId": { "$ref": "#/$defs/snapshotId" },
+        "integrityDigest": { "$ref": "#/$defs/digest" },
+        "provenance": { "$ref": "#/$defs/provenance" },
+        "timing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["effectiveAt", "effectiveAtInput", "executedAt"],
+          "properties": {
+            "effectiveAt": { "$ref": "#/$defs/rfc3339" },
+            "effectiveAtInput": { "$ref": "#/$defs/rfc3339" },
+            "executedAt": { "$ref": "#/$defs/rfc3339" }
+          }
+        },
+        "businessRecordRef": { "$ref": "#/$defs/businessRecordRef" },
+        "persistenceBoundary": { "$ref": "#/$defs/persistenceBoundary" },
+        "decisionEvidence": { "$ref": "#/$defs/decisionEvidence" },
+        "inputFactProjection": { "$ref": "#/$defs/inputFactProjection" },
+        "replayMaterial": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/replayMaterial" }
+          ]
+        }
+      }
+    },
+    "verifyReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "snapshotId",
+        "valid",
+        "expectedDigest",
+        "actualDigest",
+        "hasCompleteReplayMaterial",
+        "issues"
+      ],
+      "properties": {
+        "schemaVersion": { "const": "lekalo/temporal-decision-snapshot/v1.3.8" },
+        "snapshotId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "valid": { "type": "boolean" },
+        "expectedDigest": { "$ref": "#/$defs/digest" },
+        "actualDigest": { "$ref": "#/$defs/digest" },
+        "hasCompleteReplayMaterial": { "type": "boolean" },
+        "issues": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        }
+      }
+    },
+    "replayReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "snapshotId",
+        "status",
+        "decisionSetDigestMatch",
+        "semanticsVersionMatch",
+        "outcomeMatched",
+        "winnerMatched",
+        "resolutionStatusMatched",
+        "explanationMatched",
+        "reason",
+        "limitations"
+      ],
+      "properties": {
+        "schemaVersion": { "const": "lekalo/temporal-decision-snapshot/v1.3.8" },
+        "snapshotId": { "$ref": "#/$defs/snapshotId" },
+        "status": {
+          "enum": ["reproduced", "diverged", "replay-material-missing", "unsupported", "invalid-snapshot"]
+        },
+        "decisionSetDigestMatch": { "type": "boolean" },
+        "semanticsVersionMatch": { "type": "boolean" },
+        "outcomeMatched": { "type": ["boolean", "null"] },
+        "winnerMatched": { "type": ["boolean", "null"] },
+        "resolutionStatusMatched": { "type": ["boolean", "null"] },
+        "explanationMatched": { "type": ["boolean", "null"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "limitations": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        }
+      }
+    }
+  }
+}

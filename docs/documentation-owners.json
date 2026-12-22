@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "productVersion": "1.3.8",
-  "cliSourceDigest": "sha256:698376dc49619288b97389c2dd279263ccd7b07e12468e2231a180155fa7b757",
+  "cliSourceDigest": "sha256:4226974e5d14cc6fc9fb55228276c208cfa299731fc6293a44c856c91b6acdda",
   "p0Pages": [
     {
       "page": "README.md",
@@ -2794,6 +2794,83 @@
       "summary": "Join the attachment to the current compilation and report the static obligations",
       "leaf": true,
       "owner": "docs/task-external-links.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:temporal",
+      "kind": "command",
+      "command": "temporal",
+      "usage": "lekalo temporal [OPTIONS] <COMMAND>",
+      "helpDigest": "sha256:c5bbd57a1ef54c6fb6eb24987503111f48e83ef19fba5473dc3995639f292736",
+      "summary": "Validate, evaluate, snapshot, replay, and compare temporal business decision sets (issues #213-#216, ADR-0052)",
+      "leaf": false,
+      "owner": "docs/temporal-decisions.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:temporal diff",
+      "kind": "command",
+      "command": "temporal diff",
+      "usage": "lekalo temporal diff [OPTIONS] --corpus <FILE> <BASE> <CANDIDATE>",
+      "helpDigest": "sha256:8c75076331024b68591ed26ee1d020cf1477fb1b26944beb3d531f7aa9178950",
+      "summary": "Compare structural and observed behavioral differences between two pinned decision set revisions on a single frozen scenario corpus",
+      "leaf": true,
+      "owner": "docs/temporal-decisions.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:temporal evaluate",
+      "kind": "command",
+      "command": "temporal evaluate",
+      "usage": "lekalo temporal evaluate [OPTIONS] --input <FILE> <SET>",
+      "helpDigest": "sha256:2b6831d444c6326f644cdf27563665b6d43fd58e049e60db30b31361590175c7",
+      "summary": "Evaluate a temporal business decision set under explicit inputs and timestamps in the deterministic reference profile",
+      "leaf": true,
+      "owner": "docs/temporal-decisions.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:temporal replay",
+      "kind": "command",
+      "command": "temporal replay",
+      "usage": "lekalo temporal replay [OPTIONS] --snapshot <FILE> <SET>",
+      "helpDigest": "sha256:44349b1719885b7d1712523c28c3dd2a026c39b18f87d73b30bc38c2f54c85b7",
+      "summary": "Replay a decision snapshot against a supplied decision set using its explicit frozen replayMaterial; fails closed when replay material is missing or incompatible",
+      "leaf": true,
+      "owner": "docs/temporal-decisions.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:temporal snapshot",
+      "kind": "command",
+      "command": "temporal snapshot",
+      "usage": "lekalo temporal snapshot [OPTIONS] --input <FILE> --record-kind <KIND> --record-id <ID> <SET>",
+      "helpDigest": "sha256:27cd2260b39a6d2e802186239e74f22d64eddc38d0e56d7a6180f3466f24fb67",
+      "summary": "Create a portable immutable decision snapshot separated from pure evaluation, with explicit allowlist input projection and optional replay material",
+      "leaf": true,
+      "owner": "docs/temporal-decisions.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:temporal snapshot-verify",
+      "kind": "command",
+      "command": "temporal snapshot-verify",
+      "usage": "lekalo temporal snapshot-verify [OPTIONS] <SNAPSHOT>",
+      "helpDigest": "sha256:11446d305c8fdc88c69567fd5c1b435f58831b9e75470735136ee5a0d90e11c0",
+      "summary": "Verify a portable decision snapshot's canonical integrityDigest, snapshotId, and portability limits",
+      "leaf": true,
+      "owner": "docs/temporal-decisions.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:temporal validate",
+      "kind": "command",
+      "command": "temporal validate",
+      "usage": "lekalo temporal validate [OPTIONS] <SET>",
+      "helpDigest": "sha256:a6a688b73840475b8b4f61a31c50449d1773245f5a8a24747d17ad7383b3e80f",
+      "summary": "Statically validate a temporal business decision set (IDs, half-open intervals, outcome types, bounds, equal-priority overlaps, coverage)",
+      "leaf": true,
+      "owner": "docs/temporal-decisions.md",
       "status": "implemented"
     },
     {
@@ -5661,6 +5738,42 @@
       "source": "contracts/task-links-report.schema.v0.8.0.json",
       "sourceDigest": "sha256:6018ea3a53cbe9b748c5b0fb34be89bacff707ed08e9af04e8cb35b459e88705",
       "owner": "docs/task-external-links.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
+      "id": "contract:contracts/temporal-decision-diff.schema.v1.3.8.json",
+      "kind": "contract",
+      "source": "contracts/temporal-decision-diff.schema.v1.3.8.json",
+      "sourceDigest": "sha256:b1220d40c0196b7983c7061a2fb595bb2dbc0a94c37da78a9057a7957cb9ddc4",
+      "owner": "docs/temporal-decisions.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
+      "id": "contract:contracts/temporal-decision-evaluation.schema.v1.3.8.json",
+      "kind": "contract",
+      "source": "contracts/temporal-decision-evaluation.schema.v1.3.8.json",
+      "sourceDigest": "sha256:a1641b5c42ec4297731c810e6acc21f433252fefa6205e1a80b3d49ee0ff907a",
+      "owner": "docs/temporal-decisions.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
+      "id": "contract:contracts/temporal-decision-set.schema.v1.3.8.json",
+      "kind": "contract",
+      "source": "contracts/temporal-decision-set.schema.v1.3.8.json",
+      "sourceDigest": "sha256:31cb67b1c58142dcfb4cbe59ecfab65d1e86bbb164df428d01beb6b5f24b7b0b",
+      "owner": "docs/temporal-decisions.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
+      "id": "contract:contracts/temporal-decision-snapshot.schema.v1.3.8.json",
+      "kind": "contract",
+      "source": "contracts/temporal-decision-snapshot.schema.v1.3.8.json",
+      "sourceDigest": "sha256:bb909f66181fcc2806a1b5226ed9c8ff653412bd5b8ed72be9b8343c3cda5c38",
+      "owner": "docs/temporal-decisions.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },

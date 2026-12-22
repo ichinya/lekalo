@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "lekalo/temporal-decision-set/v1.3.8",
+  "identity": "dev.lekalo.temporal-decision-set@1.3.8",
+  "id": "fleet.vehicle_pricing_invalid",
+  "policyVersion": "0.1",
+  "semanticsVersion": "dev.lekalo.temporal-decisions-semantics@1.3.8",
+  "implementationRevision": "fixture:invalid@0.1",
+  "resolutionStrategy": "highest-priority-single-winner",
+  "coveragePolicy": "default-required",
+  "outcomeType": {
+    "kind": "money",
+    "nullable": false,
+    "currency": "EUR"
+  },
+  "inputs": {
+    "subject": {
+      "country": { "type": "string", "required": true }
+    },
+    "context": {}
+  },
+  "rules": [
+    {
+      "id": "pricing.inverted",
+      "policyVersion": "1.0",
+      "priority": 100,
+      "validity": { "from": "2026-06-01T00:00:00Z", "until": "2026-01-01T00:00:00Z" },
+      "condition": { "op": "literal", "value": { "kind": "boolean", "value": true } },
+      "outcome": { "op": "literal", "value": { "kind": "null" } },
+      "reason": "Invalid inverted window and forbidden null outcome"
+    },
+    {
+      "id": "pricing.inverted",
+      "policyVersion": "1.0",
+      "priority": 100,
+      "validity": { "from": "2026-01-01T00:00:00Z", "until": "2026-01-01T00:00:00Z" },
+      "condition": { "op": "literal", "value": { "kind": "boolean", "value": true } },
+      "outcome": { "op": "literal", "value": { "kind": "money", "value": { "amount": "100.00", "currency": "USD" } } },
+      "reason": "Duplicate id, empty interval, wrong currency"
+    }
+  ]
+}
