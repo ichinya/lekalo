@@ -1,0 +1,370 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lekalo.dev/contracts/temporal-decision-diff.schema.v1.3.8.json",
+  "title": "Temporal Business Decision Structural and Behavioral Diff Contract (1.3.8)",
+  "description": "Issue #216 closed schema for comparing two pinned temporal decision set revisions on a frozen scenario corpus, separating structural semantic diff from observed behavioral diff.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "identity",
+    "provenance",
+    "structuralDiff",
+    "behavioralDiff",
+    "scopeAndLimits"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "lekalo/temporal-decision-diff/v1.3.8" },
+    "identity": { "const": "dev.lekalo.temporal-decision-diff@1.3.8" },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base", "candidate", "corpus", "semanticsVersion", "implementationRevision"],
+      "properties": {
+        "base": { "$ref": "#/$defs/revisionPin" },
+        "candidate": { "$ref": "#/$defs/revisionPin" },
+        "corpus": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "digest", "caseCount"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "digest": { "$ref": "#/$defs/digest" },
+            "caseCount": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "semanticsVersion": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "implementationRevision": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "structuralDiff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["changed", "setLevelChanges", "rulesAdded", "rulesRemoved", "rulesModified"],
+      "properties": {
+        "changed": { "type": "boolean" },
+        "setLevelChanges": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "rulesAdded": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/semanticId" }
+        },
+        "rulesRemoved": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/semanticId" }
+        },
+        "rulesModified": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ruleId", "changedFields"],
+            "properties": {
+              "ruleId": { "$ref": "#/$defs/semanticId" },
+              "changedFields": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "policyVersion",
+                    "priority",
+                    "validity",
+                    "condition",
+                    "outcome",
+                    "reason",
+                    "reasonCode",
+                    "nonApplicableReason",
+                    "isDefault",
+                    "diagnosticData"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "behavioralDiff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict", "summary", "cases"],
+      "properties": {
+        "verdict": {
+          "enum": ["equivalent-on-tested-corpus", "behavior-changed", "inconclusive"]
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "totalCases",
+            "unchanged",
+            "outcomeChanged",
+            "winnerChangedSameOutcome",
+            "reasonChangedSameWinner",
+            "resolutionTransition",
+            "applicabilityChanged",
+            "errorOrUnsupported"
+          ],
+          "properties": {
+            "totalCases": { "type": "integer", "minimum": 0 },
+            "unchanged": { "type": "integer", "minimum": 0 },
+            "outcomeChanged": { "type": "integer", "minimum": 0 },
+            "winnerChangedSameOutcome": { "type": "integer", "minimum": 0 },
+            "reasonChangedSameWinner": { "type": "integer", "minimum": 0 },
+            "resolutionTransition": { "type": "integer", "minimum": 0 },
+            "applicabilityChanged": { "type": "integer", "minimum": 0 },
+            "errorOrUnsupported": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "cases": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/caseDiff" }
+        }
+      }
+    },
+    "scopeAndLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "testedCorpusOnly",
+        "universalEquivalenceClaimed",
+        "testedEffectiveDates",
+        "coveredBaseRuleIds",
+        "coveredCandidateRuleIds",
+        "uncoveredCandidateRuleIds",
+        "issue99BoundaryNote",
+        "limitations"
+      ],
+      "properties": {
+        "testedCorpusOnly": { "const": true },
+        "universalEquivalenceClaimed": { "const": false },
+        "testedEffectiveDates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/rfc3339" }
+        },
+        "coveredBaseRuleIds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/semanticId" }
+        },
+        "coveredCandidateRuleIds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/semanticId" }
+        },
+        "uncoveredCandidateRuleIds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/semanticId" }
+        },
+        "issue99BoundaryNote": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "limitations": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "semanticId": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9._-]{1,127}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "rfc3339": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "revisionPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decisionSetId", "decisionSetDigest", "policyVersion", "implementationRevision"],
+      "properties": {
+        "decisionSetId": { "$ref": "#/$defs/semanticId" },
+        "decisionSetDigest": { "$ref": "#/$defs/digest" },
+        "policyVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "implementationRevision": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "moneyValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount", "currency"],
+      "properties": {
+        "amount": { "type": "string", "pattern": "^-?\\d+(?:\\.\\d{1,9})?$" },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+      }
+    },
+    "typedValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "null" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": { "kind": { "const": "boolean" }, "value": { "type": "boolean" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": { "kind": { "const": "integer" }, "value": { "type": "integer" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": { "kind": { "const": "decimal" }, "value": { "type": "string", "pattern": "^-?\\d+(?:\\.\\d{1,9})?$" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": { "kind": { "const": "string" }, "value": { "type": "string", "maxLength": 1024 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": { "kind": { "const": "money" }, "value": { "$ref": "#/$defs/moneyValue" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": {
+            "kind": { "const": "object" },
+            "value": {
+              "type": "object",
+              "maxProperties": 32,
+              "additionalProperties": { "$ref": "#/$defs/typedValue" }
+            }
+          }
+        }
+      ]
+    },
+    "resolutionSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "winnerRuleId", "conflictingRuleIds", "outcomePresent", "outcome", "reason", "reasonCode"],
+      "properties": {
+        "status": {
+          "enum": ["winner", "no-match", "conflict", "operational-error", "unsupported"]
+        },
+        "winnerRuleId": { "type": ["string", "null"] },
+        "conflictingRuleIds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/semanticId" }
+        },
+        "outcomePresent": { "type": "boolean" },
+        "outcome": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/typedValue" }] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "reasonCode": { "type": ["string", "null"], "maxLength": 128 }
+      }
+    },
+    "counterexample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "privacySafe",
+        "effectiveAt",
+        "projectedFacts",
+        "omittedFields",
+        "baseEvidenceDigest",
+        "candidateEvidenceDigest",
+        "baseResolution",
+        "candidateResolution"
+      ],
+      "properties": {
+        "privacySafe": { "const": true },
+        "effectiveAt": { "$ref": "#/$defs/rfc3339" },
+        "projectedFacts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["subject", "context"],
+          "properties": {
+            "subject": {
+              "type": "object",
+              "maxProperties": 64,
+              "additionalProperties": { "$ref": "#/$defs/typedValue" }
+            },
+            "context": {
+              "type": "object",
+              "maxProperties": 64,
+              "additionalProperties": { "$ref": "#/$defs/typedValue" }
+            }
+          }
+        },
+        "omittedFields": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "baseEvidenceDigest": { "$ref": "#/$defs/digest" },
+        "candidateEvidenceDigest": { "$ref": "#/$defs/digest" },
+        "baseResolution": { "$ref": "#/$defs/resolutionSummary" },
+        "candidateResolution": { "$ref": "#/$defs/resolutionSummary" }
+      }
+    },
+    "caseDiff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "caseId",
+        "effectiveAt",
+        "classification",
+        "changeTags",
+        "base",
+        "candidate",
+        "counterexample"
+      ],
+      "properties": {
+        "caseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": { "type": ["string", "null"], "maxLength": 256 },
+        "effectiveAt": { "$ref": "#/$defs/rfc3339" },
+        "classification": {
+          "enum": [
+            "unchanged",
+            "outcome-changed",
+            "winner-changed-same-outcome",
+            "reason-changed-same-winner",
+            "resolution-transition",
+            "applicability-changed",
+            "error-or-unsupported"
+          ]
+        },
+        "changeTags": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "outcome",
+              "winner",
+              "resolution-status",
+              "applicability",
+              "reason-text",
+              "reason-code",
+              "operational-error",
+              "unsupported"
+            ]
+          }
+        },
+        "base": { "$ref": "#/$defs/resolutionSummary" },
+        "candidate": { "$ref": "#/$defs/resolutionSummary" },
+        "counterexample": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/counterexample" }
+          ]
+        }
+      }
+    }
+  }
+}

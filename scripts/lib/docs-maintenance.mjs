@@ -56,6 +56,7 @@ const commandOwners = {
   load:"loader", migrate:"versioning", compatibility:"versioning", provider:"provider-contract", validate:"validation", inspect:"inspect", impact:"impact", context:"context", "context-budget":"context-budget", coupling:"coupling", "ai-lint":"ai-lint", format:"format", diff:"semantic-diff", graph:"graph", effects:"effect-graph", lock:"lockfile", update:"lockfile", trace:"trace-manifest", requirements:"requirements", transport:"transport-http", openapi:"openapi", "query-model":"query-model", expressions:"expressions", "storage-profile":"storage-engine-profile", classification:"classification", dataflow:"classification", privacy:"privacy-runtime", generate:"orchestration", verify:"orchestration", init:"bootstrap", module:"bootstrap", adapter:"adapter-install", cache:"cache", history:"run-history", doctor:"doctor", status:"doctor", readiness:"doctor", observe:"observed-mode", scan:"observed-mode", mcp:"mcp", bindings:"bindings", contract:"contracted-mode", native:"native-gates", nfr:"nfr",
   adoption:"adoption", portability:"portability", pilot:"worklog-changelog", api:"module-api",
   "task-links":"task-external-links",
+  temporal:"temporal-decisions",
 };
 export function commandOwner(command) {
   const [top, sub] = command.split(" ");
@@ -90,6 +91,10 @@ const families = {
 };
 families["external-runtime"]="external-runtimes";
 families["binding-candidate-assessment"]="bindings";
+families["temporal-decision-set"]="temporal-decisions";
+families["temporal-decision-evaluation"]="temporal-decisions";
+families["temporal-decision-snapshot"]="temporal-decisions";
+families["temporal-decision-diff"]="temporal-decisions";
 families["transport-mcp"]="transport-mcp";
 families["runtime-platform-lock"]="external-runtimes";
 families["external-services"]="external-services";

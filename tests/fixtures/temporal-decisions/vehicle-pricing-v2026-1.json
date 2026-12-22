@@ -1,0 +1,154 @@
+{
+  "schemaVersion": "lekalo/temporal-decision-set/v1.3.8",
+  "identity": "dev.lekalo.temporal-decision-set@1.3.8",
+  "id": "fleet.vehicle_pricing",
+  "title": "Vehicle Pricing Temporal Policy (2026.1)",
+  "description": "Motivating vehicle-pricing policy with global fallback, country-specific tariff, and yearly EV policies evaluated on invoice issue date.",
+  "policyVersion": "2026.1",
+  "semanticsVersion": "dev.lekalo.temporal-decisions-semantics@1.3.8",
+  "implementationRevision": "fixture:vehicle-pricing@2026.1",
+  "modelRef": {
+    "projectId": "fleet",
+    "schemaVersion": "1.3.6",
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "operationId": "fleet.quote_vehicle_price"
+  },
+  "irRef": {
+    "identity": "dev.lekalo.ir@1.3.6",
+    "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "resolutionStrategy": "highest-priority-single-winner",
+  "coveragePolicy": "default-required",
+  "outcomeType": {
+    "kind": "money",
+    "nullable": false,
+    "currency": "EUR"
+  },
+  "inputs": {
+    "subject": {
+      "country": {
+        "type": "string",
+        "required": true,
+        "nullable": false,
+        "privacy": "public",
+        "includeInReplayProjection": true,
+        "description": "ISO 3166-1 alpha-2 country code"
+      },
+      "powertrain": {
+        "type": "string",
+        "required": true,
+        "nullable": false,
+        "privacy": "public",
+        "includeInReplayProjection": true,
+        "description": "Vehicle powertrain: ev, hybrid, ice"
+      },
+      "customer_email": {
+        "type": "string",
+        "required": false,
+        "nullable": true,
+        "privacy": "pii",
+        "includeInReplayProjection": true,
+        "description": "Customer email (must never be projected into public snapshots or counterexamples)"
+      }
+    },
+    "context": {
+      "channel": {
+        "type": "string",
+        "required": false,
+        "nullable": false,
+        "privacy": "internal",
+        "includeInReplayProjection": true,
+        "description": "Invoice origination channel"
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "pricing.global_default",
+      "policyVersion": "1.0",
+      "description": "Open-ended global fallback tariff",
+      "priority": 10,
+      "isDefault": true,
+      "validity": { "from": null, "until": null },
+      "condition": { "op": "literal", "value": { "kind": "boolean", "value": true } },
+      "outcome": { "op": "literal", "value": { "kind": "money", "value": { "amount": "500.00", "currency": "EUR" } } },
+      "reason": "Global fallback vehicle tariff applied",
+      "reasonCode": "PRICE_GLOBAL_DEFAULT",
+      "diagnosticData": { "tier": "fallback" }
+    },
+    {
+      "id": "pricing.de_standard",
+      "policyVersion": "1.0",
+      "description": "Germany standard tariff from 2025 onward",
+      "priority": 50,
+      "isDefault": false,
+      "validity": { "from": "2025-01-01T00:00:00Z", "until": null },
+      "condition": {
+        "op": "eq",
+        "left": { "op": "field", "path": "subject.country" },
+        "right": { "op": "literal", "value": { "kind": "string", "value": "DE" } }
+      },
+      "outcome": { "op": "literal", "value": { "kind": "money", "value": { "amount": "450.00", "currency": "EUR" } } },
+      "reason": "Germany country-specific vehicle tariff applied",
+      "reasonCode": "PRICE_DE_STANDARD",
+      "nonApplicableReason": "Vehicle country is not DE",
+      "diagnosticData": { "country": "DE", "tier": "country" }
+    },
+    {
+      "id": "pricing.ev_2025",
+      "policyVersion": "2025.1",
+      "description": "2025 German EV incentive tariff",
+      "priority": 100,
+      "isDefault": false,
+      "validity": { "from": "2025-01-01T00:00:00Z", "until": "2026-01-01T00:00:00Z" },
+      "condition": {
+        "op": "and",
+        "args": [
+          {
+            "op": "eq",
+            "left": { "op": "field", "path": "subject.country" },
+            "right": { "op": "literal", "value": { "kind": "string", "value": "DE" } }
+          },
+          {
+            "op": "eq",
+            "left": { "op": "field", "path": "subject.powertrain" },
+            "right": { "op": "literal", "value": { "kind": "string", "value": "ev" } }
+          }
+        ]
+      },
+      "outcome": { "op": "literal", "value": { "kind": "money", "value": { "amount": "320.00", "currency": "EUR" } } },
+      "reason": "2025 German EV incentive tariff applied",
+      "reasonCode": "PRICE_DE_EV_2025",
+      "nonApplicableReason": "Requires DE electric vehicle",
+      "diagnosticData": { "country": "DE", "year": 2025 }
+    },
+    {
+      "id": "pricing.ev_2026",
+      "policyVersion": "2026.1",
+      "description": "2026 German EV tariff",
+      "priority": 100,
+      "isDefault": false,
+      "validity": { "from": "2026-01-01T00:00:00Z", "until": "2027-01-01T00:00:00Z" },
+      "condition": {
+        "op": "and",
+        "args": [
+          {
+            "op": "eq",
+            "left": { "op": "field", "path": "subject.country" },
+            "right": { "op": "literal", "value": { "kind": "string", "value": "DE" } }
+          },
+          {
+            "op": "eq",
+            "left": { "op": "field", "path": "subject.powertrain" },
+            "right": { "op": "literal", "value": { "kind": "string", "value": "ev" } }
+          }
+        ]
+      },
+      "outcome": { "op": "literal", "value": { "kind": "money", "value": { "amount": "360.00", "currency": "EUR" } } },
+      "reason": "2026 German EV tariff applied",
+      "reasonCode": "PRICE_DE_EV_2026",
+      "nonApplicableReason": "Requires DE electric vehicle",
+      "diagnosticData": { "country": "DE", "year": 2026 }
+    }
+  ]
+}

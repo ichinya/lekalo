@@ -54,6 +54,7 @@ pub(crate) mod report_output;
 mod search;
 mod task_links;
 mod task_links_native;
+mod temporal;
 mod transport_mcp;
 mod waivers;
 mod watch;
@@ -851,6 +852,12 @@ enum Commands {
     Bindings {
         #[command(subcommand)]
         command: BindingsCommands,
+    },
+    /// Validate, evaluate, snapshot, replay, and compare temporal business
+    /// decision sets (issues #213-#216, ADR-0052).
+    Temporal {
+        #[command(subcommand)]
+        command: temporal::TemporalCommands,
     },
     /// Deterministic semantic search over the typed projection (issue
     /// #93): `search` combines exact filters with lexical retrieval,
@@ -3035,6 +3042,7 @@ fn runtime_inner(timing_session: &mut lekalo_core::timings::Session) -> u8 {
                 program_args,
             ),
             Commands::Bindings { command } => run_bindings(command),
+            Commands::Temporal { command } => return temporal::run(command, json_requested),
             Commands::Search {
                 query,
                 fuzzy,

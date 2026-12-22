@@ -36,6 +36,7 @@ pub mod search;
 pub mod storage_engine;
 pub mod storage_engine_profile;
 pub mod storage_introspection;
+pub mod temporal_decisions;
 pub mod worklog_changelog;
 
 /// A syntactically valid request accepted by the foundation CLI.
