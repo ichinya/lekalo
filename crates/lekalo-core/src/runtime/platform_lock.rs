@@ -23,11 +23,11 @@ pub struct PlatformLock {
     platforms: BTreeMap<String, Lock>,
 }
 
-fn host() -> String {
+pub(super) fn host() -> String {
     format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
 }
 
-fn platform_key(key: &str) -> bool {
+pub(super) fn platform_key(key: &str) -> bool {
     key.split_once('-').is_some_and(|(os, arch)| {
         [os, arch].iter().all(|part| {
             !part.is_empty()
@@ -88,7 +88,26 @@ fn parse_platforms(value: Value) -> Result<PlatformLock> {
 }
 
 fn same_package(left: &package::Package, right: &package::Package) -> bool {
-    left.source == right.source && left.revision == right.revision && left.digest == right.digest
+    if left.source != right.source
+        || left.revision != right.revision
+        || left.manifest != right.manifest
+    {
+        return false;
+    }
+    if left.manifest.assets.is_empty() {
+        return left.digest == right.digest;
+    }
+    // Platform-asset packages share identical non-asset files and manifest;
+    // each platform row pins its own declared release asset digest.
+    fn non_asset_files(pkg: &package::Package) -> BTreeMap<&str, &str> {
+        let asset_path = pkg.asset.as_ref().map(|a| a.path.as_str());
+        pkg.files
+            .iter()
+            .filter(|(path, _)| Some(path.as_str()) != asset_path)
+            .map(|(path, digest)| (path.as_str(), digest.as_str()))
+            .collect()
+    }
+    non_asset_files(left) == non_asset_files(right)
 }
 
 fn same_runtime(left: &RuntimePin, right: &RuntimePin) -> bool {
@@ -116,6 +135,12 @@ fn same_composition(left: &Lock, right: &Lock) -> bool {
                         .rules
                         .iter()
                         .zip(&right.rules)
+                        .all(|(left, right)| same_package(left, right))
+                    && left.rule_dependencies.len() == right.rule_dependencies.len()
+                    && left
+                        .rule_dependencies
+                        .iter()
+                        .zip(&right.rule_dependencies)
                         .all(|(left, right)| same_package(left, right))
             })
         && left

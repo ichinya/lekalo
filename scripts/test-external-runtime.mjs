@@ -392,6 +392,9 @@ test('published schema owns the open configuration and wire shapes',async()=>{
   const platformSchema=JSON.parse(readFileSync(new URL('../contracts/runtime-platform-lock.schema.v1.3.1.json',import.meta.url),'utf8'));
   const validatePlatform=new Ajv2020({strict:true}).compile(platformSchema);
   assert(!validatePlatform({schema:'lekalo/runtime-lock/v3',config_digest:`sha256:${'a'.repeat(64)}`,platforms:{}}));
+  const platformSchema138=JSON.parse(readFileSync(new URL('../contracts/runtime-platform-lock.schema.v1.3.8.json',import.meta.url),'utf8'));
+  const validatePlatform138=new Ajv2020({strict:true}).compile(platformSchema138);
+  assert(!validatePlatform138({schema:'lekalo/runtime-lock/v3',config_digest:`sha256:${'a'.repeat(64)}`,platforms:{}}));
   ajv.addSchema(schema);
   const valid=(kind,value)=>ajv.validate(`${schema.$id}#/$defs/${kind}`,value);
   const config={schema:'lekalo/runtime-config/v1',components:{unknown:{path:'src',runtime:'gh/anybody/never-seen-language',rules:['gh/another/portable-rules']}}};
@@ -407,6 +410,10 @@ test('published schema owns the open configuration and wire shapes',async()=>{
   assert(!valid('manifest',{schema:'lekalo/package/v1',id:'example-evidence',version:'0.2.0',kind:'evidence',files:['bindings.json']}));
   assert(!valid('manifest',{schema:'lekalo/package/v1',id:'example-evidence',version:'0.2.0',kind:'evidence',files:['payload.schema.json'],command:['node']}));
   assert(valid('manifest',{schema:'lekalo/package/v1',id:'rules',version:'1.0.0',kind:'rules',files:['rules.json'],rules:'rules.json',compatibility:{runtimes:[{id:'lekalo-php',version:'>=0.3.0'}],bindings:['php.static-router/v1']}}),JSON.stringify(ajv.errors));
+  assert(valid('manifest',{schema:'lekalo/package/v1',id:'rules',version:'1.0.0',kind:'rules',files:['rules.json'],rules:'rules.json',dependencies:[{id:'base',source:`gh/example/base#${'a'.repeat(40)}`,version:'>=1.0.0'}]}),JSON.stringify(ajv.errors));
+  assert(!valid('manifest',{schema:'lekalo/package/v1',id:'runtime',version:'1.0.0',kind:'runtime',files:['main'],command:['node','main'],dependencies:[{id:'base',source:'path:base'}]}));
+  assert(valid('manifest',{schema:'lekalo/package/v1',id:'runtime',version:'1.0.0',kind:'runtime',files:['README.md'],assets:{'linux-x86_64':{url:'https://github.com/example/rt/releases/download/v1/rt',sha256:`sha256:${'a'.repeat(64)}`,path:'bin/rt'}},command:['$asset']}),JSON.stringify(ajv.errors));
+  assert(!valid('manifest',{schema:'lekalo/package/v1',id:'rules',version:'1.0.0',kind:'rules',files:['rules.json'],rules:'rules.json',assets:{'linux-x86_64':{url:'https://github.com/example/rt/bin',sha256:`sha256:${'a'.repeat(64)}`,path:'bin/rt'}}}));
   assert(!valid('manifest',{schema:'lekalo/package/v1',id:'runtime',version:'1.0.0',kind:'runtime',files:['main'],command:['node','main'],compatibility:{bindings:['x']}}));
   assert(valid('description',{id:'example',version:'1.0.0',rules_api:['lekalo/contract-rules/v1'],capabilities:['http.routes/v1'],operations:['check'],binding_apis:['php.static-router/v1']}),JSON.stringify(ajv.errors));
   assert(valid('result',{state:'complete',facts:{}}));
@@ -699,4 +706,485 @@ process.stdout.write(JSON.stringify({protocol: request.protocol, request_id: req
   assert.equal(diag.data.subject, 'http.routes/v1');
   assert.equal(diag.data.reason, 'http-provider-a vs http-provider-b');
   assert.deepEqual(readFileSync(lockPath), priorLock, 'conflicting composition preserves prior lock');
+});
+
+test('rules package dependencies resolve transitively, verify diamonds/cycles/conflicts, restore offline, and invalidate on tamper (#239)', (t) => {
+  const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-deps-239-'));
+  t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  const project = join(scratch, 'project');
+  const cache = join(scratch, 'cache');
+  const appDir = join(project, 'app');
+  const baseRepo = join(scratch, 'base-http-rules');
+  const servicePack = join(scratch, 'service-rules');
+  const extraPack = join(scratch, 'extra-rules');
+  const cycleA = join(scratch, 'cycle-a');
+  const cycleB = join(scratch, 'cycle-b');
+  const bindingA = join(scratch, 'binding-a');
+  const bindingB = join(scratch, 'binding-b');
+  for (const dir of [appDir, cache, baseRepo, servicePack, extraPack, cycleA, cycleB, bindingA, bindingB]) {
+    mkdirSync(dir, {recursive: true});
+  }
+
+  const zenEntry = join(scratch, 'zen-deps.mjs');
+  writeFileSync(
+    zenEntry,
+    runtime(
+      'zen-deps-runtime',
+      `request.input.files.flatMap(f=>f.content.split('\\n').filter(l=>l.startsWith('route ')).map(l=>{const [,method,path]=l.split(' ');return{method,path};}))`,
+    ),
+  );
+
+  const routeRule = (id, path) => ({
+    schema: 'lekalo/contract-rules/v1',
+    requires: ['http.routes/v1'],
+    checks: [{
+      id,
+      schema: {
+        type: 'object',
+        required: ['routes'],
+        properties: {
+          routes: {
+            type: 'array',
+            contains: {
+              type: 'object',
+              required: ['method', 'path'],
+              properties: {method: {const: 'GET'}, path: {const: path}},
+            },
+          },
+        },
+      },
+    }],
+  });
+
+  const gitBase = (args) => {
+    const r = spawnSync('git', args, {cwd: baseRepo, encoding: 'utf8'});
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  emit(join(baseRepo, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'base-http-rules',
+    version: '1.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+  });
+  emit(join(baseRepo, 'rules.json'), routeRule('health-route', '/health'));
+  gitBase(['init', '-q']);
+  gitBase(['add', '.']);
+  gitBase(['-c', 'user.name=Test', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'v1']);
+  const baseV1 = gitBase(['rev-parse', 'HEAD']);
+
+  // Commit v2 of base-http-rules in the same Git repo to test diamond conflict.
+  emit(join(baseRepo, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'base-http-rules',
+    version: '2.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+  });
+  emit(join(baseRepo, 'rules.json'), routeRule('health-route', '/healthz'));
+  gitBase(['add', '.']);
+  gitBase(['-c', 'user.name=Test', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'v2']);
+  const baseV2 = gitBase(['rev-parse', 'HEAD']);
+
+  const baseCoordV1 = `git+${pathToFileURL(baseRepo).href}#${baseV1}`;
+  const baseCoordV2 = `git+${pathToFileURL(baseRepo).href}#${baseV2}`;
+
+  emit(join(servicePack, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'service-rules',
+    version: '1.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+    dependencies: [{id: 'base-http-rules', source: baseCoordV1, version: '>=1.0.0, <2.0.0'}],
+  });
+  emit(join(servicePack, 'rules.json'), routeRule('orders-route', '/orders'));
+
+  // Diamond dependency: extra-rules also depends on the exact same base-http-rules@v1.
+  emit(join(extraPack, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'extra-rules',
+    version: '1.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+    dependencies: [{id: 'base-http-rules', source: baseCoordV1, version: '^1.0.0'}],
+  });
+  emit(join(extraPack, 'rules.json'), routeRule('ready-route', '/ready'));
+
+  writeFileSync(join(appDir, 'server.zen'), 'route GET /health\nroute GET /orders\nroute GET /ready\n');
+  const config = {
+    schema: 'lekalo/runtime-config/v1',
+    components: {
+      app: {
+        path: 'app',
+        runtime: {command: [process.execPath, zenEntry]},
+        rules: [`path:${servicePack}`, `path:${extraPack}`],
+      },
+    },
+  };
+  emit(join(project, 'lekalo.yaml'), config);
+
+  // 1. Lock resolves diamond dependency into a single pinned transitive rule_dependencies entry.
+  const locked = ok(run(project, ['runtime', 'lock'], cache)).lock;
+  assert.equal(locked.components.app.rules.length, 2);
+  assert.equal(locked.components.app.rule_dependencies.length, 1);
+  assert.equal(locked.components.app.rule_dependencies[0].manifest.id, 'base-http-rules');
+  assert.equal(locked.components.app.rule_dependencies[0].revision, baseV1);
+
+  const st = ok(run(project, ['runtime', 'status'], cache));
+  assert.equal(st.verdict, 'ready');
+  assert.equal(st.components[0].ruleDependencies.length, 1);
+  assert.equal(st.components[0].ruleDependencies[0].id, 'base-http-rules');
+
+  // 2. Check evaluates both direct AND transitive rules packs.
+  ok(run(project, ['runtime', 'check'], cache));
+  writeFileSync(join(appDir, 'server.zen'), 'route GET /orders\nroute GET /ready\n');
+  const missingTransitive = run(project, ['runtime', 'check'], cache);
+  assert.equal(missingTransitive.status, 1);
+  assert.equal(JSON.parse(missingTransitive.stderr).diagnostics[0].data.rule, 'health-route');
+  writeFileSync(join(appDir, 'server.zen'), 'route GET /health\nroute GET /orders\nroute GET /ready\n');
+
+  // 3. Tampering cached bytes of the transitive dependency invalidates check immediately.
+  const depDigest = locked.components.app.rule_dependencies[0].digest.slice(7);
+  const depCacheFile = join(cache, depDigest, 'rules.json');
+  const depOriginal = readFileSync(depCacheFile);
+  writeFileSync(depCacheFile, depOriginal.toString() + '\n');
+  refused(run(project, ['runtime', 'check'], cache), 'package-changed');
+  writeFileSync(depCacheFile, depOriginal);
+
+  // 4. Relocating project and restoring into a fresh empty cache restores transitive dependencies offline.
+  const relocated = join(scratch, 'relocated');
+  const freshCache = join(scratch, 'fresh-cache');
+  cpSync(project, relocated, {recursive: true});
+  ok(run(relocated, ['runtime', 'restore'], freshCache));
+  ok(run(relocated, ['runtime', 'lock', '--offline'], freshCache));
+  ok(run(relocated, ['runtime', 'check'], freshCache));
+
+  // 5. Negative gates: version mismatch, identity mismatch, diamond conflict, cycle, transitive capability conflict.
+  const priorLock = readFileSync(join(project, 'lekalo.runtime.lock'));
+  emit(join(extraPack, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'extra-rules',
+    version: '1.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+    dependencies: [{id: 'base-http-rules', source: baseCoordV1, version: '>=2.0.0'}],
+  });
+  const badVer = run(project, ['runtime', 'lock'], cache);
+  assert.equal(badVer.status, 5);
+  refused(badVer, 'package-dependency-version');
+
+  emit(join(extraPack, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'extra-rules',
+    version: '1.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+    dependencies: [{id: 'wrong-id', source: baseCoordV1}],
+  });
+  refused(run(project, ['runtime', 'lock'], cache), 'package-dependency-identity');
+
+  emit(join(extraPack, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'extra-rules',
+    version: '1.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+    dependencies: [{id: 'base-http-rules', source: baseCoordV2}],
+  });
+  const diamondConflict = run(project, ['runtime', 'lock'], cache);
+  assert.equal(diamondConflict.status, 5);
+  refused(diamondConflict, 'rules-dependency-conflict');
+
+  // Cycle: cycle-a -> cycle-b -> cycle-a.
+  emit(join(cycleA, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'cycle-a',
+    version: '1.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+    dependencies: [{id: 'cycle-b', source: `path:${cycleB}`}],
+  });
+  emit(join(cycleA, 'rules.json'), routeRule('ca', '/health'));
+  emit(join(cycleB, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'cycle-b',
+    version: '1.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+    dependencies: [{id: 'cycle-a', source: `path:${cycleA}`}],
+  });
+  emit(join(cycleB, 'rules.json'), routeRule('cb', '/health'));
+  const cycleCfg = structuredClone(config);
+  cycleCfg.components.app.rules = [`path:${cycleA}`];
+  emit(join(project, 'lekalo.yaml'), cycleCfg);
+  refused(run(project, ['runtime', 'lock'], cache), 'package-dependency-cycle');
+
+  // Transitive capability-binding overlap refuses with rules-capability-conflict (exit 5).
+  emit(join(bindingB, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'binding-b',
+    version: '1.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+  });
+  emit(join(bindingB, 'rules.json'), {
+    ...routeRule('bb', '/health'),
+    bindings: {'zen.routes-b/v1': {capability: 'http.routes/v1'}},
+  });
+  emit(join(bindingA, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'binding-a',
+    version: '1.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+    dependencies: [{id: 'binding-b', source: `path:${bindingB}`}],
+  });
+  emit(join(bindingA, 'rules.json'), {
+    ...routeRule('ba', '/orders'),
+    bindings: {'zen.routes-a/v1': {capability: 'http.routes/v1'}},
+  });
+  const bindCfg = structuredClone(config);
+  bindCfg.components.app.rules = [`path:${bindingA}`];
+  emit(join(project, 'lekalo.yaml'), bindCfg);
+  const bindConflict = run(project, ['runtime', 'lock'], cache);
+  assert.equal(bindConflict.status, 5);
+  refused(bindConflict, 'rules-capability-conflict');
+  assert.deepEqual(readFileSync(join(project, 'lekalo.runtime.lock')), priorLock);
+});
+
+test('runtime lock update diff previews changes and enforces --allow-escalation (#239)', (t) => {
+  const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-escalate-239-'));
+  t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  const project = join(scratch, 'project');
+  const cache = join(scratch, 'cache');
+  const appDir = join(project, 'app');
+  const packA = join(scratch, 'pack-a');
+  const packB = join(scratch, 'pack-b');
+  for (const dir of [appDir, cache, packA, packB]) mkdirSync(dir, {recursive: true});
+
+  const rtPath = join(scratch, 'rt.mjs');
+  const writeRt = (version, ops, caps) => {
+    writeFileSync(
+      rtPath,
+      `import {readFileSync} from 'node:fs';
+const req = JSON.parse(readFileSync(0, 'utf8'));
+const description = {id: 'esc-rt', version: ${JSON.stringify(version)}, rules_api: ['lekalo/contract-rules/v1'], capabilities: ${JSON.stringify(caps)}, operations: ${JSON.stringify(ops)}};
+const result = req.operation === 'describe'
+  ? description
+  : {state: 'complete', facts: Object.fromEntries(req.input.rules.map(p => [p.id, Object.fromEntries(p.rules.checks.map(c => [c.id, {routes: [{method: 'GET', path: '/health'}]}]))]))};
+process.stdout.write(JSON.stringify({protocol: req.protocol, request_id: req.request_id, result}));`,
+    );
+  };
+
+  writeRt('1.0.0', ['check'], ['http.routes/v1']);
+  emit(join(packA, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'pack-a',
+    version: '1.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+  });
+  emit(join(packA, 'rules.json'), {
+    schema: 'lekalo/contract-rules/v1',
+    requires: ['http.routes/v1'],
+    checks: [{id: 'c1', schema: {type: 'object', required: ['routes']}}],
+  });
+  emit(join(packB, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'pack-b',
+    version: '1.0.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+  });
+  emit(join(packB, 'rules.json'), {
+    schema: 'lekalo/contract-rules/v1',
+    requires: ['http.routes/v1'],
+    checks: [{id: 'c2', schema: {type: 'object', required: ['routes']}}],
+  });
+  writeFileSync(join(appDir, 'a.zen'), 'ok\n');
+  emit(join(project, 'lekalo.yaml'), {
+    schema: 'lekalo/runtime-config/v1',
+    components: {
+      app: {path: 'app', runtime: {command: [process.execPath, rtPath]}, rules: [`path:${packA}`]},
+    },
+  });
+
+  const lockFile = join(project, 'lekalo.runtime.lock');
+  ok(run(project, ['runtime', 'lock'], cache));
+
+  // 1. Non-widening patch update: dry-run previews diff without writing; normal lock succeeds without --allow-escalation.
+  emit(join(packA, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'pack-a',
+    version: '1.0.1',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+  });
+  const beforePatch = readFileSync(lockFile);
+  const dryPatch = ok(run(project, ['runtime', 'lock', '--dry-run'], cache));
+  assert.equal(dryPatch.dryRun, true);
+  assert.equal(dryPatch.diff.escalated, false);
+  assert.equal(dryPatch.diff.components_changed.app.rules.packages_updated[0].after_version, '1.0.1');
+  assert.deepEqual(readFileSync(lockFile), beforePatch, 'dry-run never writes lock');
+  const appliedPatch = ok(run(project, ['runtime', 'lock'], cache));
+  assert.equal(appliedPatch.diff.escalated, false);
+
+  // 2. Transitive rules dependency addition requires --allow-escalation.
+  emit(join(packA, 'lekalo.package.json'), {
+    schema: 'lekalo/package/v1',
+    id: 'pack-a',
+    version: '1.1.0',
+    kind: 'rules',
+    files: ['rules.json'],
+    rules: 'rules.json',
+    dependencies: [{id: 'pack-b', source: `path:${packB}`}],
+  });
+  const beforeTransitive = readFileSync(lockFile);
+  const dryTransitive = ok(run(project, ['runtime', 'lock', '--dry-run'], cache));
+  assert.equal(dryTransitive.dryRun, true);
+  assert.equal(dryTransitive.diff.escalated, true);
+  assert.deepEqual(dryTransitive.diff.escalations, ['component:app:rules.dependencies+pack-b']);
+  assert.deepEqual(readFileSync(lockFile), beforeTransitive);
+
+  const refusedTransitive = run(project, ['runtime', 'lock'], cache);
+  refused(refusedTransitive, 'permission-escalated');
+  const diag = JSON.parse(refusedTransitive.stderr).diagnostics[0].data;
+  assert.equal(diag.component, 'app');
+  assert.equal(diag.subject, 'component:app:rules.dependencies+pack-b');
+  assert.equal(diag.reason, 'allow-escalation-required');
+  assert.deepEqual(readFileSync(lockFile), beforeTransitive, 'escalation refusal preserves prior lock');
+
+  const allowedTransitive = ok(run(project, ['runtime', 'lock', '--allow-escalation'], cache));
+  assert.equal(allowedTransitive.diff.escalated, true);
+  assert.equal(allowedTransitive.lock.components.app.rule_dependencies.length, 1);
+
+  // 3. Runtime operation and capability widening requires --allow-escalation.
+  writeRt('1.1.0', ['check', 'target.version'], ['http.routes/v1', 'mcp.tools/v1']);
+  const beforeRuntime = readFileSync(lockFile);
+  refused(run(project, ['runtime', 'lock'], cache), 'permission-escalated');
+  assert.deepEqual(readFileSync(lockFile), beforeRuntime);
+  const allowedRuntime = ok(run(project, ['runtime', 'lock', '--allow-escalation'], cache));
+  assert.equal(allowedRuntime.diff.escalated, true);
+  assert.deepEqual(allowedRuntime.diff.components_changed.app.runtime.operations.added, ['target.version']);
+  assert.deepEqual(allowedRuntime.diff.components_changed.app.runtime.capabilities.added, ['mcp.tools/v1']);
+});
+
+test('platform release asset resolver selects host artifact by SHA-256, supports --platform lock, and rejects tamper (#239)', (t) => {
+  const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-assets-239-'));
+  t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  const project = join(scratch, 'project');
+  const cache = join(scratch, 'cache');
+  const pkgDir = join(scratch, 'asset-runtime-pkg');
+  const releaseDir = join(scratch, 'release-artifacts');
+  for (const dir of [join(project, 'src'), cache, pkgDir, releaseDir]) mkdirSync(dir, {recursive: true});
+
+  const assetScript = runtime(
+    'asset-zen',
+    `request.input.files.flatMap(f=>f.content.split('\\n').filter(l=>l.startsWith('route ')).map(l=>{const [,method,path]=l.split(' ');return{method,path};}))`,
+  );
+  const assetFile = join(releaseDir, 'asset-zen-entry.mjs');
+  writeFileSync(assetFile, assetScript);
+  const assetSha = `sha256:${createHash('sha256').update(assetScript).digest('hex')}`;
+  const assetUrl = pathToFileURL(assetFile).href;
+
+  const osKey = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : process.platform;
+  const archKey = process.arch === 'x64' ? 'x86_64' : process.arch === 'arm64' ? 'aarch64' : process.arch;
+  const currentHost = `${osKey}-${archKey}`;
+  const foreignHost = currentHost.startsWith('linux-') ? 'windows-x86_64' : 'linux-x86_64';
+  const foreignSha = `sha256:${'f'.repeat(64)}`;
+
+  writeFileSync(join(pkgDir, 'README.md'), 'asset runtime fixture\n');
+  const manifest = {
+    schema: 'lekalo/package/v1',
+    id: 'asset-zen',
+    version: '1.0.0',
+    kind: 'runtime',
+    files: ['README.md'],
+    assets: {
+      [currentHost]: {url: assetUrl, sha256: assetSha, path: 'bin/asset-zen.mjs'},
+      [foreignHost]: {url: 'https://example.invalid/asset-zen-foreign.mjs', sha256: foreignSha, path: 'bin/asset-zen-foreign.mjs'},
+    },
+    command: [process.execPath, '$asset'],
+  };
+  emit(join(pkgDir, 'lekalo.package.json'), manifest);
+  writeFileSync(join(project, 'src', 'app.zen'), 'route GET /health\n');
+  emit(join(project, 'lekalo.yaml'), {
+    schema: 'lekalo/runtime-config/v1',
+    components: {app: {path: 'src', runtime: `path:${pkgDir}`, rules: []}},
+  });
+
+  // 1. Lock selects currentHost asset, verifies SHA-256, and executes it inside confinement.
+  const locked = ok(run(project, ['runtime', 'lock'], cache)).lock;
+  const pinnedPkg = locked.components.app.runtime.package;
+  assert.deepEqual(pinnedPkg.asset, {
+    platform: currentHost,
+    url: assetUrl,
+    path: 'bin/asset-zen.mjs',
+    sha256: assetSha,
+  });
+  assert.deepEqual(locked.components.app.runtime.command, [process.execPath, '$asset']);
+  assert.equal(pinnedPkg.files['bin/asset-zen.mjs'], assetSha);
+  ok(run(project, ['runtime', 'check'], cache));
+
+  // 2. Shared v3 platform lock allows foreign row with foreign platform's asset digest and validates against 1.3.8 schema.
+  const shared = ok(run(project, ['runtime', 'lock', '--platform'], cache)).lock;
+  const foreignRow = structuredClone(shared.platforms[currentHost]);
+  const fPkg = foreignRow.components.app.runtime.package;
+  delete fPkg.files['bin/asset-zen.mjs'];
+  fPkg.files['bin/asset-zen-foreign.mjs'] = foreignSha;
+  fPkg.asset = {
+    platform: foreignHost,
+    url: 'https://example.invalid/asset-zen-foreign.mjs',
+    path: 'bin/asset-zen-foreign.mjs',
+    sha256: foreignSha,
+  };
+  fPkg.digest = `sha256:${createHash('sha256').update(JSON.stringify(Object.fromEntries(Object.entries(fPkg.files).sort()))).digest('hex')}`;
+  foreignRow.components.app.runtime.files['1'] = foreignSha;
+  shared.platforms[foreignHost] = foreignRow;
+  emit(join(project, 'lekalo.runtime.lock'), shared);
+
+  const require = createRequire(import.meta.url);
+  const {default: Ajv2020} = require('ajv/dist/2020');
+  const schema138 = JSON.parse(readFileSync(new URL('../contracts/runtime-platform-lock.schema.v1.3.8.json', import.meta.url), 'utf8'));
+  const validate138 = new Ajv2020({strict: true}).compile(schema138);
+  assert(validate138(shared), JSON.stringify(validate138.errors));
+
+  ok(run(project, ['runtime', 'check'], cache));
+  assert.deepEqual(ok(run(project, ['runtime', 'lock', '--platform'], cache)).lock, shared);
+
+  // 3. Empty-cache restore fetches pinned release asset and passes offline check.
+  const freshCache = join(scratch, 'fresh-cache');
+  ok(run(project, ['runtime', 'restore'], freshCache));
+  ok(run(project, ['runtime', 'lock', '--offline'], freshCache));
+  ok(run(project, ['runtime', 'check'], freshCache));
+
+  // 4. Tampered release artifact fails SHA-256 verification before staging.
+  rmSync(join(project, 'lekalo.runtime.lock'));
+  writeFileSync(assetFile, assetScript + '\n// tampered');
+  const tamperCache = join(scratch, 'tamper-cache');
+  refused(run(project, ['runtime', 'lock'], tamperCache), 'asset-digest-mismatch');
+  writeFileSync(assetFile, assetScript);
+
+  // 5. Missing current host platform fails with exit 5 asset-platform-unavailable.
+  const noHostManifest = structuredClone(manifest);
+  delete noHostManifest.assets[currentHost];
+  emit(join(pkgDir, 'lekalo.package.json'), noHostManifest);
+  const missingPlat = run(project, ['runtime', 'lock'], cache);
+  assert.equal(missingPlat.status, 5);
+  refused(missingPlat, 'asset-platform-unavailable');
 });

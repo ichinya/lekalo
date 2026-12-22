@@ -1,5 +1,6 @@
 //! External runtimes and portable contract rules. No language registry.
 pub mod config;
+pub mod diff;
 pub(crate) mod package;
 mod platform_lock;
 pub mod services;
@@ -211,6 +212,9 @@ pub struct RuntimePin {
 pub struct ComponentPin {
     pub runtime: RuntimePin,
     pub rules: Vec<package::Package>,
+    /// Resolved transitive `kind: "rules"` dependencies declared via `manifest.dependencies`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rule_dependencies: Vec<package::Package>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -446,6 +450,17 @@ fn executable_digest(path: &Path) -> Result<String> {
     Ok(format!("sha256:{hex}"))
 }
 
+fn resolve_asset_arg<'a>(arg: &'a str, package: Option<&'a package::Package>) -> Result<&'a str> {
+    if arg == "$asset" {
+        package
+            .and_then(|p| p.asset.as_ref())
+            .map(|a| a.path.as_str())
+            .ok_or_else(|| error("asset-missing"))
+    } else {
+        Ok(arg)
+    }
+}
+
 fn pin_command(
     project: &Path,
     argv: &[String],
@@ -464,24 +479,35 @@ fn pin_command(
     } else {
         project.to_path_buf()
     };
-    let program = if package.is_some_and(|p| p.manifest.files.contains(&argv[0])) {
-        base.join(&argv[0])
+    let program_arg = resolve_asset_arg(&argv[0], package)?;
+    let is_packaged_program = package.is_some_and(|p| {
+        p.manifest.files.iter().any(|f| f == program_arg)
+            || p.asset.as_ref().is_some_and(|a| a.path == program_arg)
+    });
+    let program = if is_packaged_program {
+        base.join(program_arg)
     } else {
-        executable(project, &argv[0])?
+        executable(project, program_arg)?
     };
     let program = program.to_string_lossy().into_owned();
     let mut files = BTreeMap::from([(program.clone(), executable_digest(Path::new(&program))?)]);
     let mut command = vec![program];
     for (index, arg) in argv.iter().enumerate().skip(1) {
-        if index == 1 && base.join(arg).is_file() {
-            let path = std::fs::canonicalize(base.join(arg)).map_err(|_| error("entry-missing"))?;
+        let resolved_arg = if index == 1 {
+            resolve_asset_arg(arg, package)?
+        } else {
+            arg.as_str()
+        };
+        if index == 1 && base.join(resolved_arg).is_file() {
+            let path = std::fs::canonicalize(base.join(resolved_arg))
+                .map_err(|_| error("entry-missing"))?;
             files.insert(
                 path.to_string_lossy().into_owned(),
                 executable_digest(&path)?,
             );
             command.push(path.to_string_lossy().into_owned());
         } else {
-            command.push(arg.clone());
+            command.push(resolved_arg.to_owned());
         }
     }
     Ok((command, files))
@@ -832,9 +858,330 @@ fn check_rules_composition(selected: &[(&str, &Rules)]) -> Result<()> {
     Ok(())
 }
 
+const MAX_RULE_DEP_DEPTH: usize = 4;
+const MAX_COMPONENT_RULES_TOTAL: usize = 32;
+
+fn check_dependency_version(
+    dep: &package::PackageDependency,
+    resolved: &package::Package,
+) -> Result<()> {
+    let Some(req_str) = &dep.version else {
+        return Ok(());
+    };
+    let req = semver::VersionReq::parse(req_str).map_err(|_| error("package-manifest-invalid"))?;
+    let actual = semver::Version::parse(&resolved.manifest.version)
+        .map_err(|_| error("package-manifest-invalid"))?;
+    if !req.matches(&actual) {
+        return Err(Error::version("package-dependency-version")
+            .with_subject(&dep.id)
+            .with_reason(format!("{}!={}", resolved.manifest.version, req_str)));
+    }
+    Ok(())
+}
+
+fn dependency_source_permitted(parent_source: &str, dep_source: &str) -> bool {
+    let dep_is_local = dep_source.starts_with("path:") || dep_source.starts_with("git+file:");
+    let parent_is_local =
+        parent_source.starts_with("path:") || parent_source.starts_with("git+file:");
+    !dep_is_local || parent_is_local
+}
+
+fn resolve_component_rules(
+    root: &Path,
+    runtime: &Description,
+    sources: &[String],
+) -> Result<(Vec<package::Package>, Vec<package::Package>)> {
+    let mut direct_rules = Vec::with_capacity(sources.len());
+    let mut direct_ids = std::collections::BTreeSet::new();
+    let mut by_id: BTreeMap<String, package::Package> = BTreeMap::new();
+    let mut decoded_by_id: BTreeMap<String, Rules> = BTreeMap::new();
+
+    for source in sources {
+        let pkg = package::resolve(root, source, "rules", false)?;
+        let decoded = compatible(runtime, &pkg)?;
+        if !direct_ids.insert(pkg.manifest.id.clone()) {
+            return Err(error("rules-duplicate"));
+        }
+        decoded_by_id.insert(pkg.manifest.id.clone(), decoded);
+        by_id.insert(pkg.manifest.id.clone(), pkg.clone());
+        direct_rules.push(pkg);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn expand(
+        root: &Path,
+        runtime: &Description,
+        parent: &package::Package,
+        depth: usize,
+        by_id: &mut BTreeMap<String, package::Package>,
+        decoded_by_id: &mut BTreeMap<String, Rules>,
+        visiting: &mut Vec<String>,
+        expanded: &mut std::collections::BTreeSet<String>,
+    ) -> Result<()> {
+        if depth > MAX_RULE_DEP_DEPTH {
+            return Err(error("package-dependency-limit"));
+        }
+        if expanded.contains(&parent.manifest.id) {
+            return Ok(());
+        }
+        visiting.push(parent.manifest.id.clone());
+        for dep in &parent.manifest.dependencies {
+            if visiting.iter().any(|id| id == &dep.id) {
+                return Err(error("package-dependency-cycle")
+                    .with_subject(&dep.id)
+                    .with_reason(format!("{}->{}", parent.manifest.id, dep.id)));
+            }
+            if !dependency_source_permitted(&parent.source, &dep.source) {
+                return Err(error("package-dependency-source").with_subject(&dep.id));
+            }
+            let resolved = package::resolve(root, &dep.source, "rules", false)?;
+            if resolved.manifest.id != dep.id {
+                return Err(error("package-dependency-identity")
+                    .with_subject(&dep.id)
+                    .with_reason(&resolved.manifest.id));
+            }
+            check_dependency_version(dep, &resolved)?;
+            let decoded = compatible(runtime, &resolved)?;
+            if let Some(existing) = by_id.get(&resolved.manifest.id) {
+                if existing.digest != resolved.digest {
+                    return Err(Error::version("rules-dependency-conflict")
+                        .with_subject(&resolved.manifest.id)
+                        .with_reason(format!(
+                            "{}-vs-{}",
+                            existing.manifest.version, resolved.manifest.version
+                        )));
+                }
+            } else {
+                if by_id.len() >= MAX_COMPONENT_RULES_TOTAL {
+                    return Err(error("package-dependency-limit"));
+                }
+                decoded_by_id.insert(resolved.manifest.id.clone(), decoded);
+                by_id.insert(resolved.manifest.id.clone(), resolved.clone());
+            }
+            expand(
+                root,
+                runtime,
+                &resolved,
+                depth + 1,
+                by_id,
+                decoded_by_id,
+                visiting,
+                expanded,
+            )?;
+        }
+        visiting.pop();
+        expanded.insert(parent.manifest.id.clone());
+        Ok(())
+    }
+
+    let mut visiting = Vec::new();
+    let mut expanded = std::collections::BTreeSet::new();
+    for pkg in &direct_rules {
+        expand(
+            root,
+            runtime,
+            pkg,
+            0,
+            &mut by_id,
+            &mut decoded_by_id,
+            &mut visiting,
+            &mut expanded,
+        )?;
+    }
+
+    let rule_dependencies: Vec<package::Package> = by_id
+        .into_iter()
+        .filter(|(id, _)| !direct_ids.contains(id))
+        .map(|(_, pkg)| pkg)
+        .collect();
+
+    let mut composition: Vec<(&str, &Rules)> = Vec::with_capacity(decoded_by_id.len());
+    for pkg in direct_rules.iter().chain(&rule_dependencies) {
+        let rules = decoded_by_id
+            .get(&pkg.manifest.id)
+            .expect("resolved rules decoded");
+        composition.push((pkg.manifest.id.as_str(), rules));
+    }
+    check_rules_composition(&composition)?;
+    Ok((direct_rules, rule_dependencies))
+}
+
+fn verify_component_rules(
+    root: &Path,
+    runtime: &Description,
+    configured_sources: &[String],
+    direct_rules: &[package::Package],
+    rule_dependencies: &[package::Package],
+    restore: bool,
+) -> Result<()> {
+    if configured_sources.len() != direct_rules.len() {
+        return Err(error("lock-stale"));
+    }
+    if direct_rules.len() + rule_dependencies.len() > MAX_COMPONENT_RULES_TOTAL {
+        return Err(error("package-dependency-limit"));
+    }
+    let mut by_id: BTreeMap<&str, &package::Package> = BTreeMap::new();
+    let mut decoded_by_id: BTreeMap<&str, Rules> = BTreeMap::new();
+    for (source, pkg) in configured_sources.iter().zip(direct_rules) {
+        if source != &pkg.source || pkg.manifest.kind != "rules" {
+            return Err(error("lock-stale"));
+        }
+        if by_id.contains_key(pkg.manifest.id.as_str()) {
+            return Err(error("rules-duplicate"));
+        }
+        if restore {
+            package::restore(root, pkg)?;
+        }
+        let decoded = compatible(runtime, pkg)?;
+        decoded_by_id.insert(pkg.manifest.id.as_str(), decoded);
+        by_id.insert(pkg.manifest.id.as_str(), pkg);
+    }
+    let mut transitive_ids = std::collections::BTreeSet::new();
+    for pkg in rule_dependencies {
+        if pkg.manifest.kind != "rules" || by_id.contains_key(pkg.manifest.id.as_str()) {
+            return Err(error("package-lock-invalid"));
+        }
+        if restore {
+            package::restore(root, pkg)?;
+        }
+        let decoded = compatible(runtime, pkg)?;
+        decoded_by_id.insert(pkg.manifest.id.as_str(), decoded);
+        by_id.insert(pkg.manifest.id.as_str(), pkg);
+        transitive_ids.insert(pkg.manifest.id.as_str());
+    }
+
+    fn verify_graph<'a>(
+        pkg: &'a package::Package,
+        depth: usize,
+        by_id: &BTreeMap<&'a str, &'a package::Package>,
+        visiting: &mut Vec<&'a str>,
+        visited: &mut std::collections::BTreeSet<&'a str>,
+        reachable: &mut std::collections::BTreeSet<&'a str>,
+    ) -> Result<()> {
+        if depth > MAX_RULE_DEP_DEPTH {
+            return Err(error("package-dependency-limit"));
+        }
+        if visited.contains(pkg.manifest.id.as_str()) {
+            return Ok(());
+        }
+        visiting.push(pkg.manifest.id.as_str());
+        for dep in &pkg.manifest.dependencies {
+            if visiting.iter().any(|id| *id == dep.id) {
+                return Err(error("package-dependency-cycle")
+                    .with_subject(&dep.id)
+                    .with_reason(format!("{}->{}", pkg.manifest.id, dep.id)));
+            }
+            if !dependency_source_permitted(&pkg.source, &dep.source) {
+                return Err(error("package-dependency-source").with_subject(&dep.id));
+            }
+            let target = by_id
+                .get(dep.id.as_str())
+                .copied()
+                .ok_or_else(|| error("lock-stale"))?;
+            if target.source != dep.source {
+                return Err(error("lock-stale"));
+            }
+            if !dep.source.starts_with("path:")
+                && target.revision.as_deref() != dep.source.rsplit_once('#').map(|(_, r)| r)
+            {
+                return Err(error("package-lock-invalid"));
+            }
+            check_dependency_version(dep, target)?;
+            reachable.insert(target.manifest.id.as_str());
+            verify_graph(target, depth + 1, by_id, visiting, visited, reachable)?;
+        }
+        visiting.pop();
+        visited.insert(pkg.manifest.id.as_str());
+        Ok(())
+    }
+
+    let mut visiting = Vec::new();
+    let mut visited = std::collections::BTreeSet::new();
+    let mut reachable = std::collections::BTreeSet::new();
+    for pkg in direct_rules {
+        verify_graph(pkg, 0, &by_id, &mut visiting, &mut visited, &mut reachable)?;
+    }
+    if transitive_ids.iter().any(|id| !reachable.contains(id)) {
+        return Err(error("package-lock-invalid"));
+    }
+
+    let mut composition: Vec<(&str, &Rules)> = Vec::with_capacity(decoded_by_id.len());
+    for pkg in direct_rules.iter().chain(rule_dependencies) {
+        let rules = decoded_by_id
+            .get(pkg.manifest.id.as_str())
+            .expect("verified rules decoded");
+        composition.push((pkg.manifest.id.as_str(), rules));
+    }
+    check_rules_composition(&composition)
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LockOptions {
+    pub offline: bool,
+    pub per_platform: bool,
+    pub dry_run: bool,
+    pub allow_escalation: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LockOutcome {
+    pub lock: LockDocument,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<diff::LockDiff>,
+    pub written: bool,
+}
+
+fn read_previous_host_lock(root: &Path) -> Option<Lock> {
+    let meta = std::fs::symlink_metadata(root.join(config::LOCK)).ok()?;
+    if !meta.is_file() || meta.file_type().is_symlink() {
+        return None;
+    }
+    platform_lock::read_document(root)
+        .ok()
+        .and_then(|doc| doc.for_host().ok().cloned())
+}
+
+fn escalation_error(diff: &diff::LockDiff) -> Error {
+    let first = diff
+        .escalations
+        .first()
+        .map(String::as_str)
+        .unwrap_or("lock-update");
+    let mut err = error("permission-escalated")
+        .with_subject(first)
+        .with_reason("allow-escalation-required");
+    if let Some(rest) = first.strip_prefix("component:") {
+        if let Some((component, _)) = rest.split_once(':') {
+            err = err.with_component(component);
+        }
+    } else if let Some(rest) = first.strip_prefix("service:") {
+        if let Some((service, _)) = rest.split_once(':') {
+            err = err.with_service(service);
+        }
+    }
+    err
+}
+
 pub fn lock(root: &Path, offline: bool, per_platform: bool) -> Result<LockDocument> {
-    if offline {
-        return verify_selections(root, false).map(|(_, document)| document);
+    lock_with_options(
+        root,
+        LockOptions {
+            offline,
+            per_platform,
+            dry_run: false,
+            allow_escalation: false,
+        },
+    )
+    .map(|outcome| outcome.lock)
+}
+
+pub fn lock_with_options(root: &Path, options: LockOptions) -> Result<LockOutcome> {
+    if options.offline {
+        return verify_selections(root, false).map(|(_, document)| LockOutcome {
+            lock: document,
+            diff: None,
+            written: false,
+        });
     }
     let config = load(root)?;
     if config.components.is_empty() && config.services.is_empty() {
@@ -870,30 +1217,15 @@ pub fn lock(root: &Path, offline: bool, per_platform: bool) -> Result<LockDocume
         verify_runtime(&runtime).map_err(on_component)?;
         check_target_version(root, &runtime, component.target_version.as_deref())
             .map_err(on_component)?;
-        let mut selected_rules = Vec::new();
-        let mut decoded_rules = Vec::new();
-        for source in &component.rules {
-            let package = package::resolve(root, source, "rules", false).map_err(on_component)?;
-            let decoded = compatible(&runtime.description, &package).map_err(on_component)?;
-            if selected_rules
-                .iter()
-                .any(|p: &package::Package| p.manifest.id == package.manifest.id)
-            {
-                return Err(error("rules-duplicate").with_component(id));
-            }
-            decoded_rules.push((package.manifest.id.clone(), decoded));
-            selected_rules.push(package);
-        }
-        let composition: Vec<(&str, &Rules)> = decoded_rules
-            .iter()
-            .map(|(pack_id, rules)| (pack_id.as_str(), rules))
-            .collect();
-        check_rules_composition(&composition).map_err(on_component)?;
+        let (selected_rules, rule_dependencies) =
+            resolve_component_rules(root, &runtime.description, &component.rules)
+                .map_err(on_component)?;
         components.insert(
             id.clone(),
             ComponentPin {
                 runtime,
                 rules: selected_rules,
+                rule_dependencies,
             },
         );
     }
@@ -920,6 +1252,16 @@ pub fn lock(root: &Path, offline: bool, per_platform: bool) -> Result<LockDocume
     for (id, component) in &mut lock.components {
         make_portable(&mut component.runtime, &config.components[id].runtime)?;
     }
+    if options.dry_run {
+        let previous = read_previous_host_lock(root);
+        let lock_diff = previous.as_ref().map(|prev| diff::diff_locks(prev, &lock));
+        let document = platform_lock::replace(root, lock, options.per_platform)?;
+        return Ok(LockOutcome {
+            lock: document,
+            diff: lock_diff,
+            written: false,
+        });
+    }
     // All writers take the same project lock before reading the previous
     // platform table or publishing a replacement. Readers see one whole file.
     let _guard =
@@ -927,9 +1269,20 @@ pub fn lock(root: &Path, offline: bool, per_platform: bool) -> Result<LockDocume
     if config_digest(&load(root)?) != lock.config_digest {
         return Err(error("lock-config-changed"));
     }
-    let document = platform_lock::replace(root, lock, per_platform)?;
+    let previous = read_previous_host_lock(root);
+    let lock_diff = previous.as_ref().map(|prev| diff::diff_locks(prev, &lock));
+    let document = platform_lock::replace(root, lock, options.per_platform)?;
+    if let Some(ref d) = lock_diff {
+        if d.escalated && !options.allow_escalation {
+            return Err(escalation_error(d));
+        }
+    }
     write_lock(root, &document)?;
-    Ok(document)
+    Ok(LockOutcome {
+        lock: document,
+        diff: lock_diff,
+        written: true,
+    })
 }
 
 fn write_lock(root: &Path, lock: &LockDocument) -> Result<()> {
@@ -1058,29 +1411,15 @@ fn verify_selections(root: &Path, restore: bool) -> Result<(Lock, LockDocument)>
         }
         locate_runtime(root, &component.runtime, &mut pin.runtime, portable)
             .map_err(on_component)?;
-        if component.rules.len() != pin.rules.len() {
-            return Err(error("lock-stale").with_component(id));
-        }
-        let mut seen_ids = std::collections::BTreeSet::new();
-        let mut decoded_rules = Vec::with_capacity(pin.rules.len());
-        for (source, p) in component.rules.iter().zip(&pin.rules) {
-            if source != &p.source || p.manifest.kind != "rules" {
-                return Err(error("lock-stale").with_component(id));
-            }
-            if !seen_ids.insert(p.manifest.id.as_str()) {
-                return Err(error("rules-duplicate").with_component(id));
-            }
-            if restore {
-                package::restore(root, p).map_err(on_component)?;
-            }
-            let decoded = compatible(&pin.runtime.description, p).map_err(on_component)?;
-            decoded_rules.push((p.manifest.id.as_str(), decoded));
-        }
-        let composition: Vec<(&str, &Rules)> = decoded_rules
-            .iter()
-            .map(|(pack_id, rules)| (*pack_id, rules))
-            .collect();
-        check_rules_composition(&composition).map_err(on_component)?;
+        verify_component_rules(
+            root,
+            &pin.runtime.description,
+            &component.rules,
+            &pin.rules,
+            &pin.rule_dependencies,
+            restore,
+        )
+        .map_err(on_component)?;
     }
     Ok((lock, document))
 }
@@ -1181,8 +1520,9 @@ fn evaluate(root: &Path, selected: Option<&str>, export: Option<(&str, &str)>) -
         {
             return Err(error("runtime-description-changed").with_component(id));
         }
-        let packs: Vec<Value> = pin
-            .rules
+        let all_rules: Vec<&package::Package> =
+            pin.rules.iter().chain(&pin.rule_dependencies).collect();
+        let packs: Vec<Value> = all_rules
             .iter()
             .map(|p| {
                 Ok(json!({"id":p.manifest.id,"version":p.manifest.version,"digest":p.digest,"rules":compatible(&current,p).map_err(on_component)?}))
@@ -1218,11 +1558,11 @@ fn evaluate(root: &Path, selected: Option<&str>, export: Option<(&str, &str)>) -
                 .with_component(id)
                 .with_subject(&current.id));
         }
-        if result.facts.len() != pin.rules.len() {
+        if result.facts.len() != all_rules.len() {
             return Err(error("rules-result-missing").with_component(id));
         }
         let mut findings = Vec::new();
-        for package in &pin.rules {
+        for package in all_rules {
             let pack = compatible(&current, package).map_err(on_component)?;
             let facts = result.facts.get(&package.manifest.id).ok_or_else(|| {
                 error("rules-result-missing")
@@ -1459,6 +1799,7 @@ pub fn inspect_packs_status(root: &Path) -> RuntimePacksStatus {
                     let rules = pin
                         .rules
                         .iter()
+                        .chain(&pin.rule_dependencies)
                         .map(|rule| RulesPinSummary {
                             id: rule.manifest.id.clone(),
                             version: rule.manifest.version.clone(),
@@ -1543,6 +1884,11 @@ pub fn status(root: &Path) -> Value {
                     "bindingApis": p.runtime.description.binding_apis,
                 })),
                 "rules": pinned.map(|p| p.rules.iter().map(|r| json!({
+                    "id": r.manifest.id,
+                    "version": r.manifest.version,
+                    "digest": r.digest,
+                })).collect::<Vec<_>>()),
+                "ruleDependencies": pinned.map(|p| p.rule_dependencies.iter().map(|r| json!({
                     "id": r.manifest.id,
                     "version": r.manifest.version,
                     "digest": r.digest,

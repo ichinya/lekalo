@@ -64,6 +64,12 @@ pub enum Command {
         /// Add this host's OS and architecture to a shared platform lock.
         #[arg(long, conflicts_with = "offline")]
         platform: bool,
+        /// Preview the resolved lock and dependency/permission diff without writing lekalo.runtime.lock.
+        #[arg(long, conflicts_with = "offline")]
+        dry_run: bool,
+        /// Permit lock updates that widen runtime capabilities, operations, or transitive dependencies.
+        #[arg(long, conflicts_with = "offline")]
+        allow_escalation: bool,
         #[arg(long, default_value = ".")]
         project: PathBuf,
     },
@@ -185,9 +191,30 @@ pub fn run(command: Command, json_output: bool) -> u8 {
         ),
         Command::Status { .. } => unreachable!(),
         Command::Lock {
-            offline, platform, ..
-        } => runtime::lock(&root, offline, platform)
-            .map(|lock| json!({"status":"valid","lock":lock})),
+            offline,
+            platform,
+            dry_run,
+            allow_escalation,
+            ..
+        } => runtime::lock_with_options(
+            &root,
+            runtime::LockOptions {
+                offline,
+                per_platform: platform,
+                dry_run,
+                allow_escalation,
+            },
+        )
+        .map(|outcome| {
+            let mut report = json!({"status":"valid","lock":outcome.lock});
+            if let Some(diff) = outcome.diff {
+                report["diff"] = serde_json::to_value(diff).expect("lock diff serializes");
+            }
+            if dry_run {
+                report["dryRun"] = json!(true);
+            }
+            report
+        }),
         Command::Export {
             component,
             package,
