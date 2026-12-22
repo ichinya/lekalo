@@ -21,7 +21,33 @@ pub struct Compatibility {
     pub bindings: Vec<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PackageDependency {
+    pub id: String,
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PlatformAsset {
+    pub url: String,
+    pub sha256: String,
+    pub path: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PinnedAsset {
+    pub platform: String,
+    pub url: String,
+    pub path: String,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     pub schema: String,
@@ -31,6 +57,12 @@ pub struct Manifest {
     /// Directory mounts for independently pinned library packages.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub libraries: BTreeMap<String, String>,
+    /// Package-to-package dependencies on other rules packs (issue #239).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dependencies: Vec<PackageDependency>,
+    /// Platform-specific prebuilt release assets pinned by SHA-256 (issue #239).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub assets: BTreeMap<String, PlatformAsset>,
     pub files: Vec<String>,
     #[serde(default)]
     pub command: Vec<String>,
@@ -51,6 +83,9 @@ pub struct Package {
     pub files: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dependencies: BTreeMap<String, Package>,
+    /// Pinned release asset selected for the host platform, when `manifest.assets` is declared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<PinnedAsset>,
 }
 
 fn home_path() -> Result<PathBuf> {
@@ -120,6 +155,46 @@ fn manifest(bytes: &[u8], kind: &str) -> Result<Manifest> {
             .len()
             != m.files.len()
     {
+        return Err(error("package-manifest-invalid"));
+    }
+    if !m.dependencies.is_empty()
+        && (kind != "rules"
+            || m.dependencies.len() > 16
+            || m.dependencies.iter().any(|dep| {
+                !config::token(&dep.id)
+                    || !dependency_source_valid(&dep.source)
+                    || dep.version.as_ref().is_some_and(|v| {
+                        v.is_empty() || v.len() > 128 || semver::VersionReq::parse(v).is_err()
+                    })
+            })
+            || m.dependencies
+                .iter()
+                .map(|dep| dep.id.as_str())
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                != m.dependencies.len())
+    {
+        return Err(error("package-manifest-invalid"));
+    }
+    if !m.assets.is_empty() {
+        if kind != "runtime"
+            || m.assets.len() > 16
+            || m.assets.iter().any(|(platform, asset)| {
+                !super::platform_lock::platform_key(platform)
+                    || !asset_url_valid(&asset.url)
+                    || !crate::target_protocol::wire::is_sha256_digest(&asset.sha256)
+                    || !config::relative(&asset.path)
+                    || asset.path == "lekalo.package.json"
+                    || asset.path.split('/').any(|seg| seg.starts_with('.'))
+                    || m.files.iter().any(|f| f == &asset.path)
+                    || m.libraries
+                        .keys()
+                        .any(|mount| asset.path.split('/').next() == Some(mount.as_str()))
+            })
+        {
+            return Err(error("package-manifest-invalid"));
+        }
+    } else if m.command.iter().any(|arg| arg == "$asset") {
         return Err(error("package-manifest-invalid"));
     }
     if let Some(compatibility) = &m.compatibility {
@@ -201,6 +276,141 @@ fn git(directory: &Path, args: Vec<String>) -> Result<Vec<u8>> {
         return Err(error("package-fetch-failed"));
     }
     Ok(r.stdout)
+}
+
+fn dependency_source_valid(source: &str) -> bool {
+    if source.is_empty() || source.len() > 2048 || source.chars().any(char::is_control) {
+        return false;
+    }
+    if let Some(path) = source.strip_prefix("path:") {
+        return !path.is_empty() && !path.contains('\0');
+    }
+    coordinate(source).is_ok()
+        && source
+            .rsplit_once('#')
+            .is_some_and(|(_, rev)| rev.len() == 40 && rev.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn asset_url_valid(url: &str) -> bool {
+    if url.is_empty() || url.len() > 2048 || url.chars().any(char::is_control) || url.contains('@')
+    {
+        return false;
+    }
+    if let Some(rest) = url.strip_prefix("https://") {
+        !rest.is_empty() && !rest.starts_with('/')
+    } else if let Some(rest) = url.strip_prefix("file://") {
+        !rest.is_empty()
+    } else {
+        false
+    }
+}
+
+fn decode_percent_utf8(input: &str) -> Result<String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return Err(error("asset-url-invalid"));
+            }
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3])
+                .map_err(|_| error("asset-url-invalid"))?;
+            let val = u8::from_str_radix(hex, 16).map_err(|_| error("asset-url-invalid"))?;
+            if val == 0 {
+                return Err(error("asset-url-invalid"));
+            }
+            out.push(val);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|_| error("asset-url-invalid"))
+}
+
+fn file_url_to_path(url: &str) -> Result<PathBuf> {
+    let rest = url
+        .strip_prefix("file://")
+        .ok_or_else(|| error("asset-url-invalid"))?;
+    let raw_path = rest.strip_prefix("localhost").unwrap_or(rest);
+    if !raw_path.starts_with('/') {
+        return Err(error("asset-url-invalid"));
+    }
+    let decoded = decode_percent_utf8(raw_path)?;
+    #[cfg(windows)]
+    {
+        let stripped = decoded.strip_prefix('/').unwrap_or(&decoded);
+        if stripped.as_bytes().get(1) == Some(&b':') {
+            return Ok(PathBuf::from(stripped));
+        }
+    }
+    Ok(PathBuf::from(decoded))
+}
+
+const ASSET_LIMIT: usize = 32 * 1024 * 1024;
+
+fn fetch_asset(url: &str, platform: &str) -> Result<Vec<u8>> {
+    if url.starts_with("file://") {
+        let path = file_url_to_path(url)?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| error("asset-fetch-failed").with_subject(platform))?;
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or_else(|| error("asset-fetch-failed").with_subject(platform))?;
+        if !config::relative(name) {
+            return Err(error("asset-url-invalid").with_subject(platform));
+        }
+        return crate::project_fs::Fs::open(parent)
+            .map_err(|_| error("asset-fetch-failed").with_subject(platform))?
+            .read_file_opt("", name, ASSET_LIMIT)
+            .map_err(|_| error("asset-fetch-failed").with_subject(platform))?
+            .ok_or_else(|| error("asset-fetch-failed").with_subject(platform));
+    }
+    if url.starts_with("https://") {
+        use crate::target_protocol::transport::{self, AdapterCommand, TransportLimits};
+        let cwd = std::env::temp_dir();
+        let response = transport::run(
+            &AdapterCommand {
+                program: "curl".into(),
+                args: vec![
+                    "--fail".into(),
+                    "--silent".into(),
+                    "--show-error".into(),
+                    "--location".into(),
+                    "--max-redirs".into(),
+                    "5".into(),
+                    "--proto".into(),
+                    "=https".into(),
+                    "--proto-redir".into(),
+                    "=https".into(),
+                    "--max-filesize".into(),
+                    ASSET_LIMIT.to_string(),
+                    "--".into(),
+                    url.to_owned(),
+                ],
+            },
+            b"",
+            &TransportLimits {
+                timeout_ms: 120_000,
+                max_output_bytes: ASSET_LIMIT,
+                ..Default::default()
+            },
+            &cwd,
+            false,
+            None,
+            &[],
+        )
+        .map_err(|_| error("asset-fetch-failed").with_subject(platform))?;
+        if response.exit_code != 0 {
+            return Err(error("asset-fetch-failed").with_subject(platform));
+        }
+        return Ok(response.stdout);
+    }
+    Err(error("asset-url-invalid").with_subject(platform))
 }
 
 fn coordinate(source: &str) -> Result<(String, String)> {
@@ -403,6 +613,36 @@ fn resolve_inner(
         }
         dependencies.insert(mount.clone(), dep);
     }
+    let mut pinned_asset = None;
+    if kind == "runtime" && !m.assets.is_empty() {
+        let platform = super::platform_lock::host();
+        let spec = m.assets.get(&platform).ok_or_else(|| {
+            super::Error::version("asset-platform-unavailable").with_subject(&platform)
+        })?;
+        if spec.url.starts_with("file://")
+            && !(source.starts_with("git+file:") || source.starts_with("path:"))
+        {
+            return Err(error("package-asset-source").with_subject(&platform));
+        }
+        if offline {
+            return Err(error("offline-package-missing"));
+        }
+        let bytes = fetch_asset(&spec.url, &platform)?;
+        if digest(&bytes) != spec.sha256 {
+            return Err(error("asset-digest-mismatch").with_subject(&platform));
+        }
+        total += bytes.len();
+        if total > 128 * 1024 * 1024 || content.len() >= 256 {
+            return Err(error("package-size-limit"));
+        }
+        content.insert(spec.path.clone(), bytes);
+        pinned_asset = Some(PinnedAsset {
+            platform,
+            url: spec.url.clone(),
+            path: spec.path.clone(),
+            sha256: spec.sha256.clone(),
+        });
+    }
     let files: BTreeMap<_, _> = content
         .iter()
         .map(|(p, b)| (p.clone(), digest(b)))
@@ -415,6 +655,7 @@ fn resolve_inner(
         dependencies,
         digest: hash,
         files,
+        asset: pinned_asset,
     };
     let destination = root(&p)?;
     if !destination.exists() {
@@ -463,7 +704,7 @@ pub fn restore(project: &Path, p: &Package) -> Result<()> {
         format!("{base}#{rev}")
     };
     let loaded = resolve(project, &source, &p.manifest.kind, false)?;
-    if loaded.digest != p.digest || loaded.revision != p.revision {
+    if loaded.digest != p.digest || loaded.revision != p.revision || loaded.asset != p.asset {
         return Err(error("package-changed"));
     }
     verify(p)
@@ -511,6 +752,27 @@ fn verify_inventory(
     let mut expected: std::collections::BTreeSet<String> =
         p.manifest.files.iter().cloned().collect();
     expected.insert("lekalo.package.json".into());
+    if !p.manifest.assets.is_empty() {
+        let asset = p
+            .asset
+            .as_ref()
+            .ok_or_else(|| error("package-lock-invalid"))?;
+        let declared = p
+            .manifest
+            .assets
+            .get(&asset.platform)
+            .ok_or_else(|| error("package-lock-invalid"))?;
+        if declared.url != asset.url
+            || declared.path != asset.path
+            || declared.sha256 != asset.sha256
+            || p.files.get(&asset.path) != Some(&asset.sha256)
+            || !expected.insert(asset.path.clone())
+        {
+            return Err(error("package-lock-invalid"));
+        }
+    } else if p.asset.is_some() {
+        return Err(error("package-lock-invalid"));
+    }
     for (mount, dep) in &p.dependencies {
         if p.manifest.libraries[mount] != dep.source
             || dep.manifest.kind != "library"
@@ -537,4 +799,154 @@ fn verify_inventory(
         return Err(error("package-lock-invalid"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn manifest_validates_rules_dependencies_and_runtime_assets_strictly() {
+        let sha = format!("sha256:{}", "a".repeat(64));
+        let commit = "b".repeat(40);
+
+        // Valid rules manifest with dependencies.
+        let valid_rules = serde_json::to_vec(&json!({
+            "schema": "lekalo/package/v1",
+            "id": "app-rules",
+            "version": "1.0.0",
+            "kind": "rules",
+            "files": ["rules.json"],
+            "rules": "rules.json",
+            "dependencies": [
+                {"id": "base-rules", "source": format!("gh/example/base#{commit}"), "version": ">=1.0.0, <2.0.0"}
+            ]
+        }))
+        .unwrap();
+        assert!(manifest(&valid_rules, "rules").is_ok());
+
+        // Reject unpinned Git ref in rules dependency.
+        let unpinned = serde_json::to_vec(&json!({
+            "schema": "lekalo/package/v1",
+            "id": "app-rules",
+            "version": "1.0.0",
+            "kind": "rules",
+            "files": ["rules.json"],
+            "rules": "rules.json",
+            "dependencies": [
+                {"id": "base-rules", "source": "gh/example/base#main"}
+            ]
+        }))
+        .unwrap();
+        assert!(manifest(&unpinned, "rules").is_err());
+
+        // Reject duplicate dependency ids.
+        let dup_deps = serde_json::to_vec(&json!({
+            "schema": "lekalo/package/v1",
+            "id": "app-rules",
+            "version": "1.0.0",
+            "kind": "rules",
+            "files": ["rules.json"],
+            "rules": "rules.json",
+            "dependencies": [
+                {"id": "base-rules", "source": "path:base-a"},
+                {"id": "base-rules", "source": "path:base-b"}
+            ]
+        }))
+        .unwrap();
+        assert!(manifest(&dup_deps, "rules").is_err());
+
+        // Reject dependencies on runtime packages.
+        let runtime_with_deps = serde_json::to_vec(&json!({
+            "schema": "lekalo/package/v1",
+            "id": "demo-rt",
+            "version": "1.0.0",
+            "kind": "runtime",
+            "files": ["main.mjs"],
+            "command": ["node", "main.mjs"],
+            "dependencies": [{"id": "base-rules", "source": "path:base"}]
+        }))
+        .unwrap();
+        assert!(manifest(&runtime_with_deps, "runtime").is_err());
+
+        // Valid runtime manifest with platform assets and $asset placeholder.
+        let valid_assets = serde_json::to_vec(&json!({
+            "schema": "lekalo/package/v1",
+            "id": "demo-rt",
+            "version": "1.0.0",
+            "kind": "runtime",
+            "files": ["README.md"],
+            "assets": {
+                "linux-x86_64": {
+                    "url": "https://github.com/example/rt/releases/download/v1.0.0/rt-linux",
+                    "sha256": sha,
+                    "path": "bin/rt"
+                }
+            },
+            "command": ["$asset"]
+        }))
+        .unwrap();
+        assert!(manifest(&valid_assets, "runtime").is_ok());
+
+        // Reject $asset command when assets map is empty.
+        let orphan_placeholder = serde_json::to_vec(&json!({
+            "schema": "lekalo/package/v1",
+            "id": "demo-rt",
+            "version": "1.0.0",
+            "kind": "runtime",
+            "files": ["README.md"],
+            "command": ["$asset"]
+        }))
+        .unwrap();
+        assert!(manifest(&orphan_placeholder, "runtime").is_err());
+
+        // Reject colliding asset path and embedded credentials in URL.
+        let colliding_path = serde_json::to_vec(&json!({
+            "schema": "lekalo/package/v1",
+            "id": "demo-rt",
+            "version": "1.0.0",
+            "kind": "runtime",
+            "files": ["bin/rt"],
+            "assets": {
+                "linux-x86_64": {
+                    "url": "https://github.com/example/rt/releases/download/v1.0.0/rt-linux",
+                    "sha256": sha,
+                    "path": "bin/rt"
+                }
+            },
+            "command": ["$asset"]
+        }))
+        .unwrap();
+        assert!(manifest(&colliding_path, "runtime").is_err());
+
+        let cred_url = serde_json::to_vec(&json!({
+            "schema": "lekalo/package/v1",
+            "id": "demo-rt",
+            "version": "1.0.0",
+            "kind": "runtime",
+            "files": ["README.md"],
+            "assets": {
+                "linux-x86_64": {
+                    "url": "https://user:pass@github.com/example/rt/bin",
+                    "sha256": sha,
+                    "path": "bin/rt"
+                }
+            },
+            "command": ["$asset"]
+        }))
+        .unwrap();
+        assert!(manifest(&cred_url, "runtime").is_err());
+    }
+
+    #[test]
+    fn file_url_conversion_decodes_spaces_and_rejects_invalid_urls() {
+        assert_eq!(
+            file_url_to_path("file:///tmp/my%20dir/bin").unwrap(),
+            PathBuf::from("/tmp/my dir/bin")
+        );
+        assert!(file_url_to_path("file://relative/path").is_err());
+        assert!(file_url_to_path("file:///tmp/a%00b").is_err());
+        assert!(file_url_to_path("https://example.com/a").is_err());
+    }
 }

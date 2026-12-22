@@ -2383,7 +2383,7 @@
       "kind": "command",
       "command": "runtime lock",
       "usage": "lekalo runtime lock [OPTIONS]",
-      "helpDigest": "sha256:50f4f7b35cbad51276e6e69549390f34cb04daaaae0b027bb1fe5c5327ea28d1",
+      "helpDigest": "sha256:af1440643f02bad343f4b8a0659be0d88304a4f2adab915de5b91503ae16f52a",
       "summary": "Resolve sources, negotiate APIs, and pin the selected composition",
       "leaf": true,
       "owner": "docs/external-runtimes.md",
@@ -4037,7 +4037,7 @@
       "id": "contract:contracts/external-runtime.schema.v1.json",
       "kind": "contract",
       "source": "contracts/external-runtime.schema.v1.json",
-      "sourceDigest": "sha256:7a880353da488183fda66d81b71461aaadc9cb8138a39602e738588929382e70",
+      "sourceDigest": "sha256:0e17dcfd02c7b71323357205ac449234d30664e7878a860e4a1dbaef0197d96f",
       "owner": "docs/external-runtimes.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
@@ -5316,6 +5316,15 @@
       "kind": "contract",
       "source": "contracts/runtime-platform-lock.schema.v1.3.1.json",
       "sourceDigest": "sha256:cbacdf1ae011b0a5619e687d6d869f0859bd867e2d1ad193bfc2f1adf27dfb3c",
+      "owner": "docs/external-runtimes.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
+      "id": "contract:contracts/runtime-platform-lock.schema.v1.3.8.json",
+      "kind": "contract",
+      "source": "contracts/runtime-platform-lock.schema.v1.3.8.json",
+      "sourceDigest": "sha256:030224d9257a83b27103bce66db1b9edab006a15243c20bf36a1f8037bebeabb",
       "owner": "docs/external-runtimes.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"

@@ -640,19 +640,28 @@ fn inspect_workspace(selector: &str) -> Result<Value> {
 }
 
 fn runtime_inventory(lock: &runtime::Lock) -> Value {
-    let components: BTreeMap<_, _> =
-        lock.components
-            .iter()
-            .map(|(id, pin)| {
-                let rules: Vec<_> = pin.rules.iter().map(|rule| json!({
-            "id":rule.manifest.id, "version":rule.manifest.version, "digest":rule.digest
-        })).collect();
-                (
-                    id,
-                    json!({"runtime":runtime_pin(&pin.runtime), "rules":rules}),
-                )
-            })
-            .collect();
+    let components: BTreeMap<_, _> = lock
+        .components
+        .iter()
+        .map(|(id, pin)| {
+            let rules: Vec<_> = pin
+                .rules
+                .iter()
+                .chain(&pin.rule_dependencies)
+                .map(|rule| {
+                    json!({
+                        "id": rule.manifest.id,
+                        "version": rule.manifest.version,
+                        "digest": rule.digest
+                    })
+                })
+                .collect();
+            (
+                id,
+                json!({"runtime":runtime_pin(&pin.runtime), "rules":rules}),
+            )
+        })
+        .collect();
     let services: BTreeMap<_, _> = lock
         .services
         .iter()

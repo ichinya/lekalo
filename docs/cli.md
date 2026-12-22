@@ -559,6 +559,11 @@ Status: **Implemented** command handlers for product 1.3.8. Handler existence do
 | `lekalo transport` | `lekalo transport [OPTIONS] <COMMAND>` | [reference](transport-http.md) |
 | `lekalo transport diff` | `lekalo transport diff [OPTIONS] <BASE> <CANDIDATE>` | [reference](transport-http.md) |
 | `lekalo transport inspect` | `lekalo transport inspect [OPTIONS] --endpoint <SYMBOL> <PATH>` | [reference](transport-http.md) |
+| `lekalo transport mcp` | `lekalo transport mcp [OPTIONS] <COMMAND>` | [reference](transport-mcp.md) |
+| `lekalo transport mcp diff` | `lekalo transport mcp diff [OPTIONS] <BASE> <CANDIDATE>` | [reference](transport-mcp.md) |
+| `lekalo transport mcp impact` | `lekalo transport mcp impact [OPTIONS] <BASE> <CANDIDATE>` | [reference](transport-mcp.md) |
+| `lekalo transport mcp inspect` | `lekalo transport mcp inspect [OPTIONS] --server <SERVER> --tool <TOOL> <PATH>` | [reference](transport-mcp.md) |
+| `lekalo transport mcp validate` | `lekalo transport mcp validate [OPTIONS] <PATH>` | [reference](transport-mcp.md) |
 | `lekalo transport project` | `lekalo transport project [OPTIONS] --namespace <NAMESPACE> <PATH>` | [reference](transport-http.md) |
 | `lekalo transport validate` | `lekalo transport validate [OPTIONS] <PATH>` | [reference](transport-http.md) |
 | `lekalo update` | `lekalo update [OPTIONS]` | [reference](lockfile.md) |

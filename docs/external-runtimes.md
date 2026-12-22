@@ -88,11 +88,33 @@ lekalo runtime restore
 lekalo runtime check
 ```
 
-The [v3 table](../contracts/runtime-platform-lock.schema.v1.3.1.json) keys rows
+The [v3 table](../contracts/runtime-platform-lock.schema.v1.3.8.json) (successor
+to [v1.3.1](../contracts/runtime-platform-lock.schema.v1.3.1.json)) keys rows
 by OS and architecture, for example `linux-x86_64`, `windows-x86_64` and
 `macos-aarch64`. `check`, `restore`, `validate` and `lock --offline` verify the
 current host's row. A missing row returns `lock-platform-unavailable`. An
 ordinary online `runtime lock` also preserves existing platform rows.
+
+### Lock update diff and escalation gate
+
+When `lekalo.runtime.lock` already exists, `lekalo runtime lock` computes a
+canonical graph diff across components, services, transitive rules packs,
+mounted libraries, platform release assets, advertised runtime operations,
+capabilities, and binding APIs.
+
+- Run `lekalo --json runtime lock --dry-run` to preview the resolved lock and
+  its `diff` (including `escalated` and `escalations`) without modifying
+  `lekalo.runtime.lock`.
+- If an update widens any existing component or service's trust surface —
+  adding runtime `operations`, `capabilities`, `binding_apis`, mounted
+  `libraries`, a new platform `asset` or changed asset host origin, or adding
+  new transitive rules `dependencies`, `requires` capabilities, or `bindings` —
+  `lekalo runtime lock` refuses with `runtime.refused`
+  (`detail: "permission-escalated"`) and preserves the prior lock intact.
+- Confirm a reviewed widening explicitly with
+  `lekalo runtime lock --allow-escalation`. Non-widening updates (such as patch
+  revisions with unchanged capabilities and dependencies) succeed without
+  `--allow-escalation`.
 
 A platform lock describes one configuration and package composition. If either
 changes, regenerate the table from the new composition on each supported
@@ -360,3 +382,74 @@ A package may mount pure data or code libraries using
 The library declares `"kind": "library"` with its files at its root. The host
 pins and verifies the whole graph and mounts the reviewed files under the named
 directory in the sandbox. Remote packages can only reference remote libraries.
+
+### Package-to-package rules dependencies
+
+A `kind: "rules"` package may declare transitive dependencies on other
+`kind: "rules"` packages via `"dependencies"`:
+
+```json
+{
+  "schema": "lekalo/package/v1",
+  "id": "service-rules",
+  "version": "1.0.0",
+  "kind": "rules",
+  "files": ["rules.json"],
+  "rules": "rules.json",
+  "dependencies": [
+    {
+      "id": "http-base-rules",
+      "source": "gh/example/http-base-rules#<40-hex-commit>",
+      "version": ">=1.0.0, <2.0.0"
+    }
+  ]
+}
+```
+
+- Git dependency coordinates must pin an exact 40-hex commit SHA; remote
+  packages cannot reference local `path:` or `git+file://` dependencies
+  (`package-dependency-source`).
+- Resolver verifies expected `id` (`package-dependency-identity`), optional
+  semver `version` range (`package-dependency-version`, exit 5), acyclic graph
+  closure (`package-dependency-cycle`), diamond digest agreement
+  (`rules-dependency-conflict`, exit 5), runtime compatibility, and
+  non-overlapping capability bindings across the full resolved graph.
+- Transitive rules packages are pinned in `ComponentPin.rule_dependencies` in
+  `lekalo.runtime.lock`, restored by `lekalo runtime restore`, verified offline
+  before execution (tampering any transitive dependency fails with
+  `package-changed`), and evaluated alongside direct rules during
+  `lekalo runtime check`.
+
+### Platform release assets
+
+A `kind: "runtime"` package may declare per-platform prebuilt release artifacts
+in `"assets"`, keyed by `{os}-{arch}` (for example `linux-x86_64`,
+`windows-x86_64`, `macos-aarch64`), each pinning an exact `sha256` digest and
+target relative `path`:
+
+```json
+{
+  "schema": "lekalo/package/v1",
+  "id": "example-zen",
+  "version": "1.0.0",
+  "kind": "runtime",
+  "files": ["README.md"],
+  "assets": {
+    "linux-x86_64": {
+      "url": "https://github.com/example/lekalo-zen/releases/download/v1.0.0/lekalo-zen-linux-x86_64",
+      "sha256": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "path": "bin/lekalo-zen"
+    }
+  },
+  "command": ["$asset"]
+}
+```
+
+- The resolver selects the current host's platform entry (refusing with
+  `asset-platform-unavailable`, exit 5, if absent), fetches bounded bytes
+  (up to 32 MiB over `https://`, or `file://` for local packages only), and
+  verifies exact `sha256` equality (`asset-digest-mismatch`) before staging the
+  artifact into the immutable package cache.
+- `"$asset"` in `command` resolves to the selected platform asset's staged
+  `path` so one manifest works cleanly across Unix and Windows (`.exe`)
+  executables and across `lekalo runtime lock --platform` rows.
