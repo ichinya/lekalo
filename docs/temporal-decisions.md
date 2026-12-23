@@ -86,7 +86,10 @@ pinned revisions over a frozen scenario corpus.
    using explicit frozen `replayMaterial` (`frozenInputs`, `dependencyVersions`,
    `executableSemanticsVersion`). If `replayMaterial` is absent or marked
    `partial`, replay fails closed (`replay-material-missing`) and never claims
-   success.
+   success. Even if all comparison fields match, a different decision-set
+   digest is a recalculation, not historical replay: status `diverged`, exit
+   code 1, and `decisionSetDigestMatch: false`. Historical reproduction
+   requires the exact pinned digest.
 
 ### Privacy and Persistence Boundary (Invoice Example)
 
@@ -95,6 +98,24 @@ pinned revisions over a frozen scenario corpus.
   (`includeInReplayProjection: true` and not `pii`/`restricted`) and lists every
   omitted field in `omittedFields`. An integrity digest never authorizes
   retaining or exporting private data.
+- `--include-replay-material` freezes only the same allowlisted input facts.
+  Any supplied value omitted by the privacy/allowlist policy, or operational
+  fault input not representable by the replay contract, forces
+  `replayMaterial.completeness: "partial"`. Missing material is never
+  reconstructed from live state or silently treated as complete.
+- To explicitly retain PII/restricted replay-allowlisted facts, an authorized
+  caller may additionally pass `--include-private-replay-material` with
+  `--retention-policy <PRIVATE_POLICY>` and a new `--output <FILE>`. The
+  ordinary projection remains unchanged; undeclared or non-allowlisted facts
+  are still not frozen. The private snapshot must not be shared as diagnostic
+  output. The CLI disallows `--json` for this option and creates a new file
+  (owner-only permissions on Unix); the caller must select a private directory,
+  enforce access/retention policy and protect the artifact on every platform.
+  Application callers use `SnapshotOptions::include_private_replay_material`
+  with explicit `retention_policy`; the boolean and label do not confer actual
+  authority. Existing snapshots are not automatically sanitized. Decision
+  evidence itself (including outcome, diagnostics and record references) may
+  carry sensitive data and must be reviewed separately.
 - For an invoice, the application owns storing the invoice record and its
   decision snapshot together in one atomic transaction (`atomicityRequired: true`).
   Lekalo requires no storage backend and never mutates canonical Model,
@@ -129,7 +150,7 @@ one frozen scenario corpus:
 - `lekalo temporal evaluate <SET> --input <FILE>` — evaluate a temporal decision
   set under explicit `effectiveAt`, `executedAt`, and inputs in the
   deterministic reference profile.
-- `lekalo temporal snapshot <SET> --input <FILE> --record-kind <KIND> --record-id <ID> [--association <LABEL>] [--include-replay-material] [--output <FILE>]` — create a portable immutable snapshot separated from pure evaluation.
+- `lekalo temporal snapshot <SET> --input <FILE> --record-kind <KIND> --record-id <ID> [--association <LABEL>] [--include-replay-material] [--include-private-replay-material --retention-policy <PRIVATE_POLICY> --output <NEW_FILE>] [--output <FILE>]` — create a portable immutable snapshot separated from pure evaluation.
 - `lekalo temporal snapshot-verify <SNAPSHOT>` — verify snapshot canonical
   `integrityDigest`, `snapshotId`, and portability limits.
 - `lekalo temporal replay <SET> --snapshot <SNAPSHOT>` — replay a snapshot using
