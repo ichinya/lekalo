@@ -505,7 +505,10 @@ mod tests {
         let partial = create_snapshot(&set, &eval, &input, &opts_replay).unwrap();
         let material = partial.replay_material.as_ref().unwrap();
         assert_eq!(material.completeness, ReplayCompleteness::Partial);
-        assert!(!material.frozen_inputs.subject.contains_key("customer_email"));
+        assert!(!material
+            .frozen_inputs
+            .subject
+            .contains_key("customer_email"));
         let verified_partial = verify_snapshot(&partial).unwrap();
         assert!(!verified_partial.has_complete_replay_material);
         assert_eq!(
@@ -521,7 +524,10 @@ mod tests {
         let snap_replay = create_snapshot(&set, &eval, &input, &opts_replay).unwrap();
         let material = snap_replay.replay_material.as_ref().unwrap();
         assert_eq!(material.completeness, ReplayCompleteness::Complete);
-        assert!(material.frozen_inputs.subject.contains_key("customer_email"));
+        assert!(material
+            .frozen_inputs
+            .subject
+            .contains_key("customer_email"));
         assert!(!snap_replay
             .input_fact_projection
             .projected_facts
@@ -580,7 +586,9 @@ mod tests {
         let mut input = ev_de_input("2026-03-10T10:00:00Z");
         let mut field = set.inputs.subject["customer_email"].clone();
         field.privacy = PrivacyClass::Restricted;
-        set.inputs.context.insert("secret".to_owned(), field.clone());
+        set.inputs
+            .context
+            .insert("secret".to_owned(), field.clone());
         field.include_in_replay_projection = false;
         set.inputs.context.insert("denied".to_owned(), field);
         input.context.insert(
@@ -614,10 +622,9 @@ mod tests {
 
         // Even complete allowlisted data cannot reconstruct the fault map.
         input.context.remove("denied");
-        input.operational_faults.insert(
-            "pricing.ev_2026".to_owned(),
-            "fixture fault".to_owned(),
-        );
+        input
+            .operational_faults
+            .insert("pricing.ev_2026".to_owned(), "fixture fault".to_owned());
         let fault_eval = evaluate_decision_set(&set, &input).unwrap();
         let fault = create_snapshot(&set, &fault_eval, &input, &opts).unwrap();
         assert_eq!(

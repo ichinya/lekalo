@@ -2845,7 +2845,7 @@
       "kind": "command",
       "command": "temporal snapshot",
       "usage": "lekalo temporal snapshot [OPTIONS] --input <FILE> --record-kind <KIND> --record-id <ID> <SET>",
-      "helpDigest": "sha256:27cd2260b39a6d2e802186239e74f22d64eddc38d0e56d7a6180f3466f24fb67",
+      "helpDigest": "sha256:446e94a6702de85ffb183be12c9f7189f88930e49c68c33951ee073c216b93d2",
       "summary": "Create a portable immutable decision snapshot separated from pure evaluation, with explicit allowlist input projection and optional replay material",
       "leaf": true,
       "owner": "docs/temporal-decisions.md",
