@@ -283,6 +283,45 @@ binding to read direct, literal routes in `web.php` or `routes/web.php` relative
 to the component. An independent runtime can derive the same facts from its own
 language. Changing the selected contract package changes its digest.
 
+### Framework packages and legacy adapters
+
+The Hono, Zod, Drizzle and FastAPI packages publish `kind: rules` manifests
+and compatible reader bindings for `lekalo runtime check`. Select framework
+packages per component in `lekalo.yaml`; the host pins their rule documents
+and the selected runtime, checks advertised capability/binding compatibility
+and validates reported facts against their schemas. A component with
+`rules: []` does not select or run any of the framework checks. These bounded
+source-reader contracts cover only their documented static subset, not
+execution of application or framework code.
+
+The legacy `lekalo scan`, `generate` and target-protocol framework implementations
+are separate. Success of portable checks or independent package ownership
+does not imply these legacy adapters no longer have build-time dependencies.
+A rules manifest cannot supply executable commands or choose a service.
+Any future executable framework extractor needs an explicitly selected and
+independently locked component service, a narrow versioned evidence operation
+with digest-verified source input, and fail-closed compatibility, conflict and
+output validation. The rule package itself must not select or execute
+arbitrary project plug-ins.
+
+Remaining legacy-provider migration (not a current config format):
+
+- Bind a capability and binding API to a separately selected runtime service
+  at component scope. Pin the service manifest, executable, protocol and
+  compatibility in the lock, and require explicit permission escalation when
+  adding executable authority. A rules package can declare required facts but
+  cannot install or choose the service.
+- Define a narrow evidence extraction operation carrying bounded, digest-verified
+  source snapshots and selected data-only rule descriptors. The host checks
+  request correlation, package identity, output schemas, coverage/completeness
+  and provenance. Missing, stale, incompatible or ambiguous providers must
+  refuse; partial facts must not be interpreted as a complete scan.
+- Keep existing legacy generation and observed-validation paths until exact
+  output and negative-control parity are demonstrated. Qualify an unmodified
+  host with an independently installed provider, an absent-provider neutral
+  runtime, invalid and conflicting providers, multiple languages and components,
+  lock/restore offline, and confinement on supported platforms.
+
 ## Independent projects in a workspace
 
 Use [`doctor --workspace`](doctor.md#workspace-diagnostics) to inspect the child

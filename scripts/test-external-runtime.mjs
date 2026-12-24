@@ -708,6 +708,71 @@ process.stdout.write(JSON.stringify({protocol: request.protocol, request_id: req
   assert.deepEqual(readFileSync(lockPath), priorLock, 'conflicting composition preserves prior lock');
 });
 
+test('real portable framework packs select independently without legacy target bundle (#197)', (t) => {
+  const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-real-packs-'));
+  t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  const project = join(scratch, 'project'), cache = join(scratch, 'cache');
+  for (const name of ['ts', 'py', 'neutral']) mkdirSync(join(project, name), {recursive: true});
+  const ts = 'path:' + externalRoot('lekalo-typescript'), py = 'path:' + externalRoot('lekalo-python');
+  const pack = name => 'path:' + externalRoot(name);
+  const names = ['lekalo-typescript-hono', 'lekalo-typescript-zod', 'lekalo-typescript-drizzle'];
+  const files = {
+    'ts/index.ts': "import {Hono} from 'hono';\nconst app = new Hono();\napp.get('/health', c => c.text('ok'));\n",
+    'ts/schema.ts': "import {z} from 'zod';\nexport const MySchema = z.object({name:z.string()});\n",
+    'ts/table.ts': "import {pgTable} from 'drizzle-orm/pg-core';\nexport const items = pgTable('items',{});\n",
+    'py/main.py': "from fastapi import FastAPI\napp=FastAPI()\n@app.get('/health')\ndef health(): return {}\n",
+    'neutral/index.ts': 'export const x = 1;\n',
+  };
+  for (const [path,source] of Object.entries(files)) writeFileSync(join(project,path),source);
+  const config = {
+    schema: 'lekalo/runtime-config/v1',
+    components: {
+      ts: {path:'ts',runtime:ts,rules:names.map(pack)},
+      py: {path:'py',runtime:py,rules:[pack('lekalo-python-fastapi')]},
+      neutral: {path:'neutral',runtime:ts,rules:[]},
+    },
+  };
+  const configPath = join(project, 'lekalo.yaml');
+  const lockPath = join(project, 'lekalo.runtime.lock');
+  emit(configPath, config);
+  const locked = ok(run(project, ['runtime','lock'], cache)).lock;
+  assert.equal(locked.components.ts.rules.length, 3);
+  assert.equal(locked.components.py.rules.length, 1);
+  assert.equal(locked.components.neutral.rules.length, 0);
+  const report = ok(run(project, ['runtime','check'], cache));
+  assert.equal(report.status, 'valid');
+  assert.equal(report.components.length, 3);
+  assert(report.components.every(x => x.status === 'valid'));
+
+  const cases = [
+    ['ts/index.ts', files['ts/index.ts'].replace('/health','/wrong'), 'health-route', 'ts'],
+    ['ts/schema.ts', 'export const other = 1;\n', 'exported-schema', 'ts'],
+    ['ts/table.ts', 'export const other = 1;\n', 'exported-table', 'ts'],
+    ['py/main.py', files['py/main.py'].replace('/health','/wrong'), 'health-route', 'py'],
+  ];
+  for (const [path,broken,id,component] of cases) {
+    const file = join(project,path);
+    writeFileSync(file,broken);
+    const r = run(project, ['runtime','check','--component',component], cache);
+    assert.equal(r.status, 1, r.stderr);
+    assert(JSON.parse(r.stderr).diagnostics.some(d => d.data.rule === id), r.stderr);
+    assert.equal(readFileSync(file,'utf8'),broken);
+    writeFileSync(file, files[path]);
+  }
+
+  const previousLock = readFileSync(lockPath);
+  const wrong = structuredClone(config);
+  wrong.components.ts.rules = [pack('lekalo-python-fastapi')];
+  emit(configPath, wrong);
+  const denied = run(project, ['runtime','lock'], cache);
+  assert.equal(denied.status, 5, denied.stderr);
+  refused(denied, 'rules-runtime-incompatible');
+  assert.deepEqual(readFileSync(lockPath), previousLock);
+  emit(configPath, config);
+  ok(run(project, ['runtime','check'], cache));
+  for (const [path,source] of Object.entries(files)) assert.equal(readFileSync(join(project,path),'utf8'),source);
+});
+
 test('rules package dependencies resolve transitively, verify diamonds/cycles/conflicts, restore offline, and invalidate on tamper (#239)', (t) => {
   const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-deps-239-'));
   t.after(() => rmSync(scratch, {recursive: true, force: true}));
