@@ -743,7 +743,12 @@ test('real portable framework packs select independently without legacy target b
   const locked = ok(run(project, ['runtime','lock'], cache)).lock;
   assert.equal(locked.components.ts.rules.length, 3);
   assert.equal(locked.components.neutral.rules.length, 0);
-  if (linux) assert.equal(locked.components.py.rules.length, 1);
+  if (linux) {
+    assert.equal(locked.components.py.rules.length, 1);
+    assert.equal(locked.components.py.runtime.description.version, '0.3.2');
+    assert(locked.components.py.runtime.description.binding_apis.includes('python.decorated-routes/v2'));
+    assert.equal(locked.components.py.rules[0].manifest.version, '0.3.0');
+  }
   const report = ok(run(project, ['runtime','check'], cache));
   assert.equal(report.status, 'valid');
   assert.equal(report.components.length, componentNames.length);

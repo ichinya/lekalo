@@ -7,7 +7,7 @@
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "41dd95dbc4b09f72c563f3d54e11ea89749f3f05",
+      "commit": "fcb56aaef3bff072a1e695eb784b056b375cf6d9",
       "testFixtures": [
         "tests/fixtures/ai-lint/model/src",
         "tests/fixtures/bindings/app/src",
@@ -55,7 +55,7 @@
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "01aa10f2b673028e4dd28dda6e48bd098b4cfd10",
+      "commit": "a9f4684d187df97f16238aa56607d3f3f1971a0d",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
@@ -90,7 +90,7 @@
     },
     "lekalo-python-fastapi": {
       "repository": "https://github.com/ichinya/lekalo-python-fastapi.git",
-      "commit": "5148612a6dfd045a91ecd4d3e421def92e12e5dc",
+      "commit": "a6f77776b9299d0637848e73445ad6db29ece97a",
       "testFixtures": [
         "tests/fixtures/python-scan/fastapi"
       ]
