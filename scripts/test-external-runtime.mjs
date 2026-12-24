@@ -711,8 +711,13 @@ process.stdout.write(JSON.stringify({protocol: request.protocol, request_id: req
 test('real portable framework packs select independently without legacy target bundle (#197)', (t) => {
   const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-real-packs-'));
   t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  // The pinned Python portable runtime uses the host's installed python3 and
+  // is qualified on Linux only; Windows x64 requires a separately built
+  // embedded interpreter package and macOS has no supported interpreter lane.
+  const linux = process.platform === 'linux';
   const project = join(scratch, 'project'), cache = join(scratch, 'cache');
-  for (const name of ['ts', 'py', 'neutral']) mkdirSync(join(project, name), {recursive: true});
+  const componentNames = linux ? ['ts', 'py', 'neutral'] : ['ts', 'neutral'];
+  for (const name of componentNames) mkdirSync(join(project, name), {recursive: true});
   const ts = 'path:' + externalRoot('lekalo-typescript'), py = 'path:' + externalRoot('lekalo-python');
   const pack = name => 'path:' + externalRoot(name);
   const names = ['lekalo-typescript-hono', 'lekalo-typescript-zod', 'lekalo-typescript-drizzle'];
@@ -720,16 +725,16 @@ test('real portable framework packs select independently without legacy target b
     'ts/index.ts': "import {Hono} from 'hono';\nconst app = new Hono();\napp.get('/health', c => c.text('ok'));\n",
     'ts/schema.ts': "import {z} from 'zod';\nexport const MySchema = z.object({name:z.string()});\n",
     'ts/table.ts': "import {pgTable} from 'drizzle-orm/pg-core';\nexport const items = pgTable('items',{});\n",
-    'py/main.py': "from fastapi import FastAPI\napp=FastAPI()\n@app.get('/health')\ndef health(): return {}\n",
     'neutral/index.ts': 'export const x = 1;\n',
   };
+  if (linux) files['py/main.py'] = "from fastapi import FastAPI\napp=FastAPI()\n@app.get('/health')\ndef health(): return {}\n";
   for (const [path,source] of Object.entries(files)) writeFileSync(join(project,path),source);
   const config = {
     schema: 'lekalo/runtime-config/v1',
     components: {
       ts: {path:'ts',runtime:ts,rules:names.map(pack)},
-      py: {path:'py',runtime:py,rules:[pack('lekalo-python-fastapi')]},
       neutral: {path:'neutral',runtime:ts,rules:[]},
+      ...(linux ? {py: {path:'py',runtime:py,rules:[pack('lekalo-python-fastapi')]}} : {}),
     },
   };
   const configPath = join(project, 'lekalo.yaml');
@@ -737,18 +742,18 @@ test('real portable framework packs select independently without legacy target b
   emit(configPath, config);
   const locked = ok(run(project, ['runtime','lock'], cache)).lock;
   assert.equal(locked.components.ts.rules.length, 3);
-  assert.equal(locked.components.py.rules.length, 1);
   assert.equal(locked.components.neutral.rules.length, 0);
+  if (linux) assert.equal(locked.components.py.rules.length, 1);
   const report = ok(run(project, ['runtime','check'], cache));
   assert.equal(report.status, 'valid');
-  assert.equal(report.components.length, 3);
+  assert.equal(report.components.length, componentNames.length);
   assert(report.components.every(x => x.status === 'valid'));
 
   const cases = [
     ['ts/index.ts', files['ts/index.ts'].replace('/health','/wrong'), 'health-route', 'ts'],
     ['ts/schema.ts', 'export const other = 1;\n', 'exported-schema', 'ts'],
     ['ts/table.ts', 'export const other = 1;\n', 'exported-table', 'ts'],
-    ['py/main.py', files['py/main.py'].replace('/health','/wrong'), 'health-route', 'py'],
+    ...(linux ? [['py/main.py', files['py/main.py'].replace('/health','/wrong'), 'health-route', 'py']] : []),
   ];
   for (const [path,broken,id,component] of cases) {
     const file = join(project,path);
