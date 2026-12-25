@@ -27,6 +27,8 @@ pub struct SnapshotOptions {
     pub atomicity_required: bool,
     pub retention_policy: String,
     pub include_replay_material: bool,
+    /// Explicit authorization to freeze allowlisted PII/restricted facts for private retention.
+    pub include_private_replay_material: bool,
     /// Optional dependency version pins recorded in replay material.
     pub dependency_versions: BTreeMap<String, String>,
     /// Override replay completeness (e.g. `Partial` when external deps were not frozen).
@@ -48,6 +50,7 @@ impl SnapshotOptions {
             atomicity_required: true,
             retention_policy: "application-defined-explicit-projection".to_owned(),
             include_replay_material: false,
+            include_private_replay_material: false,
             dependency_versions: BTreeMap::new(),
             replay_completeness: ReplayCompleteness::Complete,
         }
@@ -136,6 +139,17 @@ pub fn create_snapshot(
         return Err("businessRecordRef kind, id, and association must be non-empty".to_owned());
     }
 
+    if options.include_private_replay_material
+        && (!options.include_replay_material
+            || options.retention_policy.trim().is_empty()
+            || options.retention_policy.trim() == "application-defined-explicit-projection")
+    {
+        return Err(
+            "private replay material requires replay material and an explicit private retention policy"
+                .to_owned(),
+        );
+    }
+
     let decision_evidence = DecisionEvidence {
         outcome_type_kind: set.outcome_type.kind,
         outcome_nullable: set.outcome_type.nullable,
@@ -151,24 +165,67 @@ pub fn create_snapshot(
     )?;
 
     let replay_material = if options.include_replay_material {
-        let mut frozen = FactBag::default();
-        for (k, v) in &input.subject {
-            frozen.subject.insert(k.clone(), v.canonicalize()?);
-        }
-        for (k, v) in &input.context {
-            frozen.context.insert(k.clone(), v.canonicalize()?);
-        }
-        frozen.validate_portable()?;
+        let mut frozen = input_fact_projection.projected_facts.clone();
         let mut limitations = vec![
             "Replay reproduces the portable reference semantics only when the exact pinned decision set and frozen inputs are supplied.".to_owned(),
         ];
-        if options.replay_completeness == ReplayCompleteness::Partial {
+
+        // The normal replay option freezes only the privacy-safe projection.
+        // Sensitive values require a second explicit opt-in and must still be
+        // declared and replay-allowlisted. Never silently retain arbitrary input facts.
+        if options.include_private_replay_material {
+            for (key, value) in &input.subject {
+                if set
+                    .inputs
+                    .subject
+                    .get(key)
+                    .is_some_and(|spec| spec.include_in_replay_projection)
+                {
+                    frozen.subject.insert(key.clone(), value.canonicalize()?);
+                }
+            }
+            for (key, value) in &input.context {
+                if set
+                    .inputs
+                    .context
+                    .get(key)
+                    .is_some_and(|spec| spec.include_in_replay_projection)
+                {
+                    frozen.context.insert(key.clone(), value.canonicalize()?);
+                }
+            }
+            limitations.push(
+                "Private replay material was explicitly requested; treat this snapshot as private under the declared retention policy, not as a shareable diagnostic."
+                    .to_owned(),
+            );
+        }
+        frozen.validate_portable()?;
+        let facts_omitted = frozen.subject.len() != input.subject.len()
+            || frozen.context.len() != input.context.len();
+        if facts_omitted {
+            limitations.push(
+                "One or more input facts were excluded from replay material by the replay allowlist or privacy policy."
+                    .to_owned(),
+            );
+        }
+        // The replay contract does not freeze operational faults. Even when
+        // every data fact is retained, a fault-bearing evaluation is partial.
+        if !input.operational_faults.is_empty() {
+            let notice = "Operational faults are not frozen by this replay contract.";
+            limitations.push(notice.to_owned());
+        }
+        let completeness = if facts_omitted || !input.operational_faults.is_empty() {
+            ReplayCompleteness::Partial
+        } else {
+            options.replay_completeness
+        };
+        if completeness == ReplayCompleteness::Partial {
             limitations.push(
                 "Replay material is marked partial; replay must fail closed rather than claiming reproducibility.".to_owned(),
             );
         }
         Some(ReplayMaterial {
-            completeness: options.replay_completeness,
+            completeness,
             frozen_inputs: frozen,
             dependency_versions: options.dependency_versions.clone(),
             executable_semantics_version: evaluation.provenance.semantics_version.clone(),
@@ -450,8 +507,9 @@ pub fn replay_snapshot(
         && replayed.resolution.reason == snapshot.decision_evidence.resolution.reason
         && replayed.resolution.reason_code == snapshot.decision_evidence.resolution.reason_code;
 
-    let reproduced =
+    let calculation_matched =
         outcome_matched && winner_matched && resolution_status_matched && explanation_matched;
+    let reproduced = decision_set_digest_match && calculation_matched;
 
     let mut limitations = vec![
         "Replay executed under the deterministic reference profile with frozen inputs; does not prove historical external system state.".to_owned(),
@@ -479,6 +537,8 @@ pub fn replay_snapshot(
         explanation_matched: Some(explanation_matched),
         reason: if reproduced {
             "Replayed evaluation exactly reproduced recorded outcome, winner, resolution status, and candidate explanations.".to_owned()
+        } else if !decision_set_digest_match && calculation_matched {
+            "Recalculation matched the recorded evidence, but the decision set digest differs; historical replay was not reproduced.".to_owned()
         } else {
             "Replayed evaluation diverged from recorded snapshot evidence.".to_owned()
         },

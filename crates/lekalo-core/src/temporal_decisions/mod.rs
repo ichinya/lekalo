@@ -499,10 +499,40 @@ mod tests {
         let rep_missing = replay_snapshot(&set, &snap_evidence).unwrap();
         assert_eq!(rep_missing.status, ReplayStatus::ReplayMaterialMissing);
 
-        // 2. Snapshot WITH complete replay material
+        // 2. Normal replay material never carries PII and cannot claim completeness.
         let mut opts_replay = opts_evidence.clone();
         opts_replay.include_replay_material = true;
+        let partial = create_snapshot(&set, &eval, &input, &opts_replay).unwrap();
+        let material = partial.replay_material.as_ref().unwrap();
+        assert_eq!(material.completeness, ReplayCompleteness::Partial);
+        assert!(!material
+            .frozen_inputs
+            .subject
+            .contains_key("customer_email"));
+        let verified_partial = verify_snapshot(&partial).unwrap();
+        assert!(!verified_partial.has_complete_replay_material);
+        assert_eq!(
+            replay_snapshot(&set, &partial).unwrap().status,
+            ReplayStatus::ReplayMaterialMissing
+        );
+
+        // An explicit private retention opt-in can freeze a replay-allowlisted PII
+        // fact without adding it to the normal projection.
+        opts_replay.include_private_replay_material = true;
+        assert!(create_snapshot(&set, &eval, &input, &opts_replay).is_err());
+        opts_replay.retention_policy = "private-invoice-fixture".to_owned();
         let snap_replay = create_snapshot(&set, &eval, &input, &opts_replay).unwrap();
+        let material = snap_replay.replay_material.as_ref().unwrap();
+        assert_eq!(material.completeness, ReplayCompleteness::Complete);
+        assert!(material
+            .frozen_inputs
+            .subject
+            .contains_key("customer_email"));
+        assert!(!snap_replay
+            .input_fact_projection
+            .projected_facts
+            .subject
+            .contains_key("customer_email"));
 
         // Mutate original decision set & input AFTER snapshot creation -> snapshot stays immutable!
         let original_set = set.clone();
@@ -524,6 +554,16 @@ mod tests {
         assert_eq!(reproduced.status, ReplayStatus::Reproduced);
         assert!(reproduced.decision_set_digest_match);
 
+        // Same result and candidate explanations at a different revision are
+        // a recalculation, not successful historical replay.
+        let mut revised = original_set.clone();
+        revised.implementation_revision.push_str("-revised");
+        let recalculated = replay_snapshot(&revised, &snap_replay).unwrap();
+        assert_eq!(recalculated.status, ReplayStatus::Diverged);
+        assert!(!recalculated.decision_set_digest_match);
+        assert_eq!(recalculated.outcome_matched, Some(true));
+        assert_eq!(recalculated.explanation_matched, Some(true));
+
         // Replay against modified set -> Diverged with decision_set_digest_match = false
         let diverged = replay_snapshot(&set, &snap_replay).unwrap();
         assert_eq!(diverged.status, ReplayStatus::Diverged);
@@ -537,6 +577,59 @@ mod tests {
         assert_eq!(
             replay_snapshot(&original_set, &tampered).unwrap().status,
             ReplayStatus::InvalidSnapshot
+        );
+    }
+
+    #[test]
+    fn replay_material_respects_allowlist_and_fault_boundary() {
+        let mut set = vehicle_pricing_set();
+        let mut input = ev_de_input("2026-03-10T10:00:00Z");
+        let mut field = set.inputs.subject["customer_email"].clone();
+        field.privacy = PrivacyClass::Restricted;
+        set.inputs
+            .context
+            .insert("secret".to_owned(), field.clone());
+        field.include_in_replay_projection = false;
+        set.inputs.context.insert("denied".to_owned(), field);
+        input.context.insert(
+            "secret".to_owned(),
+            TypedValue::String("fixture-restricted".to_owned()),
+        );
+        input.context.insert(
+            "denied".to_owned(),
+            TypedValue::String("fixture-denied".to_owned()),
+        );
+        let eval = evaluate_decision_set(&set, &input).unwrap();
+        let mut opts = SnapshotOptions::for_business_record("invoice", "fixture", "issued-price");
+        opts.include_replay_material = true;
+        let normal = create_snapshot(&set, &eval, &input, &opts).unwrap();
+        let frozen = &normal.replay_material.as_ref().unwrap().frozen_inputs;
+        assert!(!frozen.subject.contains_key("customer_email"));
+        assert!(!frozen.context.contains_key("secret"));
+        assert!(!frozen.context.contains_key("denied"));
+
+        opts.include_private_replay_material = true;
+        opts.retention_policy = "private-fixture".to_owned();
+        let private = create_snapshot(&set, &eval, &input, &opts).unwrap();
+        let material = private.replay_material.as_ref().unwrap();
+        assert!(material.frozen_inputs.context.contains_key("secret"));
+        assert!(!material.frozen_inputs.context.contains_key("denied"));
+        assert_eq!(material.completeness, ReplayCompleteness::Partial);
+        assert_eq!(
+            replay_snapshot(&set, &private).unwrap().status,
+            ReplayStatus::ReplayMaterialMissing
+        );
+
+        // Even complete allowlisted data cannot reconstruct the fault map.
+        input.context.remove("denied");
+        input
+            .operational_faults
+            .insert("pricing.ev_2026".to_owned(), "fixture fault".to_owned());
+        let fault_eval = evaluate_decision_set(&set, &input).unwrap();
+        let fault = create_snapshot(&set, &fault_eval, &input, &opts).unwrap();
+        assert_eq!(
+            fault.replay_material.as_ref().unwrap().completeness,
+            ReplayCompleteness::Partial
         );
     }
 

@@ -60,9 +60,13 @@ pub(crate) enum TemporalCommands {
         /// Mark persistence boundary as not requiring atomic persistence.
         #[arg(long)]
         no_atomicity: bool,
-        /// Include explicit frozen replayMaterial in the snapshot.
+        /// Freeze only replay-allowlisted non-PII/non-restricted input facts.
         #[arg(long)]
         include_replay_material: bool,
+        /// Also freeze replay-allowlisted PII/restricted facts for private retention.
+        /// Requires an explicit retention policy and output file; incompatible with --json.
+        #[arg(long, requires_all = ["include_replay_material", "output"])]
+        include_private_replay_material: bool,
         /// Mark replayMaterial as partial (requires --include-replay-material).
         #[arg(long, requires = "include_replay_material")]
         partial_replay_material: bool,
@@ -123,6 +127,7 @@ pub(crate) fn run(command: TemporalCommands, json: bool) -> u8 {
             association,
             no_atomicity,
             include_replay_material,
+            include_private_replay_material,
             partial_replay_material,
             retention_policy,
             output,
@@ -134,6 +139,7 @@ pub(crate) fn run(command: TemporalCommands, json: bool) -> u8 {
             association,
             !no_atomicity,
             include_replay_material,
+            include_private_replay_material,
             partial_replay_material,
             retention_policy,
             output,
@@ -256,11 +262,19 @@ fn cmd_snapshot(
     association: String,
     atomicity_required: bool,
     include_replay_material: bool,
+    include_private_replay_material: bool,
     partial_replay_material: bool,
     retention_policy: String,
     output: Option<PathBuf>,
     json: bool,
 ) -> u8 {
+    if include_private_replay_material && json {
+        return emit_error(
+            "private replay material must be written to --output without --json",
+            json,
+        );
+    }
+
     let set: DecisionSet = match read_json(set_path, "decision set") {
         Ok(v) => v,
         Err(e) => return emit_error(&e, json),
@@ -277,6 +291,7 @@ fn cmd_snapshot(
     opts.atomicity_required = atomicity_required;
     opts.retention_policy = retention_policy;
     opts.include_replay_material = include_replay_material;
+    opts.include_private_replay_material = include_private_replay_material;
     opts.replay_completeness = if partial_replay_material {
         ReplayCompleteness::Partial
     } else {
@@ -299,7 +314,23 @@ fn cmd_snapshot(
                 return emit_error(&format!("failed to create output dir: {e}"), json);
             }
         }
-        if let Err(e) = std::fs::write(&out_path, bytes) {
+        let write_result = if include_private_replay_material {
+            // A new private output cannot overwrite an existing file or follow a
+            // pre-existing symlink; Unix files are readable only by the owner.
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            options
+                .open(&out_path)
+                .and_then(|mut file| file.write_all(&bytes))
+        } else {
+            std::fs::write(&out_path, bytes)
+        };
+        if let Err(e) = write_result {
             return emit_error(
                 &format!("failed to write snapshot '{}': {e}", out_path.display()),
                 json,

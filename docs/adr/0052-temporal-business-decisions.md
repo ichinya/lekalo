@@ -151,6 +151,16 @@ Snapshots (`lekalo/temporal-decision-snapshot/v1.3.8`) separate:
    explicit `replay-material-missing` (or `unsupported` on semantics mismatch)
    and never claims replay succeeded.
 
+**Post-decision compatibility clarification (1.3.10 stabilization):** explicit
+replay material defaults to the same allowlisted, non-PII/non-restricted
+projection as the ordinary snapshot. Actual omitted input facts and
+unrepresentable operational fault inputs make material partial. An additional
+explicit private-retention opt-in may freeze only replay-allowlisted sensitive
+facts; this must remain a private artifact under the caller's retention controls.
+A recalculation on a different decision-set digest is never a successful
+historical replay, even when output and explanations match. These behavioral
+guards do not change the frozen v1.3.8 schema.
+
 Persisting a business record (such as an invoice) alongside its decision
 snapshot is owned by the application and declares its own effects (atomic write
 when required by the invoice workflow). Snapshots are runtime evidence and never

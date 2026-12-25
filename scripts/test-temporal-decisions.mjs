@@ -201,6 +201,49 @@ test('E2E #213-#216: validate, evaluate boundaries/offsets/permutations/faults, 
   assert.equal(validateReplay(repMissing), true, JSON.stringify(validateReplay.errors));
   assert.equal(repMissing.status, 'replay-material-missing');
 
+  // Normal replay material follows the projection, so excluded facts cannot
+  // leak into frozenInputs or be misrepresented as a complete replay.
+  const partialPath = join(scratch, 'snap-partial.json');
+  const snapshotArgs = ['temporal', 'snapshot', setV1, '--input', inputPath,
+    '--record-kind', 'invoice', '--record-id', 'INV-2026-001', '--include-replay-material'];
+  const partial = runCli([...snapshotArgs, '--output', partialPath], 0);
+  assert.equal(validateSnapshot(partial), true);
+  assert.equal(partial.replayMaterial.completeness, 'partial');
+  assert.equal('customer_email' in partial.replayMaterial.frozenInputs.subject, false);
+  assert.equal(JSON.stringify(partial).includes('buyer@example.org'), false);
+  assert.equal(runCli(['temporal', 'replay', setV1, '--snapshot', partialPath], 1).status,
+    'replay-material-missing');
+  assert.equal(runCli(['temporal', 'snapshot-verify', partialPath], 0).hasCompleteReplayMaterial, false);
+
+  // The explicitly private option requires a private retention policy and a
+  // new file; it cannot spill raw replay facts onto JSON stdout.
+  const privatePath = join(scratch, 'snap-private.json');
+  const privateArgs = [...snapshotArgs, '--include-private-replay-material', '--output', privatePath];
+  const noPolicy = spawnSync(cli, privateArgs, {encoding: 'utf8'});
+  assert.equal(noPolicy.status, 1);
+  const privatePolicyArgs = [...privateArgs, '--retention-policy', 'private-invoice-fixture'];
+  const noJson = spawnSync(cli, ['--json', ...privatePolicyArgs], {encoding: 'utf8'});
+  assert.equal(noJson.status, 1);
+  assert.equal(noJson.stdout.includes('buyer@example.org'), false);
+  const privateResult = spawnSync(cli, privatePolicyArgs, {encoding: 'utf8'});
+  assert.equal(privateResult.status, 0, privateResult.stderr);
+  assert.equal(privateResult.stdout.includes('buyer@example.org'), false);
+  const privateSnapshot = JSON.parse(readFileSync(privatePath, 'utf8'));
+  assert.equal(validateSnapshot(privateSnapshot), true);
+  assert.equal(privateSnapshot.replayMaterial.completeness, 'complete');
+  assert.equal(privateSnapshot.replayMaterial.frozenInputs.subject.customer_email.value, 'buyer@example.org');
+  assert.equal('customer_email' in privateSnapshot.inputFactProjection.projectedFacts.subject, false);
+  assert.equal(runCli(['temporal', 'replay', setV1, '--snapshot', privatePath], 0).status, 'reproduced');
+  const overwrite = spawnSync(cli, privatePolicyArgs, {encoding: 'utf8'});
+  assert.equal(overwrite.status, 1);
+  assert.deepEqual(JSON.parse(readFileSync(privatePath, 'utf8')), privateSnapshot);
+
+  // Complete replay with only allowlisted non-private data needs no private flag.
+  const cleanInputPath = join(scratch, 'input-clean.json');
+  const cleanInput = JSON.parse(readFileSync(inputPath, 'utf8'));
+  delete cleanInput.subject.customer_email;
+  writeFileSync(cleanInputPath, JSON.stringify(cleanInput));
+
   // Snapshot WITH replayMaterial reproduces against v1 and diverges cleanly against v2
   const snapReplayPath = join(scratch, 'snap-replay.json');
   const snapReplay = runCli(
@@ -209,7 +252,7 @@ test('E2E #213-#216: validate, evaluate boundaries/offsets/permutations/faults, 
       'snapshot',
       setV1,
       '--input',
-      inputPath,
+      cleanInputPath,
       '--record-kind',
       'invoice',
       '--record-id',
@@ -225,6 +268,17 @@ test('E2E #213-#216: validate, evaluate boundaries/offsets/permutations/faults, 
   assert.equal(validateReplay(repReproduced), true, JSON.stringify(validateReplay.errors));
   assert.equal(repReproduced.status, 'reproduced');
   assert.equal(repReproduced.decisionSetDigestMatch, true);
+
+  const revisedPath = join(scratch, 'same-decision-new-revision.json');
+  const revised = JSON.parse(readFileSync(setV1, 'utf8'));
+  revised.implementationRevision += '-revised';
+  writeFileSync(revisedPath, JSON.stringify(revised));
+  const recalc = runCli(['temporal', 'replay', revisedPath, '--snapshot', snapReplayPath], 1);
+  assert.equal(validateReplay(recalc), true);
+  assert.equal(recalc.status, 'diverged');
+  assert.equal(recalc.decisionSetDigestMatch, false);
+  assert.equal(recalc.outcomeMatched, true);
+  assert.equal(recalc.explanationMatched, true);
 
   const repDiverged = runCli(['temporal', 'replay', setV2, '--snapshot', snapReplayPath], 1);
   assert.equal(validateReplay(repDiverged), true, JSON.stringify(validateReplay.errors));
