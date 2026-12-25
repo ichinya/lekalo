@@ -97,7 +97,7 @@
     },
     "lekalo-python-fastmcp": {
       "repository": "https://github.com/ichinya/lekalo-python-fastmcp.git",
-      "commit": "04999464cade64b2e5b4a150f436b95a7dd409ea"
+      "commit": "15528c3e56e28cf63d2b5e25a4df24ddedb6673d"
     },
     "lekalo-ruby": {
       "repository": "https://github.com/ichinya/lekalo-ruby.git",
