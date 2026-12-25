@@ -716,7 +716,7 @@ test('real portable framework packs select independently without legacy target b
   // embedded interpreter package and macOS has no supported interpreter lane.
   const linux = process.platform === 'linux';
   const project = join(scratch, 'project'), cache = join(scratch, 'cache');
-  const componentNames = linux ? ['ts', 'py', 'neutral'] : ['ts', 'neutral'];
+  const componentNames = linux ? ['ts', 'py', 'mcp', 'neutral'] : ['ts', 'neutral'];
   for (const name of componentNames) mkdirSync(join(project, name), {recursive: true});
   const ts = 'path:' + externalRoot('lekalo-typescript'), py = 'path:' + externalRoot('lekalo-python');
   const pack = name => 'path:' + externalRoot(name);
@@ -727,14 +727,20 @@ test('real portable framework packs select independently without legacy target b
     'ts/table.ts': "import {pgTable} from 'drizzle-orm/pg-core';\nexport const items = pgTable('items',{});\n",
     'neutral/index.ts': 'export const x = 1;\n',
   };
-  if (linux) files['py/main.py'] = "from fastapi import FastAPI\napp=FastAPI()\n@app.get('/health')\ndef health(): return {}\n";
+  if (linux) {
+    files['py/main.py'] = "from fastapi import FastAPI\napp=FastAPI()\n@app.get('/health')\ndef health(): return {}\n";
+    files['mcp/server.py'] = "from fastmcp import FastMCP\nserver = FastMCP('demo')\n@server.tool()\ndef health():\n    return 'ok'\n";
+  }
   for (const [path,source] of Object.entries(files)) writeFileSync(join(project,path),source);
   const config = {
     schema: 'lekalo/runtime-config/v1',
     components: {
       ts: {path:'ts',runtime:ts,rules:names.map(pack)},
       neutral: {path:'neutral',runtime:ts,rules:[]},
-      ...(linux ? {py: {path:'py',runtime:py,rules:[pack('lekalo-python-fastapi')]}} : {}),
+      ...(linux ? {
+        py: {path:'py',runtime:py,rules:[pack('lekalo-python-fastapi')]},
+        mcp: {path:'mcp',runtime:py,rules:[pack('lekalo-python-fastmcp')]},
+      } : {}),
     },
   };
   const configPath = join(project, 'lekalo.yaml');
@@ -748,6 +754,9 @@ test('real portable framework packs select independently without legacy target b
     assert.equal(locked.components.py.runtime.description.version, '0.3.2');
     assert(locked.components.py.runtime.description.binding_apis.includes('python.decorated-routes/v2'));
     assert.equal(locked.components.py.rules[0].manifest.version, '0.3.0');
+    assert.equal(locked.components.mcp.rules.length, 1);
+    assert.equal(locked.components.mcp.rules[0].manifest.version, '0.3.0');
+    assert(locked.components.mcp.rules[0].manifest.compatibility.bindings.includes('python.tool-registration/v1'));
   }
   const report = ok(run(project, ['runtime','check'], cache));
   assert.equal(report.status, 'valid');
@@ -758,7 +767,10 @@ test('real portable framework packs select independently without legacy target b
     ['ts/index.ts', files['ts/index.ts'].replace('/health','/wrong'), 'health-route', 'ts'],
     ['ts/schema.ts', 'export const other = 1;\n', 'exported-schema', 'ts'],
     ['ts/table.ts', 'export const other = 1;\n', 'exported-table', 'ts'],
-    ...(linux ? [['py/main.py', files['py/main.py'].replace('/health','/wrong'), 'health-route', 'py']] : []),
+    ...(linux ? [
+      ['py/main.py', files['py/main.py'].replace('/health','/wrong'), 'health-route', 'py'],
+      ['mcp/server.py', "from fastmcp import FastMCP\nserver = FastMCP('empty')\n", 'registered-tools', 'mcp'],
+    ] : []),
   ];
   for (const [path,broken,id,component] of cases) {
     const file = join(project,path);
