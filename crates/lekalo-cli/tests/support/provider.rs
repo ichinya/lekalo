@@ -1,32 +1,83 @@
 //! Independent, deliberately small process speaking the runtime wire format.
 //! The first argument is a pinned data file so tests can change the entry
 //! without overwriting a running binary (including on Windows).
+mod hash;
+use hash::digest;
 use serde_json::{json, Value};
 use std::fs;
 
+fn assert_confined(private: &str) {
+    assert!(fs::read(private).is_err());
+    assert!(fs::OpenOptions::new().write(true).open(private).is_err());
+}
+
+// Interpret the fixture's "route METHOD PATH" lines independently of the
+// host. A missing route must be observable in transitive rules as well.
+fn check(input: &Value, json_reader: bool) -> Value {
+    let mut routes = Vec::new();
+    for file in input["files"].as_array().unwrap() {
+        let content = file["content"].as_str().unwrap();
+        assert_eq!(file["digest"], digest(content.as_bytes()));
+        if json_reader {
+            let doc: Value = serde_json::from_str(content).unwrap();
+            for endpoint in doc["endpoints"].as_array().unwrap() {
+                routes.push(json!({"method":endpoint["verb"],"path":endpoint["url"]}));
+            }
+            continue;
+        }
+        for line in content.lines() {
+            if let Some(route) = line.strip_prefix("route ") {
+                let (method, path) = route.split_once(' ').unwrap();
+                routes.push(json!({"method":method, "path":path}));
+            }
+        }
+    }
+    let mut facts = json!({});
+    for pack in input["rules"].as_array().unwrap() {
+        let rules = &pack["rules"];
+        let tools = rules["requires"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r == "mcp.tools/v1");
+        let id = pack["id"].as_str().unwrap();
+        for check in rules["checks"].as_array().unwrap() {
+            facts[id][check["id"].as_str().unwrap()] = if tools {
+                json!({"tools":[{"name":"ping"}]})
+            } else {
+                json!({"routes":routes})
+            };
+        }
+    }
+    json!({"state":"complete","facts":facts})
+}
+
 fn main() {
     let mut args = std::env::args_os().skip(1);
-    let entry = fs::read(args.next().unwrap()).unwrap();
-    let config: Value = serde_json::from_slice(&entry).unwrap();
+    let entry = std::path::PathBuf::from(args.next().unwrap());
+    let mut config: Value = serde_json::from_slice(&fs::read(&entry).unwrap()).unwrap();
+    if let Some(path) = config["version_file"].as_str() {
+        let version = fs::read_to_string(entry.parent().unwrap().join(path)).unwrap();
+        config["description"]["version"] = json!(version.trim());
+    }
+    if let Some(path) = config["forbidden"].as_str() {
+        assert_confined(path);
+    }
     let request: Value = serde_json::from_reader(std::io::stdin().lock()).unwrap();
     let input = &request["input"];
     let result = match request["operation"].as_str().unwrap() {
         "describe" => config["description"].clone(),
         "check" => {
-            for file in input["files"].as_array().unwrap() {
-                let bytes = file["content"].as_str().unwrap().as_bytes();
-                assert_eq!(file["digest"], lekalo_core::runtime::digest(bytes));
+            if let Some(expected) = config.get("expected_rules") {
+                assert_eq!(&input["rules"], expected);
             }
-            assert_eq!(input["rules"], json!([]));
-            json!({"state":"complete","facts":{}})
+            check(input, config["reader"] == "json")
         }
         "discovery.describe" => json!({
             "schema":"lekalo/discovery/v1","files":["zen.project"],"reads":["zen.project"]
         }),
         "discovery.inspect" => {
-            let private = config["private"].as_str().unwrap();
-            assert!(fs::read(private).is_err());
-            assert!(fs::OpenOptions::new().write(true).open(private).is_err());
+            assert_confined(config["private"].as_str().unwrap());
             let file = &input["files"][0];
             let mode = &file["value"]["mode"];
             let path = if mode == "forge" {
@@ -76,10 +127,7 @@ fn main() {
             assert_eq!(input.get("exportName"), Some(&Value::Null));
             assert!(!std::path::Path::new("hooks.bin").exists());
             let bytes = fs::read("lekalo-source").unwrap();
-            assert_eq!(
-                input["sourceDigest"],
-                format!("sha256:{}", lekalo_core::digest::sha256_hex(&bytes))
-            );
+            assert_eq!(input["sourceDigest"], digest(&bytes));
             assert_eq!(bytes[0], 255);
             match bytes[1] {
                 0 => json!({"callable":true}),
@@ -99,8 +147,23 @@ fn main() {
         "storage.matrix" => json!({"value":{"rows":[{"major":99,"answers":[]}]}}),
         operation => panic!("unexpected operation {operation}"),
     };
-    println!(
-        "{}",
-        json!({"protocol":request["protocol"],"request_id":request["request_id"],"result":result})
-    );
+    let mut reply =
+        json!({"protocol":request["protocol"],"request_id":request["request_id"],"result":result});
+    if request["operation"] == "check" {
+        // Fault injection through a source line leaves the pinned provider unchanged.
+        let mode = input["files"][0]["content"]
+            .as_str()
+            .and_then(|s| s.lines().find_map(|line| line.strip_prefix("MODE_")));
+        match mode {
+            Some("PARTIAL") => reply["result"]["state"] = json!("partial"),
+            Some("MISSING") => reply["result"]["facts"] = json!({}),
+            Some("WRONG_ID") => reply["request_id"] = json!("wrong"),
+            Some("WRONG_VERSION") => reply["protocol"] = json!("lekalo/runtime/v99"),
+            Some("EXTRA_ENVELOPE") => reply["extra"] = json!(true),
+            Some("EXTRA_RESULT") => reply["result"]["extra"] = json!(true),
+            Some("YAML") => return println!("protocol: invalid"),
+            _ => {}
+        }
+    }
+    println!("{reply}");
 }

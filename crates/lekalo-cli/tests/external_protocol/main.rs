@@ -1,6 +1,9 @@
 //! Exercise project-selected services through the actual CLI and a confined
-//! Rust child. Neither an installed interpreter nor a provisioned adapter is needed.
+//! Rust child. Git is used for local package tests. No interpreter or external
+//! adapter installation is needed.
+mod packages;
 mod runtime;
+mod schemas;
 mod services;
 
 use serde_json::{json, Value};
@@ -89,6 +92,17 @@ fn refused(cmd: &mut Command, reason: &str) -> Output {
         "{output:?}"
     );
     output
+}
+
+fn diagnostic(cmd: &mut Command, detail: &str, code: Option<i32>) -> Value {
+    let output = refused(cmd, detail);
+    if let Some(code) = code {
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+    }
+    let mut report: Value = serde_json::from_slice(&output.stderr).unwrap();
+    let diagnostic = report["diagnostics"][0].take();
+    assert_eq!(diagnostic["data"]["detail"], detail, "{diagnostic}");
+    diagnostic
 }
 
 struct Project {

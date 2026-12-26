@@ -20,9 +20,7 @@ fn init_writes_a_reviewable_config_only_once() {
 }
 
 fn assert_detail(cmd: &mut Command, expected: &str) {
-    let output = refused(cmd, expected);
-    let response: Value = serde_json::from_slice(&output.stderr).unwrap();
-    assert_eq!(response["diagnostics"][0]["data"]["detail"], expected);
+    diagnostic(cmd, expected, None);
 }
 
 #[test]
@@ -30,6 +28,7 @@ fn platform_updates_preserve_foreign_entries_and_reject_drift_atomically() {
     let mut p = Project::new();
     fs::create_dir(p.root.join("src")).unwrap();
     fs::create_dir(p.root.join("other")).unwrap();
+    p.provider["expected_rules"] = json!([]);
     p.provider["description"] = json!({"id":"multi-platform-runtime","version":"1.0.0",
         "rules_api":["lekalo/contract-rules/v1"],"capabilities":["http.routes/v1"],"operations":["check"]});
     p.config = json!({"schema":"lekalo/runtime-config/v1","components":{"app":{

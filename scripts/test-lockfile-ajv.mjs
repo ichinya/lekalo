@@ -63,6 +63,12 @@ const ajv = new Ajv2020({
 let compiled;
 try {
   compiled = ajv.compile(schema);
+  // Keep the published runtime lock contracts compatible with strict Ajv.
+  // The external_protocol suite exercises their valid and invalid documents.
+  for (const version of ["1.3.1", "1.3.8"]) {
+    const path = resolve(root, `contracts/runtime-platform-lock.schema.v${version}.json`);
+    new Ajv2020({strict: true}).compile(JSON.parse(readFileSync(path, "utf8")));
+  }
 } catch (error) {
   process.stderr.write(`${JSON.stringify({
     ok: false,

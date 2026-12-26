@@ -392,10 +392,11 @@ the external packages. Other language providers are at different stages of
 migration. Discovery, requirements and external trace mappings use selected
 process services. See [external services](external-services.md).
 
-Run the native protocol tests with Cargo. They exercise service selection,
-confinement, configuration examples and platform locks using a local Rust
-provider. They need no Node.js installation or external package setup.
-Linux requires working bubblewrap confinement.
+Run the native protocol tests with Cargo and Git. They exercise service
+selection, confinement, published schemas, configuration examples, package
+dependencies, offline restore and platform locks. They use a local Rust
+provider and temporary Git repositories. No Node.js installation or external
+package setup is required. Linux requires working bubblewrap confinement.
 
 ```sh
 cargo test --locked -p lekalo-cli --test external_protocol
