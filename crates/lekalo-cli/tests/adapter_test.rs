@@ -2,7 +2,7 @@
 //! the conformance engine — exit codes, report documents, and usage
 //! failures — against the committed reference adapter.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Output};
 
 fn run_adapter(args: &[&str]) -> Output {
@@ -103,9 +103,11 @@ fn the_junit_report_prints_for_failing_runs_too() {
 
 #[test]
 fn the_battery_checks_generic_evidence_from_the_synthetic_adapter() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/adapter-conformance/evidence-adapter.cjs");
-    let script = alias_free(path.to_str().unwrap());
+    let adapter = alias_free(
+        crate::fake_adapter::binary("conformance-evidence")
+            .to_str()
+            .unwrap(),
+    );
     for (mode, expected_exit, expected_state) in [
         ("valid", 0, "pass"),
         ("targetless", 0, "pass"),
@@ -120,8 +122,7 @@ fn the_battery_checks_generic_evidence_from_the_synthetic_adapter() {
             "30000",
             "--repeats",
             "2",
-            "node",
-            &script,
+            &adapter,
             mode,
         ]);
         let document: serde_json::Value = serde_json::from_slice(&output.stdout)

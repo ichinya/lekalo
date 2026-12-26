@@ -654,6 +654,31 @@ fn validate_checks_pinned_evidence_binding_declarations() {
     assert!(stderr_text(&result).contains("evidence-binding-rule-invalid"));
 }
 
+/// Keep the scanner program and its first argument independently pinned.
+struct EvidenceAdapter {
+    program: PathBuf,
+    entry: PathBuf,
+    program_digest: String,
+    entry_digest: String,
+}
+
+impl EvidenceAdapter {
+    fn new(root: &Path) -> Self {
+        let program = alias_free_path(crate::fake_adapter::binary("observed-evidence"));
+        let entry = root.join("observed-entries.json");
+        let bytes = include_bytes!(
+            "../../../tests/fixtures/target-protocol/fake-adapter/observed-entries.json"
+        );
+        std::fs::write(&entry, bytes).unwrap();
+        Self {
+            program_digest: lekalo_core::runtime::digest(&std::fs::read(&program).unwrap()),
+            entry_digest: lekalo_core::runtime::digest(bytes),
+            program,
+            entry: alias_free_path(&entry),
+        }
+    }
+}
+
 #[test]
 fn generic_scan_uses_pinned_provider_schemas_through_the_public_cli() {
     use serde_json::json;
@@ -661,17 +686,11 @@ fn generic_scan_uses_pinned_provider_schemas_through_the_public_cli() {
     let project = sandbox.root.join("proj");
     let config_path = project.join("lekalo.evidence.json");
     let index_path = project.join(".lekalo/import/observed/index.json");
-    let node = std::env::split_paths(&std::env::var_os("PATH").expect("PATH"))
-        .map(|path| path.join(if cfg!(windows) { "node.exe" } else { "node" }))
-        .find(|path| path.is_file())
-        .expect("Node.js available for the protocol fixture");
-    let adapter_path = sandbox.root.join("evidence-adapter.cjs");
-    let adapter = include_bytes!("../../../tests/fixtures/target-protocol/evidence-adapter.cjs");
-    std::fs::write(&adapter_path, adapter).unwrap();
+    let adapter = EvidenceAdapter::new(&sandbox.root);
     let producer = json!({"id":"evidence-demo","version":"1.0.0",
         "digest":lekalo_core::runtime::digest(b"demo producer")});
-    let entry_digest = lekalo_core::runtime::digest(adapter);
-    let program_digest = lekalo_core::runtime::digest(&std::fs::read(&node).unwrap());
+    let entry_digest = &adapter.entry_digest;
+    let program_digest = &adapter.program_digest;
     let strings = evidence_package(&project, "labels-provider", json!({"type":"string"}));
     let numbers = evidence_package(&project, "counts-provider", json!({"type":"integer"}));
     let mut config = json!({"schema":"lekalo/evidence-config/v1","scans":[{
@@ -690,8 +709,8 @@ fn generic_scan_uses_pinned_provider_schemas_through_the_public_cli() {
             "evidence-demo",
             "--project",
             "proj",
-            node.to_str().unwrap(),
-            alias_free_path(&adapter_path).to_str().unwrap(),
+            adapter.program.to_str().unwrap(),
+            adapter.entry.to_str().unwrap(),
             &wire,
             version,
         ])
@@ -765,7 +784,10 @@ fn generic_scan_uses_pinned_provider_schemas_through_the_public_cli() {
     write_config(&config);
     refused("1.4.0", &groups, "evidence-producer");
     config["scans"][0]["entry_digest"] = json!(entry_digest);
+    config["scans"][0]["program_digest"] = json!(entry_digest);
     write_config(&config);
+    refused("1.4.0", &groups, "evidence-producer");
+    config["scans"][0]["program_digest"] = json!(program_digest);
     config["scans"][0]["producer"]["id"] = json!("another-scanner");
     write_config(&config);
     refused("1.4.0", &groups, "evidence-producer");
@@ -1159,13 +1181,7 @@ fn declarative_binding_source_roles_project_freshness_and_rescan() {
     let project = sandbox.root.join("proj");
     let config_path = project.join("lekalo.evidence.json");
     let index_path = project.join(".lekalo/import/observed/index.json");
-    let node = std::env::split_paths(&std::env::var_os("PATH").expect("PATH"))
-        .map(|path| path.join(if cfg!(windows) { "node.exe" } else { "node" }))
-        .find(|path| path.is_file())
-        .expect("Node.js available for the protocol fixture");
-    let adapter_path = sandbox.root.join("evidence-adapter.cjs");
-    let adapter = include_bytes!("../../../tests/fixtures/target-protocol/evidence-adapter.cjs");
-    std::fs::write(&adapter_path, adapter).unwrap();
+    let adapter = EvidenceAdapter::new(&sandbox.root);
 
     // Define `taskboard.title` in the Model so the declarative rule projects `root` -> `taskboard.title`.
     std::fs::write(
@@ -1193,8 +1209,8 @@ fn declarative_binding_source_roles_project_freshness_and_rescan() {
         "version": "1.0.0",
         "digest": lekalo_core::runtime::digest(b"demo producer"),
     });
-    let entry_digest = lekalo_core::runtime::digest(adapter);
-    let program_digest = lekalo_core::runtime::digest(&std::fs::read(&node).unwrap());
+    let entry_digest = &adapter.entry_digest;
+    let program_digest = &adapter.program_digest;
 
     let schema = json!({"type":"object","required":["id"],"properties":{"id":{"type":"string"}}});
     let rule_with_dep = evidence_package_with_binding(
@@ -1259,8 +1275,8 @@ fn declarative_binding_source_roles_project_freshness_and_rescan() {
             "evidence-demo",
             "--project",
             "proj",
-            node.to_str().unwrap(),
-            alias_free_path(&adapter_path).to_str().unwrap(),
+            adapter.program.to_str().unwrap(),
+            adapter.entry.to_str().unwrap(),
             &wire,
             "1.4.0",
         ]);
@@ -1479,20 +1495,14 @@ fn two_components_with_identical_native_ids_are_isolated() {
     )
     .unwrap();
 
-    let node = std::env::split_paths(&std::env::var_os("PATH").expect("PATH"))
-        .map(|path| path.join(if cfg!(windows) { "node.exe" } else { "node" }))
-        .find(|path| path.is_file())
-        .expect("Node.js available for the protocol fixture");
-    let adapter_path = sandbox.root.join("evidence-adapter.cjs");
-    let adapter = include_bytes!("../../../tests/fixtures/target-protocol/evidence-adapter.cjs");
-    std::fs::write(&adapter_path, adapter).unwrap();
+    let adapter = EvidenceAdapter::new(&sandbox.root);
     let producer = json!({
         "id": "evidence-demo",
         "version": "1.0.0",
         "digest": lekalo_core::runtime::digest(b"demo producer"),
     });
-    let entry_digest = lekalo_core::runtime::digest(adapter);
-    let program_digest = lekalo_core::runtime::digest(&std::fs::read(&node).unwrap());
+    let entry_digest = &adapter.entry_digest;
+    let program_digest = &adapter.program_digest;
 
     let label_schema =
         json!({"type":"object","required":["id"],"properties":{"id":{"type":"string"}}});
@@ -1576,7 +1586,6 @@ fn two_components_with_identical_native_ids_are_isolated() {
                 "groups": groups,
             })
             .to_string();
-            let adapter_arg = alias_free_path(&adapter_path);
             let mut args = vec![
                 "--json",
                 "scan",
@@ -1584,8 +1593,8 @@ fn two_components_with_identical_native_ids_are_isolated() {
                 target,
                 "--project",
                 rel,
-                node.to_str().unwrap(),
-                adapter_arg.to_str().unwrap(),
+                adapter.program.to_str().unwrap(),
+                adapter.entry.to_str().unwrap(),
                 &wire,
                 "1.4.0",
             ];
