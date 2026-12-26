@@ -323,12 +323,16 @@ Additional external runtime assets/packages need an explicit bundle
 contract (**Planned**) and receive no implicit host grant. Node's preserve-symlinks flags
 avoid reading host ancestors of the already link-free copied script.
 
-The kernel, core and CLI tests share a standalone Rust adapter in
-`tests/fixtures/target-protocol/fake-adapter/`. Each suite builds it on first
-use with Cargo in offline mode. Its lockfile pins dependencies already used by
-the root workspace. Keep the two lockfiles in sync when updating those crates.
-The Unix runtime qualification also exercises Node script loading. The PHP
-adapter and native tutorial have separate checks and explicit execution limits.
+The kernel, core and CLI tests share standalone Rust adapters in
+`tests/fixtures/target-protocol/fake-adapter/`. Each suite builds them on
+first use with Cargo in offline mode. The fixture lockfile pins dependencies
+already used by the root workspace. Keep both lockfiles in sync when updating
+those crates.
+
+The filesystem boundary suite runs without Node.js. The separate Unix
+interpreter test exercises Node startup and loading a copied module.
+The PHP adapter and native tutorial have separate checks and explicit
+execution limits.
 
 ## The Node/TypeScript kernel adapter (issue #43)
 

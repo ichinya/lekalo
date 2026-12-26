@@ -1537,15 +1537,12 @@ mod tests {
     // Product diagnostics must continue to discard raw backend/provider stderr.
     #[cfg(unix)]
     #[test]
-    fn unix_confined_runtime_qualification() {
+    fn unix_confined_node_qualification() {
         let root = tempfile::tempdir().unwrap();
         let sandbox = Sandbox::new(root.path(), &[], &[], false, SandboxPolicy::strict()).unwrap();
         let command = transport::AdapterCommand {
             program: "node".into(),
-            args: vec![
-                "-e".into(),
-                "process.stdout.write('lekalo-confined-node-ok')".into(),
-            ],
+            args: vec!["--version".into()],
         };
         let limits = transport::TransportLimits {
             timeout_ms: 5_000,
@@ -1562,15 +1559,15 @@ mod tests {
             "private synthetic launch evidence: stderr={:?}",
             String::from_utf8_lossy(&result.stderr)
         );
-        assert_eq!(result.stdout, b"lekalo-confined-node-ok");
+        assert!(result.stdout.starts_with(b"v"), "{:?}", result.stdout);
 
         // Loading a copied module and reading the request exercise runtime
-        // paths that the inline startup control above does not touch.
+        // paths that the version check above does not touch.
         let sandbox = Sandbox::new(root.path(), &[], &[], false, SandboxPolicy::strict()).unwrap();
         let command = transport::AdapterCommand {
             program: "node".into(),
             args: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../tests/fixtures/target-protocol/boundary-adapter.mjs")
+                .join("../../tests/fixtures/adapter-security/adapter.mjs")
                 .to_string_lossy()
                 .into_owned()],
         };
@@ -1592,19 +1589,29 @@ mod tests {
         );
         let response: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
         assert_eq!(response["operation"], "describe");
+    }
 
+    #[cfg(unix)]
+    #[test]
+    fn unix_confined_runtime_qualification() {
+        let root = tempfile::tempdir().unwrap();
+        let request = include_bytes!(
+            "../../../../tests/fixtures/target-protocol/valid/describe-request.json"
+        );
+        let limits = transport::TransportLimits {
+            timeout_ms: 5_000,
+            max_output_bytes: 8_192,
+            max_stderr_bytes: 8_192,
+            ..Default::default()
+        };
         // Denied absolute writes must fail inside the namespace as well as
         // preserve the real project. Empty mount ancestors are not outputs.
         std::fs::create_dir_all(root.path().join(".lekalo/ir")).unwrap();
         std::fs::write(root.path().join(".lekalo/ir/input.json"), b"owned input").unwrap();
         let sandbox = Sandbox::new(root.path(), &[], &[], false, SandboxPolicy::strict()).unwrap();
         let command = transport::AdapterCommand {
-            program: "node".into(),
+            program: super::super::fake_adapter::binary("boundary-adapter").to_owned(),
             args: vec![
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../tests/fixtures/target-protocol/boundary-adapter.mjs")
-                    .to_string_lossy()
-                    .into_owned(),
                 "--mode".into(),
                 "describe-read".into(),
                 "--host-root".into(),

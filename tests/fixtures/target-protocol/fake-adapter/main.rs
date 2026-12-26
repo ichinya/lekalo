@@ -1,9 +1,8 @@
 //! Independent lekalo.target/v1 process for negotiation, write-plan and
 //! fault-injection tests. The only interface to the host is the wire protocol.
+use lekalo_fake_adapter::{arg, digest, request_bytes};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::fmt::Write;
-use std::io::{self, Read};
 use std::path::{Component, Path};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, fs, process, thread};
@@ -19,18 +18,6 @@ const OPERATIONS: [&str; 9] = [
     "plan-clean",
     "plan-native",
 ];
-
-fn digest(bytes: impl AsRef<[u8]>) -> String {
-    let mut result = String::new();
-    for byte in Sha256::digest(bytes) {
-        write!(result, "{byte:02x}").unwrap();
-    }
-    result
-}
-
-fn arg(name: &str) -> Option<String> {
-    env::args().skip_while(|arg| arg != name).nth(1)
-}
 
 fn option(name: &str, variable: &str, default: &str) -> String {
     arg(name)
@@ -312,13 +299,7 @@ fn error(mut response: Value, class: &str, code: &str, message: &str) -> Value {
 }
 
 fn main() {
-    let mut bytes = Vec::new();
-    if let Some(path) = arg("--lekalo-request-file").filter(|s| !s.is_empty()) {
-        bytes = fs::read(path).unwrap();
-    } else {
-        io::stdin().read_to_end(&mut bytes).unwrap();
-    }
-    let request = serde_json::from_slice(&bytes).unwrap();
+    let request = serde_json::from_slice(&request_bytes().unwrap()).unwrap();
     let response = Adapter::new().respond(&request);
     // The original control echoed missing request fields as bare undefined.
     // Preserve its malformed response for those negative protocol probes.

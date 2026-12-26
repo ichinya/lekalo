@@ -4,14 +4,22 @@ version = "0.0.0"
 edition = "2021"
 publish = false
 
-# Standalone process shared by kernel unit tests and both integration suites.
+# Standalone test processes for the kernel, core and CLI.
 [workspace]
+
+[lib]
+path = "lib.rs"
 
 [[bin]]
 name = "lekalo-fake-adapter"
 path = "main.rs"
 
+[[bin]]
+name = "boundary-adapter"
+path = "boundary.rs"
+
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 

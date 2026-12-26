@@ -1,5 +1,8 @@
 //! Real OS-boundary regressions. All hostile reads and writes address
 //! private test-owned projects and every case includes preserved-byte checks.
+#[path = "../../../tests/fixtures/target-protocol/fake-adapter/binaries.rs"]
+mod adapters;
+
 use lekalo_core::{
     project_fs::Fs,
     target_protocol::{
@@ -28,12 +31,8 @@ impl Project {
     }
     fn command(&self, mode: &str) -> AdapterCommand {
         AdapterCommand {
-            program: "node".into(),
+            program: adapters::binary("boundary-adapter").to_owned(),
             args: vec![
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../tests/fixtures/target-protocol/boundary-adapter.mjs")
-                    .to_string_lossy()
-                    .into_owned(),
                 "--mode".into(),
                 mode.into(),
                 "--host-root".into(),
