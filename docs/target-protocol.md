@@ -175,9 +175,11 @@ preflight refusals retain `unsupported-version`, exit 5/stderr.
 ## Transport and decoding
 
 The executable is launched from an argv vector without a command interpreter.
-Requests use stdin or an exclusively created bounded request file, passed as
-`--lekalo-request-file PATH`. Owned request resources are cleaned on every
-return path, including spawn failure; Unix request files use mode 0600.
+The host sends `describe` on stdin. When the adapter advertises only the
+`file` transport, the host sends subsequent requests in an exclusively
+created bounded file and passes `--lekalo-request-file PATH`. The host cleans
+up the request file on every return path, including spawn failure. Unix
+request files use mode 0600.
 The response is one JSON envelope on stdout. Stderr is captured under a
 64 KiB cap and never parsed as protocol or projected into public diagnostics.
 

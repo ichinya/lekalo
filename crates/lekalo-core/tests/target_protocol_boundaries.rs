@@ -600,3 +600,28 @@ fn unicode_error_codes_preserve_classification_and_public_redaction() {
         p.unchanged();
     }
 }
+
+#[test]
+fn file_only_adapter_negotiates_on_stdin_then_scans_via_a_request_file() {
+    use lekalo_core::target_protocol::wire::Transport;
+    let project = Project::new();
+    let mut client = client();
+    let cmd = AdapterCommand {
+        program: adapters::binary("file-only-adapter").to_owned(),
+        args: vec!["--check-channel".into()],
+    };
+    let caps = &client.describe(&cmd, project.root()).unwrap().capabilities;
+    assert_eq!(caps.transports, [Transport::File]);
+    let scan = CallRequest {
+        target: Some("file-exchange-fixture"),
+        profile: None,
+        ir_path: None,
+        ..request(Operation::Scan, None, None)
+    };
+    let result = call(&mut client, &cmd, &project, scan).unwrap();
+    let entries = result.response.result.unwrap().entries.unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].kind, "source");
+    assert_eq!(entries[0].path, "src/main.ts");
+    project.unchanged();
+}
