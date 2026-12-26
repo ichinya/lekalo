@@ -20,10 +20,18 @@ path = "src/main.rs"
 name = "adapter-sdk-oracle"
 path = "src/bin/adapter-sdk-oracle.rs"
 
+# Standalone process for integration tests. Never invoked by the CLI itself.
+[[bin]]
+name = "lekalo_test_provider"
+path = "tests/support/provider.rs"
+test = false
+doc = false
+
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["process"] }
 
 [dev-dependencies]
+jsonschema.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 lekalo-core.workspace = true
@@ -75,3 +83,7 @@ path = "tests/mcp_review.rs"
 [[test]]
 name = "cli_suite"
 path = "tests/cli_suite.rs"
+
+[[test]]
+name = "external_protocol"
+path = "tests/external_protocol/main.rs"

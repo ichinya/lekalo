@@ -392,7 +392,16 @@ the external packages. Other language providers are at different stages of
 migration. Discovery, requirements and external trace mappings use selected
 process services. See [external services](external-services.md).
 
-Run the process and workspace examples against a built CLI:
+Run the native protocol tests with Cargo. They exercise service selection,
+confinement, configuration examples and platform locks using a local Rust
+provider. They need no Node.js installation or external package setup.
+Linux requires working bubblewrap confinement.
+
+```sh
+cargo test --locked -p lekalo-cli --test external_protocol
+```
+
+Run the remaining portable package and workspace examples against a built CLI:
 
 ```sh
 node --test scripts/test-external-runtime.mjs scripts/test-runtime-workspace.mjs

@@ -192,72 +192,6 @@ for(const attempt of [()=>readHost(${JSON.stringify(secret)}),()=>writeHost(${JS
   }finally{rmSync(scratch,{recursive:true,force:true});}
 });
 
-test('init creates a reviewable config and refuses to overwrite it',()=>{
-  const root=mkdtempSync(join(process.env.BB_THREAD_STORAGE??tmpdir(),'lekalo-runtime-init-'));
-  try{
-    const cache=join(root,'unused');
-    const legacy=run(root,['init','--dry-run','--project-id','legacy'],cache);
-    assert.equal(legacy.status,0,legacy.stderr);
-    assert(!existsSync(join(root,'lekalo.yaml')));
-    ok(run(root,['init','--runtime','gh/example/unknown','--rules','gh/example/contracts','--component-path','src'],cache));
-    const first=readFileSync(join(root,'lekalo.yaml'));
-    assert.equal(JSON.parse(first).components.app.runtime,'gh/example/unknown');
-    refused(run(root,['init','--runtime','gh/example/unknown'],cache),'config-exists');
-    assert.deepEqual(readFileSync(join(root,'lekalo.yaml')),first);
-  }finally{rmSync(root,{recursive:true,force:true});}
-});
-
-test('a shared lock pins each platform independently',()=>{
-  const root=mkdtempSync(join(process.env.BB_THREAD_STORAGE??tmpdir(),'lekalo-platform-lock-'));
-  try{
-    const cache=join(root,'cache');
-    mkdirSync(join(root,'src'));
-    mkdirSync(join(root,'other'));
-    writeFileSync(join(root,'runtime.mjs'),runtime('multi-platform-runtime','[]'));
-    const config={schema:'lekalo/runtime-config/v1',components:{app:{path:'src',runtime:{command:['node','runtime.mjs']}}}};
-    const configFile=join(root,'lekalo.yaml'), lockFile=join(root,'lekalo.runtime.lock');
-    emit(configFile,config);
-    const legacy=ok(run(root,['runtime','lock'],cache)).lock;
-    const shared=ok(run(root,['runtime','lock','--platform'],cache)).lock;
-    assert.equal(shared.schema,'lekalo/runtime-lock/v3');
-    const [host]=Object.keys(shared.platforms);
-    assert.match(host,/^[a-z0-9_]+-[a-z0-9_]+$/);
-    assert.deepEqual(shared.platforms[host],legacy);
-    const foreign=host.startsWith('linux-')?'windows-x86_64':'linux-x86_64';
-    shared.platforms[foreign]=structuredClone(legacy);
-    shared.platforms[foreign].components.app.runtime.files['0']=`sha256:${'a'.repeat(64)}`;
-    emit(lockFile,shared);
-    ok(run(root,['runtime','check'],cache));
-    assert.deepEqual(ok(run(root,['runtime','lock','--offline'],cache)).lock,shared);
-    assert.deepEqual(ok(run(root,['runtime','restore'],cache)).lock,shared);
-    assert.deepEqual(ok(run(root,['runtime','lock'],cache)).lock,shared);
-
-    const missing=structuredClone(shared);
-    delete missing.platforms[host];
-    emit(lockFile,missing);
-    refused(run(root,['runtime','check'],cache),'lock-platform-unavailable');
-    assert.deepEqual(ok(run(root,['runtime','lock','--platform'],cache)).lock,shared);
-
-    const tampered=structuredClone(shared);
-    tampered.platforms[host].components.app.runtime.files['0']=`sha256:${'b'.repeat(64)}`;
-    emit(lockFile,tampered);
-    refused(run(root,['runtime','check'],cache),'runtime-changed');
-    emit(lockFile,shared);
-    const entry=join(root,'runtime.mjs');
-    const original=readFileSync(entry);
-    writeFileSync(entry,original.toString().replace("version:'1.0.0'","version:'2.0.0'"));
-    const priorComposition=readFileSync(lockFile);
-    refused(run(root,['runtime','lock','--platform'],cache),'lock-platform-composition-changed');
-    assert.deepEqual(readFileSync(lockFile),priorComposition);
-    writeFileSync(entry,original);
-    config.components.app.path='other';
-    emit(configFile,config);
-    const before=readFileSync(lockFile);
-    refused(run(root,['runtime','lock','--platform'],cache),'lock-platform-config-changed');
-    assert.deepEqual(readFileSync(lockFile),before);
-  }finally{rmSync(root,{recursive:true,force:true});}
-});
-
 test('runtime lock distinguishes executable and provider exit failures', () => {
   const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-runtime-start-'));
   const project = join(scratch, 'project');
@@ -507,28 +441,6 @@ process.stdout.write(JSON.stringify({protocol:req.protocol,request_id:req.reques
   const flowErr = run(project, ['runtime', 'lock'], cache);
   refused(flowErr, 'document-invalid');
   assert.equal(JSON.parse(flowErr.stderr).diagnostics[0].data.reason, 'flow-style');
-});
-
-test('documented YAML runtime-config blocks pass strict YAML parsing', (t) => {
-  const scratch = mkdtempSync(join(process.env.BB_THREAD_STORAGE ?? tmpdir(), 'lekalo-docs-yaml-'));
-  t.after(() => rmSync(scratch, {recursive: true, force: true}));
-  const project = join(scratch, 'project');
-  const cache = join(scratch, 'cache');
-  mkdirSync(project, {recursive: true});
-  for (const docPath of ['docs/external-services.md', 'docs/external-runtimes.md']) {
-    const markdown = readFileSync(new URL(`../${docPath}`, import.meta.url), 'utf8');
-    const blocks = [...markdown.matchAll(/```yaml\r?\n([\s\S]*?)```/g)]
-      .map((match) => match[1])
-      .filter((block) => block.includes('schema: lekalo/runtime-config/v1'));
-    assert(blocks.length > 0, `expected runtime-config YAML examples in ${docPath}`);
-    for (const block of blocks) {
-      writeFileSync(join(project, 'lekalo.yaml'), block);
-      const result = run(project, ['runtime', 'lock', '--offline'], cache);
-      const detail = result.status === 0 ? null : JSON.parse(result.stderr).diagnostics[0].data.detail;
-      assert.notEqual(detail, 'document-invalid', `${docPath} YAML rejected:\n${block}`);
-      assert.notEqual(detail, 'config-invalid', `${docPath} config rejected:\n${block}`);
-    }
-  }
 });
 
 test('one SQL package compares the same types under each component dialect', (t) => {

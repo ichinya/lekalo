@@ -39,8 +39,6 @@ mod explain;
 mod expressions;
 #[path = "external_runtime.rs"]
 mod external_runtime;
-#[path = "external_services.rs"]
-mod external_services;
 #[path = "format.rs"]
 mod format;
 #[path = "generate.rs"]
@@ -132,7 +130,6 @@ fn all_cli_integration_test_files_are_registered() {
         "explain.rs",
         "expressions.rs",
         "external_runtime.rs",
-        "external_services.rs",
         "format.rs",
         "generate.rs",
         "generate_orchestrate.rs",
