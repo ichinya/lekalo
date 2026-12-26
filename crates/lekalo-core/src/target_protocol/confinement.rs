@@ -1570,7 +1570,7 @@ mod tests {
         let command = transport::AdapterCommand {
             program: "node".into(),
             args: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../tests/fixtures/target-protocol/fake-adapter.mjs")
+                .join("../../tests/fixtures/target-protocol/boundary-adapter.mjs")
                 .to_string_lossy()
                 .into_owned()],
         };
@@ -1670,15 +1670,12 @@ mod tests {
     }
 
     #[test]
-    fn isolated_node_handshake_has_a_working_positive_control() {
+    fn isolated_adapter_handshake_has_a_working_positive_control() {
         let root = tempfile::tempdir().unwrap();
         let mut client = super::super::TargetClient::default();
         let command = transport::AdapterCommand {
-            program: "node".into(),
-            args: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../tests/fixtures/target-protocol/fake-adapter.mjs")
-                .to_string_lossy()
-                .into_owned()],
+            program: super::super::fake_adapter::executable().to_owned(),
+            args: vec![],
         };
         let result = client.describe(&command, root.path());
         assert!(result.is_ok(), "{result:?}");

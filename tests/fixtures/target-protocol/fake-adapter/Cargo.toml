@@ -1,0 +1,20 @@
+[package]
+name = "lekalo-fake-adapter"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone process shared by kernel unit tests and both integration suites.
+[workspace]
+
+[[bin]]
+name = "lekalo-fake-adapter"
+path = "main.rs"
+
+[dependencies]
+serde_json = "1"
+sha2 = "0.11"
+
+[profile.dev]
+debug = 0
+incremental = false

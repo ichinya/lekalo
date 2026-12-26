@@ -481,61 +481,42 @@ fn project_fingerprint(root: &Path) -> Vec<(String, Vec<u8>)> {
     out
 }
 
-/// Copy the hermetic fake adapter into the project copy so the lock can
-/// pin it exactly like the reference implementation.
-fn with_fake_adapter(root: &Path) {
-    let home = root.join("adapters/node-typescript");
-    std::fs::create_dir_all(&home).expect("adapter home");
-    std::fs::copy(
-        workspace_path("tests/fixtures/target-protocol/fake-adapter.mjs"),
-        home.join("fake-adapter.mjs"),
+fn adapter_path() -> String {
+    format!(
+        "adapters/node-typescript/fake-adapter{}",
+        std::env::consts::EXE_SUFFIX
     )
-    .expect("copy the fake adapter");
 }
 
-/// Run the real binary with the fake adapter vector — negotiated past the
-/// legacy base so the lock preflight sees its IR compatibility, and
-/// writing to an artifact-legal home — with an optional fault knob.
-/// Run the real binary with the fake adapter vector plus extra adapter
-/// arguments (the issue #58 sidecar knob).
+/// Pin the executable in the project just like the reference adapter.
+fn with_fake_adapter(root: &Path) {
+    let path = root.join(adapter_path());
+    std::fs::create_dir_all(path.parent().unwrap()).expect("adapter home");
+    std::fs::copy(crate::fake_adapter::executable(), path).expect("copy the fake adapter");
+}
+
 fn fake_lekalo_with(root: &Path, head: &[&str], extra: &[&str]) -> Output {
-    let mut args: Vec<&str> = head.to_vec();
-    args.push("--");
-    args.extend_from_slice(&[
-        "node",
-        "adapters/node-typescript/fake-adapter.mjs",
-        "--lekalo-adapter-variant",
-        "fluent",
-        "--lekalo-write-root",
-        "src/generated",
-    ]);
-    args.extend_from_slice(extra);
     Command::new(env!("CARGO_BIN_EXE_lekalo"))
-        .args(&args)
+        .args(head)
+        .arg("--")
+        .arg(adapter_path())
+        .args([
+            "--lekalo-adapter-variant",
+            "fluent",
+            "--lekalo-write-root",
+            "src/generated",
+        ])
+        .args(extra)
         .current_dir(alias_free_path(root))
         .output()
         .expect("run the real lekalo binary")
 }
 
 fn fake_lekalo_in(root: &Path, head: &[&str], fault: Option<&str>) -> Output {
-    let mut args: Vec<&str> = head.to_vec();
-    args.push("--");
-    args.extend_from_slice(&[
-        "node",
-        "adapters/node-typescript/fake-adapter.mjs",
-        "--lekalo-adapter-variant",
-        "fluent",
-        "--lekalo-write-root",
-        "src/generated",
-    ]);
-    if let Some(fault) = fault {
-        args.extend_from_slice(&["--lekalo-fault", fault]);
+    match fault {
+        Some(name) => fake_lekalo_with(root, head, &["--lekalo-fault", name]),
+        None => fake_lekalo_with(root, head, &[]),
     }
-    Command::new(env!("CARGO_BIN_EXE_lekalo"))
-        .args(&args)
-        .current_dir(alias_free_path(root))
-        .output()
-        .expect("run the real lekalo binary")
 }
 
 /// Multi-target aggregation with distinct results: one run over a

@@ -5,13 +5,6 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-fn adapter_script() -> String {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/target-protocol/fake-adapter.mjs")
-        .display()
-        .to_string()
-}
-
 fn run_adapter(args: &[&str]) -> Output {
     let mut argv: Vec<&str> = vec!["adapter", "test"];
     argv.extend(args);
@@ -33,10 +26,10 @@ fn exit_code(output: &Output) -> u8 {
     output.status.code().expect("exit code") as u8
 }
 
-/// The resolved spelling of the adapter script: never a Windows 8.3
+/// The resolved spelling of the adapter path: never a Windows 8.3
 /// alias spelling.
 fn alias_free(path: &str) -> String {
-    let canonical = PathBuf::from(path).canonicalize().expect("script exists");
+    let canonical = PathBuf::from(path).canonicalize().expect("adapter exists");
     #[cfg(windows)]
     match canonical.to_string_lossy().strip_prefix(r"\\?\") {
         Some(rest) if rest.as_bytes().get(1) == Some(&b':') => return rest.to_owned(),
@@ -55,20 +48,16 @@ fn adapter_test_without_a_program_is_the_usage_failure() {
 
 #[test]
 fn adapter_test_rejects_an_unknown_profile_token() {
-    let script = alias_free(&adapter_script());
-    let args: Vec<String> = vec!["--profile".into(), "stricter".into(), "node".into(), script];
-    let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    let output = run_adapter(&refs);
+    let adapter = alias_free(crate::fake_adapter::executable().to_str().unwrap());
+    let output = run_adapter(&["--profile", "stricter", &adapter]);
     assert_eq!(exit_code(&output), 1);
     assert!(stderr_text(&output).contains("cli.usage"));
 }
 
 #[test]
 fn the_reference_adapter_passes_with_a_human_verdict() {
-    let script = alias_free(&adapter_script());
-    let args: Vec<String> = vec!["--timeout-ms".into(), "30000".into(), "node".into(), script];
-    let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    let output = run_adapter(&refs);
+    let adapter = alias_free(crate::fake_adapter::executable().to_str().unwrap());
+    let output = run_adapter(&["--timeout-ms", "30000", &adapter]);
     assert_eq!(exit_code(&output), 0);
     let stdout = stdout_text(&output);
     assert!(stdout.contains("verdict pass"), "{stdout}");
@@ -77,17 +66,8 @@ fn the_reference_adapter_passes_with_a_human_verdict() {
 
 #[test]
 fn the_json_report_is_a_valid_envelope_with_an_issued_badge() {
-    let script = alias_free(&adapter_script());
-    let args: Vec<String> = vec![
-        "--report".into(),
-        "json".into(),
-        "--timeout-ms".into(),
-        "30000".into(),
-        "node".into(),
-        script,
-    ];
-    let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    let output = run_adapter(&refs);
+    let adapter = alias_free(crate::fake_adapter::executable().to_str().unwrap());
+    let output = run_adapter(&["--report", "json", "--timeout-ms", "30000", &adapter]);
     assert_eq!(exit_code(&output), 0);
     let document: serde_json::Value =
         serde_json::from_str(stdout_text(&output).trim()).expect("json report");
@@ -102,21 +82,18 @@ fn the_json_report_is_a_valid_envelope_with_an_issued_badge() {
 
 #[test]
 fn the_junit_report_prints_for_failing_runs_too() {
-    let script = alias_free(&adapter_script());
-    let args: Vec<String> = vec![
-        "--report".into(),
-        "junit".into(),
-        "--timeout-ms".into(),
-        "10000".into(),
-        "--repeats".into(),
-        "2".into(),
-        "node".into(),
-        script,
-        "--lekalo-fault".into(),
-        "crash".into(),
-    ];
-    let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    let output = run_adapter(&refs);
+    let adapter = alias_free(crate::fake_adapter::executable().to_str().unwrap());
+    let output = run_adapter(&[
+        "--report",
+        "junit",
+        "--timeout-ms",
+        "10000",
+        "--repeats",
+        "2",
+        &adapter,
+        "--lekalo-fault",
+        "crash",
+    ]);
     assert_eq!(exit_code(&output), 4);
     let stdout = stdout_text(&output);
     assert!(stdout.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));

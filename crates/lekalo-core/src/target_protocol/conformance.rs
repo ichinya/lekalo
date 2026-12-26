@@ -95,11 +95,8 @@ fn invalid_apply_plan_is_refused_before_the_actual_os_launch() {
     std::fs::create_dir_all(project.path().join(".lekalo/ir")).unwrap();
     std::fs::write(project.path().join(".lekalo/ir/planner.json"), b"{}").unwrap();
     let command = transport::AdapterCommand {
-        program: "node".into(),
-        args: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/fixtures/target-protocol/fake-adapter.mjs")
-            .to_string_lossy()
-            .into_owned()],
+        program: super::fake_adapter::executable().to_owned(),
+        args: vec![],
     };
     let mut client = TargetClient::default();
     client.describe(&command, project.path()).unwrap();

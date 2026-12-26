@@ -3,6 +3,9 @@
 //! Grouping these suites into one binary avoids linking dozens of duplicate
 //! test executables while preserving every test module and file path.
 
+#[path = "../../../tests/fixtures/target-protocol/fake-adapter/fixture.rs"]
+mod fake_adapter;
+
 #[path = "adapter_conformance.rs"]
 mod adapter_conformance;
 #[path = "artifact_manifest.rs"]

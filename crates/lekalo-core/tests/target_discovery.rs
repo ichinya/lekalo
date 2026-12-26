@@ -1,6 +1,6 @@
 //! Issue #28 integration tests: capability discovery and version
 //! negotiation over the real `lekalo.target/v1` handshake with the
-//! committed Node.js fake adapter.
+//! standalone Rust test adapter.
 //!
 //! The tests are hermetic: every exchange runs inside a temporary project
 //! directory, and the declared capability profiles travel through the
@@ -11,7 +11,7 @@
 //! selection verdict is explainable and machine-readable, and the
 //! resolved capability snapshot resolves into the committed lock.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use lekalo_core::digest::sha256_hex;
 use lekalo_core::lockfile::resolution::{
@@ -33,22 +33,10 @@ use lekalo_core::versioning::{
     AdapterCompatibilityManifest, CompatibilityPreflight, ContractVersion, VersionRegistry,
 };
 
-/// The committed language-neutral adapter fixture.
-fn adapter_path() -> String {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/target-protocol/fake-adapter.mjs")
-        .display()
-        .to_string()
-}
-
 fn variant_command(variant: &str) -> transport::AdapterCommand {
     transport::AdapterCommand {
-        program: PathBuf::from("node"),
-        args: vec![
-            adapter_path(),
-            "--lekalo-adapter-variant".to_owned(),
-            variant.to_owned(),
-        ],
+        program: crate::fake_adapter::executable().to_owned(),
+        args: vec!["--lekalo-adapter-variant".to_owned(), variant.to_owned()],
     }
 }
 
@@ -109,7 +97,7 @@ fn discovery_negotiates_the_extension_and_records_provenance() {
     // The declared digest stays distinct from the verified executable
     // digest: the declared digest covers the adapter package root, the
     // executable digest covers the launched program bytes.
-    let executable = std::fs::read(adapter_path()).expect("adapter bytes");
+    let executable = std::fs::read(crate::fake_adapter::executable()).expect("adapter bytes");
     let expected = format!("sha256:{}", sha256_hex(&executable));
     assert_eq!(
         discovered.executable_digest.as_deref(),

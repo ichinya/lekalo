@@ -1,6 +1,7 @@
 # Rust build output, including standalone SDK and template workspaces.
 /target/
 /crates/**/target/
+/tests/fixtures/target-protocol/fake-adapter/target/
 /sdk/**/target/
 /adapters/**/target/
 

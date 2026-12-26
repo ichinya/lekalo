@@ -6,9 +6,9 @@ Issue #106 ships four optional, independently packaged SDKs for target
 adapter authors, plus one shared vector corpus and a set of minimal
 templates. An SDK is never required: any executable that speaks the
 `lekalo.target/v1` process protocol ([target protocol](target-protocol.md))
-stays fully compatible — the dependency-free fake adapter is the
-independently maintained control and passes the same strict host battery
-the SDK references pass.
+stays fully compatible. The standalone Rust test adapter implements the
+wire protocol independently of the SDKs and passes the same strict host
+battery as the SDK references.
 
 | Package | Language | Layout | Compatibility |
 | --- | --- | --- | --- |

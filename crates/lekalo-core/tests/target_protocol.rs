@@ -1,15 +1,15 @@
 //! Issue #27 integration tests: the full `lekalo.target/v1` handshake with
-//! a real adapter written in another language (Node.js), transport bounds
+//! a standalone Rust adapter, transport bounds
 //! and infrastructure classification, protocol-mismatch refusal before any
 //! generation, dry-run plan binding, and write-plan verification against
 //! the observed project state.
 //!
 //! The tests are hermetic: every exchange runs inside a temporary project
-//! directory, the adapter is the committed `fake-adapter.mjs` fixture, and
+//! directory, the adapter runs as a separate process, and
 //! the only coupling is the process protocol itself. Fault injection
 //! travels through the adapter argv, never through process-global state.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -21,29 +21,17 @@ use lekalo_core::target_protocol::{
     transport, CallOutcome, CallRequest, TargetClient, TargetFailure,
 };
 
-/// The committed language-neutral adapter fixture.
-fn adapter_path() -> String {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/target-protocol/fake-adapter.mjs")
-        .display()
-        .to_string()
-}
-
 fn adapter_command() -> transport::AdapterCommand {
     transport::AdapterCommand {
-        program: PathBuf::from("node"),
-        args: vec![adapter_path()],
+        program: crate::fake_adapter::executable().to_owned(),
+        args: vec![],
     }
 }
 
 fn faulted_command(fault: &str) -> transport::AdapterCommand {
     transport::AdapterCommand {
-        program: PathBuf::from("node"),
-        args: vec![
-            adapter_path(),
-            "--lekalo-fault".to_owned(),
-            fault.to_owned(),
-        ],
+        program: crate::fake_adapter::executable().to_owned(),
+        args: vec!["--lekalo-fault".to_owned(), fault.to_owned()],
     }
 }
 

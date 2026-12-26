@@ -321,8 +321,14 @@ execution does not strengthen sampled supervision into a hard resource cap.
 The executable and a first-argument script are copied into a private runtime.
 Additional external runtime assets/packages need an explicit bundle
 contract (**Planned**) and receive no implicit host grant. Node's preserve-symlinks flags
-avoid reading host ancestors of the already link-free copied script. The
-reference adapter is a standalone Node script; these host tests do not qualify every target package. The PHP adapter and native tutorial have separate checks and explicit execution limits.
+avoid reading host ancestors of the already link-free copied script.
+
+The kernel, core and CLI tests share a standalone Rust adapter in
+`tests/fixtures/target-protocol/fake-adapter/`. Each suite builds it on first
+use with Cargo in offline mode. Its lockfile pins dependencies already used by
+the root workspace. Keep the two lockfiles in sync when updating those crates.
+The Unix runtime qualification also exercises Node script loading. The PHP
+adapter and native tutorial have separate checks and explicit execution limits.
 
 ## The Node/TypeScript kernel adapter (issue #43)
 
