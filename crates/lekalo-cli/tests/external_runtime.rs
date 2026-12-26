@@ -1,4 +1,4 @@
-//! Keep the platform launch diagnostics and provisioned adapter integrations
+//! Keep the Windows launch diagnostics and provisioned adapter integrations
 //! in cli_suite. Native package and wire checks live in external_protocol.
 use std::path::Path;
 use std::process::Command;

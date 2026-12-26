@@ -394,7 +394,9 @@ process services. See [external services](external-services.md).
 
 Run the native protocol tests with Cargo and Git. They exercise service
 selection, confinement, published schemas, configuration examples, package
-dependencies, offline restore and platform locks. The workspace tests cover
+dependencies, offline restore, platform locks and process startup failures. On
+Linux they hide bubblewrap in a private mount namespace to check diagnostics
+from `runtime lock`, `doctor` and `scan`. The workspace tests cover
 imports, module API changes, child rules and evidence packages. The suite
 uses a local Rust provider and temporary Git repositories. No Node.js
 installation or external package setup is required. Linux requires working
@@ -404,7 +406,7 @@ bubblewrap confinement.
 cargo test --locked -p lekalo-cli --test external_protocol
 ```
 
-Run the platform diagnostics and external adapter integrations against a built CLI.
+Run the external adapter integrations and the Windows launch checks against a built CLI.
 
 ```sh
 node --test scripts/test-external-runtime.mjs

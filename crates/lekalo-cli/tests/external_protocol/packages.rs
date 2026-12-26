@@ -5,6 +5,7 @@ mod hash;
 use super::*;
 use hash::digest;
 
+mod launch;
 mod portable;
 mod workspace;
 

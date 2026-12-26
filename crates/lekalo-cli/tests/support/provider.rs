@@ -80,6 +80,9 @@ fn main() {
     let mut args = std::env::args_os().skip(1);
     let entry = std::path::PathBuf::from(args.next().unwrap());
     let mut config: Value = serde_json::from_slice(&fs::read(&entry).unwrap()).unwrap();
+    if let Some(code) = config["exit_code"].as_i64() {
+        std::process::exit(i32::try_from(code).unwrap());
+    }
     if let Some(path) = config["version_file"].as_str() {
         let version = fs::read_to_string(entry.parent().unwrap().join(path)).unwrap();
         config["description"]["version"] = json!(version.trim());
