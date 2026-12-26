@@ -11,26 +11,32 @@ fn assert_confined(private: &str) {
     assert!(fs::OpenOptions::new().write(true).open(private).is_err());
 }
 
-// Interpret the fixture's "route METHOD PATH" lines independently of the
-// host. A missing route must be observable in transitive rules as well.
-fn check(input: &Value, json_reader: bool) -> Value {
+// The workspace fixture lists "METHOD PATH" pairs. Other fixtures use
+// prefixed route declarations or JSON endpoints.
+fn check(input: &Value, reader: Option<&str>) -> Value {
     let mut routes = Vec::new();
     for file in input["files"].as_array().unwrap() {
         let content = file["content"].as_str().unwrap();
         assert_eq!(file["digest"], digest(content.as_bytes()));
-        if json_reader {
+        if reader == Some("json") {
             let doc: Value = serde_json::from_str(content).unwrap();
             for endpoint in doc["endpoints"].as_array().unwrap() {
                 routes.push(json!({"method":endpoint["verb"],"path":endpoint["url"]}));
             }
             continue;
         }
-        for line in content.lines() {
-            if let Some(route) = line.strip_prefix("route ") {
-                let (method, path) = route.split_once(' ').unwrap();
-                routes.push(json!({"method":method, "path":path}));
-            }
+        let (source, prefix) = match reader {
+            Some("http") => (content.trim(), ""),
+            _ => (content, "route "),
+        };
+        for route in source.lines().filter_map(|line| line.strip_prefix(prefix)) {
+            let (method, path) = route.split_once(' ').unwrap();
+            routes.push(json!({"method":method, "path":path}));
         }
+    }
+    // The exported HTTP contract is independent of declaration order.
+    if reader == Some("http") {
+        routes.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
     }
     let mut facts = json!({});
     for pack in input["rules"].as_array().unwrap() {
@@ -71,7 +77,7 @@ fn main() {
             if let Some(expected) = config.get("expected_rules") {
                 assert_eq!(&input["rules"], expected);
             }
-            check(input, config["reader"] == "json")
+            check(input, config["reader"].as_str())
         }
         "discovery.describe" => json!({
             "schema":"lekalo/discovery/v1","files":["zen.project"],"reads":["zen.project"]

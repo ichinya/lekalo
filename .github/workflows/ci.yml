@@ -404,17 +404,17 @@ jobs:
           PATH="$RUNNER_TEMP/lekalo-rust-check/bin:$PATH" bash scripts/test-self-runtime.sh
       # The platform Rust process lane already runs every lekalo-cli test.
       # Keep the same coverage for changes limited to the self-runtime.
-      - name: Check native external protocol when the Rust lane is absent
+      - name: Check native external protocol and workspace imports when the Rust lane is absent
         if: needs.changes.outputs.run_rust != 'true'
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/external-protocol
         run: cargo test --locked -p lekalo-cli --test external_protocol
-      - name: Check portable runtime rules and workspace imports
+      - name: Check external packages, bindings and temporal decisions
         run: |
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/lekalo-ajv-8.20.0" --ignore-scripts --no-audit --no-fund --no-save ajv@8.20.0
           unset LEKALO_SERVICES LEKALO_PROJECT
-          NODE_PATH="$RUNNER_TEMP/lekalo-ajv-8.20.0/node_modules" node --test --test-concurrency=1 scripts/test-external-tool.mjs scripts/test-runtime-workspace.mjs scripts/test-external-runtime.mjs scripts/test-binding-assessment.mjs scripts/test-temporal-decisions.mjs
+          NODE_PATH="$RUNNER_TEMP/lekalo-ajv-8.20.0/node_modules" node --test --test-concurrency=1 scripts/test-external-tool.mjs scripts/test-external-runtime.mjs scripts/test-binding-assessment.mjs scripts/test-temporal-decisions.mjs
       - name: Check Linux runtime lock without bubblewrap in a private mount namespace (issue #287)
         run: |
           set -euo pipefail

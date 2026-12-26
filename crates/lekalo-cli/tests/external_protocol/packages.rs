@@ -6,6 +6,7 @@ use super::*;
 use hash::digest;
 
 mod portable;
+mod workspace;
 
 const CHECK: &[&str] = &["runtime", "check"];
 const LOCKFILE: &str = "lekalo.runtime.lock";

@@ -115,34 +115,41 @@ struct Project {
 }
 
 impl Project {
-    fn new() -> Self {
+    fn empty(name: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().join("project");
+        let root = dir.path().join(name);
         fs::create_dir(&root).unwrap();
-        let private = root.join(".private");
-        fs::write(&private, "unchanged").unwrap();
-        save(&root.join("zen.project"), &json!({"name":"zen-example"}));
         let entry = dir.path().join("service.json");
         // Cargo hardlinks binaries into deps/. Admission requires a single link.
         let executable = dir
             .path()
             .join(format!("provider{}", std::env::consts::EXE_SUFFIX));
         fs::copy(PROVIDER, &executable).unwrap();
-        let provider = json!({"private":private, "description":{
-            "id":"independent-zen-services","version":"1.0.0","rules_api":[],
-            "capabilities":["discovery/v1","requirements.snapshot/v1","trace.mappings/v1"],
-            "operations":["discovery.describe","discovery.inspect","requirements.snapshot","trace.mappings"]
-        }});
-        let config = json!({"schema":"lekalo/runtime-config/v1","components":{},
-            "services":{"discovery/unknown":{"command":[executable,entry]}}});
-        let project = Self {
+        Self {
             dir,
             root,
             executable,
             entry,
-            provider,
-            config,
-        };
+            provider: Value::Null,
+            config: Value::Null,
+        }
+    }
+
+    fn new() -> Self {
+        let mut project = Self::empty("project");
+        let private = project.root.join(".private");
+        fs::write(&private, "unchanged").unwrap();
+        save(
+            &project.root.join("zen.project"),
+            &json!({"name":"zen-example"}),
+        );
+        project.provider = json!({"private":private, "description":{
+            "id":"independent-zen-services","version":"1.0.0","rules_api":[],
+            "capabilities":["discovery/v1","requirements.snapshot/v1","trace.mappings/v1"],
+            "operations":["discovery.describe","discovery.inspect","requirements.snapshot","trace.mappings"]
+        }});
+        project.config = json!({"schema":"lekalo/runtime-config/v1","components":{},
+            "services":{"discovery/unknown":{"command":[project.executable,project.entry]}}});
         project.save();
         project
     }

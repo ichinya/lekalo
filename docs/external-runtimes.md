@@ -394,18 +394,20 @@ process services. See [external services](external-services.md).
 
 Run the native protocol tests with Cargo and Git. They exercise service
 selection, confinement, published schemas, configuration examples, package
-dependencies, offline restore and platform locks. They use a local Rust
-provider and temporary Git repositories. No Node.js installation or external
-package setup is required. Linux requires working bubblewrap confinement.
+dependencies, offline restore and platform locks. The workspace tests cover
+imports, module API changes, child rules and evidence packages. The suite
+uses a local Rust provider and temporary Git repositories. No Node.js
+installation or external package setup is required. Linux requires working
+bubblewrap confinement.
 
 ```sh
 cargo test --locked -p lekalo-cli --test external_protocol
 ```
 
-Run the remaining portable package and workspace examples against a built CLI:
+Run the platform diagnostics and external adapter integrations against a built CLI.
 
 ```sh
-node --test scripts/test-external-runtime.mjs scripts/test-runtime-workspace.mjs
+node --test scripts/test-external-runtime.mjs
 ```
 
 The Laravel package runs its portable-rule integration tests against the CLI in
