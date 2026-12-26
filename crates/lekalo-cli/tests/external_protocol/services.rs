@@ -299,3 +299,84 @@ fn storage_selects_sql_by_component_and_respects_nested_roots() {
     fs::write(&p.entry, "tampered").unwrap();
     refused(&mut profile(&p, &src, &legacy), "runtime-changed");
 }
+
+#[test]
+fn catalog_check_uses_the_locked_dialect_and_preserves_opaque_coordinates() {
+    let mut p = Project::empty("project");
+    let nested = p.root.join("component");
+    fs::create_dir(&nested).unwrap();
+    p.provider = json!({"description":{
+        "id":"independent-ledger","version":"1.0.0","rules_api":["lekalo/contract-rules/v1"],
+        "capabilities":["sql/v1/ledger-v2/storage.compare-types","sql/v1/mysql/storage.compare-types"],
+        "operations":["check","sql.dispatch"]
+    }});
+    let command = json!({"command":[p.executable,p.entry]});
+    p.config = json!({
+        "schema":"lekalo/runtime-config/v1",
+        "services":{"sql/vendor":command},
+        "components":{"app":{"path":"component","runtime":command,"sql":{"service":"sql/vendor","dialect":"ledger-v2"}}}
+    });
+    p.save();
+    p.lock();
+
+    let catalog = |first: &str| {
+        json!({
+            "schemaVersion":"lekalo/storage-catalog/v1.0.0","dialect":"ledger-v2",
+            "tables":[{"namespace":"a.b","name":"c","columns":[
+                {"name":"q/r","type":first,"nullable":false},
+                {"name":"z","type":"same","nullable":true}
+            ]},{"namespace":"a","name":"b.c","columns":[]}]
+        })
+    };
+    let declared = nested.join("declared.json");
+    let observed = nested.join("observed.json");
+    save(&declared, &catalog("one"));
+    save(&observed, &catalog("other"));
+    let check = || {
+        let mut cmd = p.cli(&[
+            "storage",
+            "catalog-check",
+            "--declared",
+            "declared.json",
+            "--observed",
+            "observed.json",
+        ]);
+        cmd.current_dir(&nested);
+        cmd
+    };
+    let expected = json!({"equal":false,"drifts":[{"kind":"type-mismatch","table":{"namespace":"a.b","name":"c"},"column":"z"}]});
+    assert_eq!(ok(&mut check())["catalogCheck"], expected);
+    assert_eq!(
+        ok(check()
+            .arg("--project")
+            .arg(&p.root)
+            .args(["--component", "app"]))["catalogCheck"],
+        expected
+    );
+
+    save(&declared, &catalog("malformed"));
+    diagnostic(&mut check(), "provider-response", None);
+    let mut other = catalog("other");
+    other["dialect"] = json!("foreign");
+    save(&observed, &other);
+    diagnostic(&mut check(), "catalog-dialect-mismatch", None);
+
+    let projection = fixture("storage-projection/valid/planner-storage.json");
+    let evidence = fixture("storage-introspection/valid/mysql-8.0-planner.json");
+    let legacy = [
+        "storage",
+        "introspect-check",
+        "--projection",
+        projection.to_str().unwrap(),
+        "--evidence",
+        evidence.to_str().unwrap(),
+        "--namespace",
+        "mysql",
+    ];
+    diagnostic(
+        p.cli(&legacy).current_dir(&nested),
+        "sql-dialect-mismatch",
+        None,
+    );
+    diagnostic(&mut p.cli(&legacy), "legacy-catalog-received", None);
+}

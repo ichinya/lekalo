@@ -58,6 +58,24 @@ fn check(input: &Value, reader: Option<&str>) -> Value {
     json!({"state":"complete","facts":facts})
 }
 
+fn compare_types(input: &Value) -> Value {
+    if input["dialect"] == "mysql" {
+        return json!({"error":{"kind":"unsupported","detail":"legacy-catalog-received"}});
+    }
+    assert_eq!(input["dialect"], "ledger-v2");
+    let pairs = input["input"]["types"].as_array().unwrap();
+    if pairs.is_empty() || pairs[0]["declared"] == "malformed" {
+        return json!({"value":{"equal":[]}});
+    }
+    assert_eq!(pairs.len(), 2);
+    assert_eq!(pairs[0]["declared"], "one");
+    assert_eq!(pairs[0]["observed"], "other");
+    assert_eq!(pairs[1]["declared"], "same");
+    assert_eq!(pairs[1]["observed"], "same");
+    // Deliberately disagree with string equality on both pairs.
+    json!({"value":{"equal":[true,false]}})
+}
+
 fn main() {
     let mut args = std::env::args_os().skip(1);
     let entry = std::path::PathBuf::from(args.next().unwrap());
@@ -143,6 +161,7 @@ fn main() {
                 _ => panic!("unknown binding mode"),
             }
         }
+        "sql.dispatch" if input["operation"] == "storage.compare-types" => compare_types(input),
         "sql.dispatch" => {
             assert_eq!(input["dialect"], "postgres");
             assert_eq!(input["operation"], "storage.matrix");
