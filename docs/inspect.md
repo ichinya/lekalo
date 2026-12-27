@@ -139,6 +139,10 @@ provider transcripts enter the result; the only location is the project-
 relative logical source path and pointer from the #8 source map. The
 canonical bytes depend only on the compiled model: randomized module
 directories, LF/CRLF, JSON/YAML twins, locale, timezone, and cwd produce
-byte-identical output. The pinned goldens
-(`tests/fixtures/inspect/golden/`) are gate-checked with exact Ajv 8.20.0
-on Node 18 and 24 (`scripts/test-inspect-contracts.mjs`).
+byte-identical output. The contract gate validates the pinned goldens in
+`tests/fixtures/inspect/golden/` and exercises both model generations with the
+built CLI.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- inspect
+```

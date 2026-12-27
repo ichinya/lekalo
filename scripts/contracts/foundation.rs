@@ -20,6 +20,7 @@ mod foundation_format;
 mod foundation_format_cli;
 mod foundation_graph;
 mod foundation_impact;
+mod foundation_inspect;
 mod foundation_lock;
 mod foundation_model;
 mod foundation_native_gate;
@@ -101,6 +102,7 @@ fn run() -> Result<Value> {
             "context" => foundation_context::verify(),
             "graph" => foundation_graph::verify(false),
             "impact" => foundation_impact::verify(),
+            "inspect" => foundation_inspect::verify(&env::current_dir()?),
             "diagnostics" => foundation_diagnostics::diagnostics(),
             "validation" => foundation_diagnostics::validation(),
             "cache" => foundation_cache::verify(),
@@ -162,7 +164,7 @@ fn run() -> Result<Value> {
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|client-sdk|transport|classification|domain-workspace|",
-            "run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
+            "inspect|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),
     }
