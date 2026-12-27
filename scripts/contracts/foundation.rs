@@ -6,6 +6,7 @@ mod foundation_cache;
 mod foundation_ci_report;
 mod foundation_classification;
 mod foundation_context;
+mod foundation_contracted;
 mod foundation_diagnostics;
 mod foundation_discovery;
 mod foundation_doctor;
@@ -20,6 +21,7 @@ mod foundation_lock;
 mod foundation_model;
 mod foundation_nfr;
 mod foundation_observed;
+mod foundation_query_model;
 mod foundation_requirements;
 mod foundation_scenario;
 mod foundation_storage;
@@ -58,6 +60,14 @@ fn fixtures(path: &str) -> Result<Vec<String>> {
     Ok(names)
 }
 
+fn assert_source_tokens(path: &str, required: &[&str]) -> Result<()> {
+    let source = fs::read_to_string(repository().join(path))?;
+    for token in required {
+        assert!(source.contains(token), "{path}: missing {token:?}");
+    }
+    Ok(())
+}
+
 fn read_unique_fixture(path: &str) -> Result<Value> {
     let source = fs::read_to_string(repository().join(path))?;
     unique_json::parse(&source).map_err(|error| format!("{path}: {error}").into())
@@ -89,6 +99,8 @@ fn run() -> Result<Value> {
             "format-contracts" => foundation_format::contracts(),
             "format-cli" => foundation_format_cli::verify(),
             "format-portability" => foundation_format::portability(),
+            "query-model" => foundation_query_model::verify(),
+            "contracted" => foundation_contracted::verify(),
             "model" => foundation_model::verify(),
             "observed" => foundation_observed::observed(),
             "bindings" => foundation_observed::bindings(),
@@ -117,7 +129,7 @@ fn run() -> Result<Value> {
         _ => Err(concat!(
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|error-contracts|",
-            "format-contracts|format-cli|format-portability|model|scenario|observed|bindings|nfr|requirements|context|impact|storage-engine-profile|",
+            "format-contracts|format-cli|format-portability|model|query-model|contracted|scenario|observed|bindings|nfr|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-engine|storage-projection|discovery|doctor|ci-report|classification|domain-workspace|",
             "lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )

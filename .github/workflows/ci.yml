@@ -199,9 +199,9 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- storage-engine
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- observed
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- bindings
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-query-model-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- query-model
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-expressions-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-contracted-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- contracted
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-target-protocol-contracts.mjs
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- target-profile
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- requirements

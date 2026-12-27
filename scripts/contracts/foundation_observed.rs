@@ -1,4 +1,4 @@
-use crate::{fixtures, schema_names};
+use crate::{assert_source_tokens, fixtures, schema_names};
 use lekalo_contract_gates::{read_json, repository, Contracts, Result};
 use serde_json::{json, Value};
 use std::fs;
@@ -13,14 +13,6 @@ const BINDING_SCANS: &str = "tests/fixtures/bindings/scans";
 
 fn read_text(path: &str) -> Result<String> {
     Ok(fs::read_to_string(repository().join(path))?)
-}
-
-fn source_tokens(path: &str, required: &[&str]) -> Result<()> {
-    let source = read_text(path)?;
-    for token in required {
-        assert!(source.contains(token), "{path}: missing {token:?}");
-    }
-    Ok(())
 }
 
 fn version_constants(additional: &[&str]) -> Result<()> {
@@ -42,7 +34,7 @@ fn version_constants(additional: &[&str]) -> Result<()> {
         r#"VERSION: &str = "0.2.16""#,
     ];
     constants.extend(additional);
-    source_tokens(&format!("{CORE}/observed/version.rs"), &constants)
+    assert_source_tokens(&format!("{CORE}/observed/version.rs"), &constants)
 }
 
 fn scan_fixtures(contracts: &Contracts, folder: &str) -> Result<usize> {
@@ -159,25 +151,25 @@ pub fn observed() -> Result<Value> {
             "bad schema ID"
         );
     }
-    source_tokens(
+    assert_source_tokens(
         &format!("{CORE}/observed/index.rs"),
         &[r#"".lekalo/import/observed""#, r#""index.json""#],
     )?;
-    source_tokens(&format!("{CORE}/observed/store.rs"), &["rename", ".tmp"])?;
+    assert_source_tokens(&format!("{CORE}/observed/store.rs"), &["rename", ".tmp"])?;
     let store = read_text(&format!("{CORE}/observed/store.rs"))?;
     assert!(
         store.contains("REPARSE_POINT") || store.contains("is_symlink"),
         "observed store must reject links"
     );
-    source_tokens(
+    assert_source_tokens(
         &format!("{CORE}/artifacts/clean.rs"),
         &[".lekalo/generated"],
     )?;
-    source_tokens(
+    assert_source_tokens(
         &format!("{CORE}/observed/promote.rs"),
         &["lekalo/modules/", "PromotionSelection::Module"],
     )?;
-    source_tokens(
+    assert_source_tokens(
         &format!("{CORE}/artifacts/types.rs"),
         &[r#"strip_prefix(".lekalo/generated/")"#],
     )?;
@@ -227,7 +219,7 @@ pub fn bindings() -> Result<Value> {
         r#"PROPOSAL_ID_PREFIX: &str = "prop-""#,
         r#"RELATIONS: [&str; 3] = ["implements", "verifies", "exposes"]"#,
     ])?;
-    source_tokens(
+    assert_source_tokens(
         &format!("{CORE}/observed/bindings.rs"),
         &[
             "BindingStatus::Inferred && !reconfirming) || record.promoted",
@@ -239,15 +231,15 @@ pub fn bindings() -> Result<Value> {
             "test_bindings",
         ],
     )?;
-    source_tokens(
+    assert_source_tokens(
         &format!("{CORE}/observed/index.rs"),
         &["A scan never downgrades a user-owned binding status"],
     )?;
-    source_tokens(
+    assert_source_tokens(
         &format!("{CORE}/observed/scan_service.rs"),
         &["fn file_fingerprint", "grouped"],
     )?;
-    source_tokens(
+    assert_source_tokens(
         "tests/fixtures/target-protocol/fake-adapter/typescript-scan.rs",
         &[
             r#"READ_SCOPES: &[&str] = &["package.json", "src/**"]"#,
