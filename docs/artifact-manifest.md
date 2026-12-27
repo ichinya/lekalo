@@ -137,8 +137,8 @@ code until an explicit reviewed adoption.
 - Wire fixtures: `tests/fixtures/artifacts/wire/{valid,invalid}/`.
 - Runtime behavior: `crates/lekalo-core/tests/artifact_manifest.rs`.
 - CLI integration: `crates/lekalo-cli/tests/generate.rs`.
-- Independent structural gate: `node scripts/test-artifact-manifest-contracts.mjs`
-  (exact Ajv 8.20.0, Node 18 and 24).
+- Independent structural gate
+  `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- artifact-manifest`.
 - The wire fixtures are authored once with
   `node scripts/gen-artifact-fixtures.mjs`; outputs are committed and
   never regenerated in CI.

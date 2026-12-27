@@ -1,4 +1,4 @@
-use crate::harness::Result;
+use crate::Result;
 use serde::de::{self, MapAccess, SeqAccess, Visitor};
 use serde::Deserialize;
 use serde_json::Value;

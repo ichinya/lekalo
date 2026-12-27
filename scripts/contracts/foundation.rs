@@ -1,0 +1,74 @@
+mod foundation_adapter;
+mod foundation_artifacts;
+mod foundation_cache;
+mod foundation_diagnostics;
+mod foundation_effects;
+
+use lekalo_contract_gates::{repository, Contracts, Result, SchemaResource};
+use serde_json::Value;
+use std::process::ExitCode;
+use std::{env, fs};
+
+fn schema_names(names: &[(&str, &str)]) -> Result<Contracts> {
+    let resources = names
+        .iter()
+        .map(|(name, file)| {
+            SchemaResource::read(
+                repository(),
+                name,
+                file,
+                Some(format!("https://dev.lekalo/{file}")),
+            )
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Contracts::compile(resources)
+}
+
+fn fixtures(path: &str) -> Result<Vec<String>> {
+    let mut names = fs::read_dir(repository().join(path))?
+        .map(|entry| {
+            let name = entry?
+                .file_name()
+                .into_string()
+                .map_err(|_| "fixture file name is not UTF-8")?;
+            Ok(name)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    names.sort_unstable();
+    Ok(names)
+}
+
+fn canonical(value: &Value) -> String {
+    let mut document = value.clone();
+    document.sort_all_objects();
+    document.to_string()
+}
+
+fn run() -> Result<Value> {
+    let args: Vec<_> = env::args().skip(1).collect();
+    match args.as_slice() {
+        [gate] => match gate.as_str() {
+            "diagnostics" => foundation_diagnostics::diagnostics(),
+            "validation" => foundation_diagnostics::validation(),
+            "cache" => foundation_cache::verify(),
+            "adapter-manifest" => foundation_adapter::verify(),
+            "artifact-manifest" => foundation_artifacts::verify(),
+            "effect-graph" => foundation_effects::verify(),
+            _ => Err(format!("Unknown foundation contract gate: {gate}").into()),
+        },
+        _ => Err("Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|artifact-manifest|effect-graph".into()),
+    }
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(report) => {
+            println!("{report}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}

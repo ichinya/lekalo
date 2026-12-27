@@ -25,6 +25,7 @@ const externalTest=`${ciTests} --test external_tool`;
 const materialize=`cargo run ${laneManifest} --bin materialize-reference-project --`;
 const changeContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates --';
 const traceContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates --';
+const foundationContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates --';
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const legacyReleaseNode='      - uses: actions/setup-node@v7\n        with:\n          node-version: 24.x\n          package-manager-cache: false\n';
 const expr=s=>'${{ '+s+' }}';
@@ -303,6 +304,10 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(fixtureGitTest,'node scripts/test-fixture-git.mjs')
      .replace(`${traceContracts} evidence`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-evidence-contracts.mjs')
      .replace(`${traceContracts} assessment`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-assessment-contracts.mjs');
+    for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache']){
+     const script=gate==='diagnostics'?'diagnostic':gate;
+     raw=raw.replace(`${foundationContracts} ${gate}`,`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${script}-contracts.mjs`);
+    }
    }
   }
   if(id==='runtime-packages'){

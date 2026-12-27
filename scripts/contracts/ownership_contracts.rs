@@ -18,30 +18,17 @@ const PATH_PATTERN: &str =
     r"^(?!.*(?:^|/)(?:\.\.?|\.git|\.bb)(?:/|$))(?:[A-Za-z0-9_.@-]+/)*[A-Za-z0-9_.@-]+$";
 
 pub fn portable_patterns(schema: &mut Value) {
-    match schema {
-        Value::Object(object) => {
-            if object.get("pattern").and_then(Value::as_str) == Some(PATH_PATTERN) {
-                // The positive pattern admits only single-line ASCII paths. On
-                // those strings the old lookahead rejects precisely the segments
-                // matched by this separate, unanchored negative assertion.
-                object.insert(
-                    "pattern".into(),
-                    json!("^(?:[A-Za-z0-9_.@-]+/)*[A-Za-z0-9_.@-]+$"),
-                );
-                let forbidden = json!({"pattern": r"(?:^|/)(?:\.\.?|\.git|\.bb)(?:/|$)"});
-                assert!(object.insert("not".into(), forbidden).is_none());
-            }
-            for value in object.values_mut() {
-                portable_patterns(value);
-            }
-        }
-        Value::Array(values) => {
-            for value in values {
-                portable_patterns(value);
-            }
-        }
-        _ => {}
-    }
+    // The positive pattern admits only single-line ASCII paths. On those
+    // strings the lookahead rejects precisely the segments matched by the
+    // separate, unanchored negative assertion.
+    lekalo_contract_gates::separate_pattern_assertions(
+        schema,
+        &[(
+            PATH_PATTERN,
+            "^(?:[A-Za-z0-9_.@-]+/)*[A-Za-z0-9_.@-]+$",
+            r"(?:^|/)(?:\.\.?|\.git|\.bb)(?:/|$)",
+        )],
+    );
 }
 
 fn object(properties: Value) -> Value {

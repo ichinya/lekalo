@@ -1,4 +1,6 @@
 //! Offline wire validation and bounded CLI replay shared by the contract gates.
+pub mod unique_json;
+
 use boon::{Compiler, Draft, SchemaIndex, Schemas, UrlLoader};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -208,4 +210,29 @@ pub fn check_status(output: &Output, args: &[&str], expected: i32) -> Result<()>
         .into());
     }
     Ok(())
+}
+
+/// Replace known regex lookaheads with equivalent positive and negative
+/// schema predicates for engines that do not support lookaround.
+pub fn separate_pattern_assertions(schema: &mut Value, rules: &[(&str, &str, &str)]) {
+    match schema {
+        Value::Object(object) => {
+            if let Some((_, positive, excluded)) = rules.iter().find(|(original, _, _)| {
+                object.get("pattern").and_then(Value::as_str) == Some(*original)
+            }) {
+                object.insert("pattern".into(), serde_json::json!(positive));
+                let negative = serde_json::json!({"pattern": excluded});
+                assert!(object.insert("not".into(), negative).is_none());
+            }
+            for value in object.values_mut() {
+                separate_pattern_assertions(value, rules);
+            }
+        }
+        Value::Array(values) => {
+            for value in values {
+                separate_pattern_assertions(value, rules);
+            }
+        }
+        _ => {}
+    }
 }

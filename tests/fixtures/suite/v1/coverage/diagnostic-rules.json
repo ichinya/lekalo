@@ -5814,7 +5814,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-validation-contracts.mjs",
+          "gate": "scripts/contracts/foundation_diagnostics.rs",
           "note": "profile identity checks"
         }
       ]

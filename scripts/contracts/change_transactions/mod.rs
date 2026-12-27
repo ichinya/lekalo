@@ -1,7 +1,7 @@
 mod journal;
 mod ledger;
 mod serialization;
-mod unique_json;
+use lekalo_contract_gates::unique_json;
 
 use crate::{
     harness::{read_json, Project, Result},

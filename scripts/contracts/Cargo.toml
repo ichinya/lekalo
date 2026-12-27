@@ -25,3 +25,7 @@ path = "change.rs"
 [[bin]]
 name = "trace-contract-gates"
 path = "trace.rs"
+
+[[bin]]
+name = "foundation-contract-gates"
+path = "foundation.rs"

@@ -140,5 +140,5 @@ the warning fixture for the profile-difference behavior, golden envelope
 and human bytes, and the adversarial cases (unknown module scope,
 double-run byte determinism, no-write guarantee) pinned by
 `crates/lekalo-cli/tests/validate_semantic.rs` and the core suite. The
-contract gate is `scripts/test-validation-contracts.mjs` with exact Ajv
-8.20.0.
+contract gate runs with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- validation`.
