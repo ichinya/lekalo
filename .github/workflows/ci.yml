@@ -185,7 +185,7 @@ jobs:
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-transaction-concurrency-contracts.mjs
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- format-contracts
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- watch-gate --check
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-authorization-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- authorization
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-error-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-client-sdk-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-extended-effects-contracts.mjs
@@ -203,11 +203,11 @@ jobs:
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-expressions-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-contracted-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-target-protocol-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-target-profile-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- target-profile
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-requirements-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-nfr-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-classification-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-implementation-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- implementation
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-orchestration-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-transport-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-openapi-contracts.mjs

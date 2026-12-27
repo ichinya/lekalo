@@ -1,5 +1,7 @@
 mod foundation_adapter;
 mod foundation_artifacts;
+mod foundation_attachments;
+mod foundation_authorization;
 mod foundation_cache;
 mod foundation_diagnostics;
 mod foundation_discovery;
@@ -59,6 +61,9 @@ fn run() -> Result<Value> {
             "cache" => foundation_cache::verify(),
             "adapter-manifest" => foundation_adapter::verify(),
             "artifact-manifest" => foundation_artifacts::verify(),
+            "implementation" => foundation_attachments::implementation(),
+            "target-profile" => foundation_attachments::target_profile(),
+            "authorization" => foundation_authorization::verify(),
             "effect-graph" => foundation_effects::verify(),
             "format-contracts" => foundation_format::contracts(),
             "format-cli" => foundation_format_cli::verify(),
@@ -70,10 +75,18 @@ fn run() -> Result<Value> {
             "lock-schema" => foundation_lock::schema_vectors(),
             _ => Err(format!("Unknown foundation contract gate: {gate}").into()),
         },
-        [gate, flag] if gate == "discovery-schema" && matches!(flag.as_str(), "--check" | "--write") => {
+        [gate, flag]
+            if gate == "discovery-schema" && matches!(flag.as_str(), "--check" | "--write") =>
+        {
             foundation_discovery::schema_files(flag == "--write")
         }
-        _ => Err("Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|artifact-manifest|effect-graph|format-contracts|format-cli|format-portability|model|discovery|domain-workspace|lock|lock-schema|discovery-schema [--check|--write]".into()),
+        _ => Err(concat!(
+            "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
+            "artifact-manifest|implementation|target-profile|authorization|effect-graph|",
+            "format-contracts|format-cli|format-portability|model|discovery|domain-workspace|",
+            "lock|lock-schema|discovery-schema [--check|--write]",
+        )
+        .into()),
     }
 }
 

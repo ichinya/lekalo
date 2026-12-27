@@ -195,11 +195,10 @@ are SHA-256 over the canonical bytes.
   evidence records through their own successors; #87 private-field
   classification plugs into the field sets; #62 plugs into `error_ref`
   reachability; #66's expression surface stays untouched.
-- The pinned goldens under `tests/fixtures/authorization/golden` are
-  gate-checked with exact Ajv 8.17.1 on Node 18 and 24 by
-  `scripts/test-authorization-contracts.mjs`, byte-compared by the Rust
-  fixture test, and the evaluation vector matrix drives the evaluator
-  through the required planner matrix.
+- The [authorization contract gate](../../scripts/contracts/foundation_authorization.rs)
+  validates the pinned goldens under `tests/fixtures/authorization/golden`.
+  The fixture test compares their bytes and drives the evaluator through
+  the required planner matrix.
 
 ## References
 

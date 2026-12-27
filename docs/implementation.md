@@ -98,7 +98,7 @@ The `implementation.*` family (registry 1.18.0, LEK-IMPL-001..007):
   `implementation::validate(&document, &compilation)` (pins,
   references, effects, warnings), `implementation::portability` (the
   deterministic projection), `canonical_bytes`/`digest`.
-- Contract gate: `node scripts/test-implementation-contracts.mjs`
+- Contract gate `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- implementation`
   (exact Ajv 8.20.0, Node 18/24 in CI) over
   `tests/fixtures/implementation/{valid,invalid}`.
 - Semantic matrix: `tests/fixtures/implementation/semantic/` driven by
