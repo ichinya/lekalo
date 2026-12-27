@@ -215,7 +215,7 @@ export function gate(family){
  assert.ok(validators.has(family));const update=process.argv.includes('--update');
  assertRuntimeGate('test-waivers-contracts.mjs',{ajv:true});
  const provenance=JSON.parse(readFileSync(join(root,'tests/fixtures/fixture-provenance.json')));for(const f of validators.keys())assert.equal(provenance.families.find(row=>row.family===f)?.origin,'synthetic');
- const generated=spawnSync(process.execPath,[join(root,'scripts/gen-waivers-contracts.mjs'),'--check'],{cwd:root,encoding:'utf8'});assert.equal(generated.status,0,generated.stderr);
+ const generated=spawnSync('cargo',['run','--quiet','--manifest-path','scripts/contracts/Cargo.toml','--locked','--bin','protocol-schema-tool','--','waiver-contracts','--check'],{cwd:root,encoding:'utf8'});assert.equal(generated.status,0,generated.stderr);
  const env=environment();let assertions=0;try{
   const lintArgs=['ai-lint','--module','planner','--config',env.policyPath,'--lint-profile','ci','--waiver-facts'];
   const raw=cli(env,lintArgs),facts=raw.waiverInput;check('waiver-input',facts);assert.ok(facts.facts.length>0);const f=facts.facts.find(f=>f.symbol.state==='known'&&f.target==='model');assert.ok(f);

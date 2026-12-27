@@ -1,3 +1,4 @@
+mod lint_schemas;
 mod protocol_native;
 mod protocol_predecessors;
 mod protocol_scans;
@@ -18,7 +19,7 @@ fn save(path: &str, value: &Value, check: bool) -> Result<()> {
     let bytes = serde_json::to_string_pretty(value)? + "\n";
     if check {
         if fs::read(Path::new(path))? != bytes.as_bytes() {
-            return Err(format!("{path}: generated protocol schema drift").into());
+            return Err(format!("{path}: generated schema drift").into());
         }
     } else {
         fs::write(path, bytes)?;
@@ -83,10 +84,13 @@ fn run() -> Result<Option<Value>> {
     };
     match family.as_str() {
         "ai-lint" => protocol_predecessors::ai_lint(check)?,
+        "ai-lint-contracts" => lint_schemas::ai_lint(check)?,
+        "waiver-contracts" => lint_schemas::waivers(check)?,
         "watch" => protocol_predecessors::watch(check)?,
         "public-scan" => protocol_scans::public_scan(check)?,
         "native-protocol" => protocol_native::protocol(check)?,
         "native-contracts" => protocol_native::contracts(check)?,
+        "node-tool-contracts" => protocol_native::node_tools(check)?,
         "native-symbols" => return protocol_scans::native_symbols(check).map(Some),
         "http-scan" => return protocol_scans::http_scan(check).map(Some),
         _ => return Err(format!("Unknown schema family: {family}").into()),

@@ -222,7 +222,12 @@ export function gate(family) {
   const update=process.argv.includes('--update'),env=environment();
   try {
     for(const f of ['report','evidence','config','waivers','comparison']) {assertRuntimeGate('test-ai-lint-'+f+'-contracts.mjs',{ajv:true});assert.equal(read('tests/fixtures/fixture-provenance.json').families.find(e=>e.family==='ai-lint-'+f)?.origin,'synthetic');}
-    if(family==='report') {for(const generator of ['gen-ai-lint-contracts.mjs','gen-ai-lint-protocol.mjs']) {const r=spawnSync(process.execPath,[join(root,'scripts',generator),'--check'],{cwd:root,encoding:'utf8'});assert.equal(r.status,0,r.stderr);}}
+    if(family==='report') {
+      for(const schema of ['ai-lint-contracts','ai-lint']) {
+        const r=spawnSync('cargo',['run','--quiet','--manifest-path','scripts/contracts/Cargo.toml','--locked','--bin','protocol-schema-tool','--',schema,'--check'],{cwd:root,encoding:'utf8'});
+        assert.equal(r.status,0,r.stderr);
+      }
+    }
     if(family==='report')reportCases(env,update);
     else if(family==='evidence')evidenceCases(env,update);
     else if(family==='config')configCases(env,update);
