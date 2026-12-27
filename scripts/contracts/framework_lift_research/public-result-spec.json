@@ -1,0 +1,23 @@
+{
+  "format": "lekalo-167-public-research-result/1",
+  "status": "empirical-local-receipts-not-formally-admitted",
+  "task": "public-synthetic-priority-planner",
+  "preregistration": "https://github.com/ichinya/lekalo/issues/167#issuecomment-6413809580",
+  "publishedDiscussion": "https://github.com/ichinya/lekalo/issues/167#issuecomment-6414284604",
+  "admission": {
+    "recordArm": "NOTRUN",
+    "compare": "NOTRUN",
+    "reason": "v0.6.4 requires numeric sampling and bounded limits plus a pricing snapshot; actual CLI defaults/prices are unknown and budget is uncapped. Never fill these with invented values.",
+    "measurementWindow": "Agent start to close excludes independent grading; differs from framework-lift-metrics-1 through acceptance.",
+    "approval": "Any future protocol translation is a post-run import, not a new preregistration."
+  },
+  "limitations": [
+    "One small public synthetic task; two A/B pairs per CLI, nonrandom A1/B1/B2/A2 order. No general token-savings claim.",
+    "Devin B1 passes native tests but is incomplete after a confirmation refusal; retained in every denominator.",
+    "Cached input is a subset of input, reasoning a subset of output; subsets are never added again. Money, hidden provider revision, authoring and human review costs are unknown.",
+    "Source counts are audited src/**/*.ts lower bounds, not all-file delivery counts; edits and changed-code diff echoes are separate.",
+    "Manifest checks establish local receipt integrity, not provider signatures or authentication of execution. Raw account exports remain private.",
+    "Partial authored Model retains strict authorization refusal and lacks canonical/native ID join; full semantic adoption is unqualified.",
+    "Research disclosure is an explicit allowlist; it is not a product privacy-export receipt under issue #102."
+  ]
+}

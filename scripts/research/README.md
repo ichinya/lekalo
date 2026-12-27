@@ -174,7 +174,7 @@ raw account exports and workstation paths stay local. It never rewrites an
 archive or an existing output. Use an output path that does not yet exist:
 
 ```text
-node scripts/research/framework-lift-public-result.mjs ARCHIVE_ROOT MANIFEST_SHA256 NEW_OUTPUT.json
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research -- public-result ARCHIVE_ROOT MANIFEST_SHA256 NEW_OUTPUT.json
 node --test scripts/research/test-framework-lift-public-result.mjs
 ```
 

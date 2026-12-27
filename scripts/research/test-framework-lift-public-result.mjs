@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
-import {publicResult} from './framework-lift-public-result.mjs';
+import {publicResult} from '../lib/framework-lift-executor.mjs';
 import {importCampaign} from './framework-lift-import.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 function scratch(fn){const root=fs.mkdtempSync(join(tmpdir(),'lekalo-public-result-test-'));try{fn(root);}finally{fs.rmSync(root,{recursive:true,force:true});}}
