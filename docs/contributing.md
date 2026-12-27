@@ -230,9 +230,9 @@ Only failure diagnostics may repeat a root test group. The Unix transport
 test's child watchdog processes and tests of SDK packages extracted into fresh
 projects are intentional scenarios, not duplicate CI groups. Release-native
 gates continue to use the release CLI; direct debug-CLI conformance calls do not
-set a global `LEKALO_BIN`. The local Unix/WSL compile gate remains available as
-`node scripts/check-unix-compile.mjs`; CI already compiles those paths natively
-on its Linux/macOS legs.
+set a global `LEKALO_BIN`. Run the local Unix/WSL compile gate with
+`cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-unix-compile`.
+CI compiles the Unix code paths natively on Linux and macOS.
 
 CI disables dev/test debug symbols to avoid producing large PDBs for every
 Windows test executable. Debug assertions and integer overflow checks remain

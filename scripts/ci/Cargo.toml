@@ -67,3 +67,7 @@ path = "perf_report.rs"
 [[bin]]
 name = "ci-perf-benchmark"
 path = "perf_benchmark.rs"
+
+[[bin]]
+name = "ci-unix-compile"
+path = "unix_compile.rs"
