@@ -15,7 +15,9 @@ debug CLI and run the checks from the repository root.
 ```sh
 cargo build -p lekalo-cli --bin lekalo --locked
 cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin orchestration-adapter --target-dir target/test-fixtures --locked
-cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --features watch-equivalence --target-dir target/test-fixtures --locked
+cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --features watch-contract-probes --target-dir target/test-fixtures --locked
+./target/test-fixtures/debug/watch-cli-probe platform
+./target/test-fixtures/debug/watch-cli-probe boundaries
 ./target/test-fixtures/debug/watch-cli-probe faults
 ./target/test-fixtures/debug/watch-cli-probe successor
 ./target/test-fixtures/debug/watch-cli-probe equivalence

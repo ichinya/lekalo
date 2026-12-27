@@ -74,7 +74,7 @@ jobs:
         run: |
           cargo test --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --target-dir target/test-fixtures --locked
           cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin orchestration-adapter --target-dir target/test-fixtures --locked
-          cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --features watch-equivalence --target-dir target/test-fixtures --locked
+          cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --features watch-contract-probes --target-dir target/test-fixtures --locked
       - name: Verify native CI helpers on the platform runner
         run: cargo test --manifest-path scripts/ci/Cargo.toml --locked
       - name: "Package the runtime and bind its source"
@@ -245,12 +245,10 @@ jobs:
       - name: Run read-only watch native and poll probes (issue #95)
         id: watch
         timeout-minutes: 10
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- watch-gate --check
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-platform.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-boundaries.mjs
+          ./target/test-fixtures/debug/watch-cli-probe platform
+          ./target/test-fixtures/debug/watch-cli-probe boundaries
           ./target/test-fixtures/debug/watch-cli-probe equivalence
           ./target/test-fixtures/debug/watch-cli-probe faults
           ./target/test-fixtures/debug/watch-cli-probe successor

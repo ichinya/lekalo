@@ -2,7 +2,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Read};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -14,6 +14,12 @@ enum ReadEvent {
     StdoutEnd,
     StderrEnd(Vec<u8>),
     Error(io::Error),
+}
+
+enum Line {
+    Data(Vec<u8>),
+    Alarm,
+    End,
 }
 
 /// Keep reading both pipes while the main thread applies edits at stream barriers.
@@ -81,20 +87,29 @@ impl Process {
         })
     }
 
-    fn next_line(&mut self) -> io::Result<Option<Vec<u8>>> {
+    fn next_line(&mut self, alarm: Option<Instant>) -> io::Result<Line> {
         while !self.stdout_ended || self.stderr.is_none() {
-            let event = self
-                .messages
-                .recv_timeout(remaining(self.deadline)?)
-                .map_err(|error| io::Error::other(format!("CLI output: {error}")))?;
+            let budget = remaining(self.deadline)?;
+            let timeout = alarm.map_or(budget, |alarm| {
+                budget.min(alarm.saturating_duration_since(Instant::now()))
+            });
+            let event = match self.messages.recv_timeout(timeout) {
+                Err(RecvTimeoutError::Timeout)
+                    if alarm.is_some_and(|alarm| alarm < self.deadline) =>
+                {
+                    return Ok(Line::Alarm)
+                }
+                Err(error) => return Err(io::Error::other(format!("CLI output: {error}"))),
+                Ok(event) => event,
+            };
             match event {
-                ReadEvent::Line(line) => return Ok(Some(line)),
+                ReadEvent::Line(line) => return Ok(Line::Data(line)),
                 ReadEvent::StdoutEnd => self.stdout_ended = true,
                 ReadEvent::StderrEnd(bytes) => self.stderr = Some(bytes),
                 ReadEvent::Error(error) => return Err(error),
             }
         }
-        Ok(None)
+        Ok(Line::End)
     }
 
     fn finish(mut self) -> io::Result<(ExitStatus, Vec<u8>)> {
@@ -208,7 +223,7 @@ impl Output {
 pub fn capture(command: &mut Command, deadline: Instant) -> io::Result<Output> {
     let mut process = Process::start(command, deadline, OUTPUT_LIMIT)?;
     let mut stdout = Vec::new();
-    while let Some(line) = process.next_line()? {
+    while let Line::Data(line) = process.next_line(None)? {
         if stdout.len() + line.len() > OUTPUT_LIMIT {
             return Err(io::Error::other("stdout limit"));
         }
@@ -257,11 +272,43 @@ pub fn stream_with_status(
     stderr_limit: usize,
     mut on_event: impl FnMut(&Value) -> io::Result<()>,
 ) -> io::Result<StreamResult> {
+    stream_with_alarms(
+        command,
+        deadline,
+        stderr_limit,
+        |observation, _| match observation {
+            Observation::Event(event) => on_event(event),
+            Observation::Alarm => unreachable!("no alarm registered"),
+        },
+    )
+}
+
+pub enum Observation<'a> {
+    Event(&'a Value),
+    Alarm,
+}
+
+pub fn stream_with_alarms(
+    command: &mut Command,
+    deadline: Instant,
+    stderr_limit: usize,
+    mut observe: impl FnMut(Observation<'_>, &mut Option<Instant>) -> io::Result<()>,
+) -> io::Result<StreamResult> {
     let mut process = Process::start(command, deadline, stderr_limit)?;
+    let mut alarm = None;
     let mut sequence = 0;
     let mut runs = BTreeMap::new();
     let mut cancelled = 0;
-    while let Some(line) = process.next_line()? {
+    loop {
+        let line = match process.next_line(alarm)? {
+            Line::Data(line) => line,
+            Line::Alarm => {
+                alarm = None;
+                observe(Observation::Alarm, &mut alarm)?;
+                continue;
+            }
+            Line::End => break,
+        };
         assert!(line.ends_with(b"\n"), "unterminated watch event");
         let event: Value = serde_json::from_slice(&line)?;
         sequence += 1;
@@ -280,7 +327,7 @@ pub fn stream_with_status(
             }
             _ => {}
         }
-        on_event(&event)?;
+        observe(Observation::Event(&event), &mut alarm)?;
     }
     let (status, stderr) = process.finish()?;
     assert!(

@@ -1,7 +1,11 @@
 //! Drives the real CLI against private projects through its JSON-lines stream.
+#[cfg(feature = "watch-contract-probes")]
+mod boundaries;
 mod consumers;
-#[cfg(feature = "watch-equivalence")]
+#[cfg(feature = "watch-contract-probes")]
 mod equivalence;
+#[cfg(feature = "watch-contract-probes")]
+mod platform_probe;
 mod process;
 mod replace;
 
@@ -496,9 +500,13 @@ fn main() -> io::Result<()> {
     let suite = Suite::discover()?;
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
+        #[cfg(feature = "watch-contract-probes")]
+        [scenario] if scenario == "boundaries" => println!("{}", boundaries::verify(&suite)?),
         [scenario] if scenario == "consumers" => println!("{}", consumers::verify(&suite)?),
-        #[cfg(feature = "watch-equivalence")]
+        #[cfg(feature = "watch-contract-probes")]
         [scenario] if scenario == "equivalence" => println!("{}", equivalence::verify(&suite)?),
+        #[cfg(feature = "watch-contract-probes")]
+        [scenario] if scenario == "platform" => println!("{}", platform_probe::verify(&suite)?),
         [scenario] if scenario == "faults" => {
             println!("{}", fault_recovery(&suite)?);
             let selected = selective_target(&suite, false)?;
@@ -519,8 +527,8 @@ fn main() -> io::Result<()> {
             );
         }
         _ => {
-            let scenarios = if cfg!(feature = "watch-equivalence") {
-                "consumers|equivalence|faults|successor"
+            let scenarios = if cfg!(feature = "watch-contract-probes") {
+                "boundaries|consumers|equivalence|faults|platform|successor"
             } else {
                 "consumers|faults|successor"
             };

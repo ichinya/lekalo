@@ -59,9 +59,10 @@ name = "orchestration-adapter"
 path = "orchestration.rs"
 
 [features]
-watch-equivalence = ["serde_json/preserve_order"]
+watch-contract-probes = ["dep:lekalo-contract-gates", "serde_json/preserve_order"]
 
 [dependencies]
+lekalo-contract-gates = { path = "../../../../scripts/contracts", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
