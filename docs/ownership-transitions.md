@@ -159,7 +159,7 @@ rollback. The executable acceptance gate performs the same lifecycle plus
 negative and partial-scope checks in private temporary projects:
 
 ```sh
-node scripts/test-ownership-contracts.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- ownership-contracts
 node scripts/test-ownership-transitions.mjs
 ```
 

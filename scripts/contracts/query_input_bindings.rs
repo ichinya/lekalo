@@ -1,5 +1,5 @@
 use crate::{
-    harness::{sha256, Project, Result},
+    harness::{load_digests, Project, Result},
     DECLARATIONS,
 };
 use serde_json::{json, Value};
@@ -16,16 +16,6 @@ fn validate(project: &mut Project, document: &Value, expected: i32, detail: &str
         project.run_wire("", &["query-model", "validate", "queries.json"], expected)?;
     assert!(wire.contains(detail), "{wire}");
     Ok(response)
-}
-
-fn load_digests(project: &mut Project) -> Result<(Value, String, String)> {
-    let (model_wire, model) = project.run_wire("", &["load"], 0)?;
-    let (ir_wire, ir) = project.run_wire("", &["load", "--ir"], 0)?;
-    // Hash only after the fixture's canonical JSON round-trips exactly.
-    assert_eq!(model_wire.trim_end(), model.to_string());
-    assert_eq!(ir_wire.trim_end(), ir.to_string());
-    let ir_digest = sha256(ir["ir"].to_string());
-    Ok((ir, sha256(model_wire.trim_end()), ir_digest))
 }
 
 pub fn run() -> Result<Value> {

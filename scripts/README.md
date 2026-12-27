@@ -47,10 +47,16 @@ through planning, application, replay and refusal cases. Boon validates checked-
 schemas independently of the CLI. Run a gate against the debug artifact or set
 `LEKALO_BIN` to an absolute executable path. The `bindings` gate uses the
 pinned TypeScript sources installed by the external fixture provisioner.
+The `ownership` gate uses the pinned TypeScript renderer from `LEKALO_SERVICES`.
+The `query-transport-bindings` gate uses the CI-built `orchestration-adapter`
+fixture. Set `LEKALO_ORCHESTRATION_FIXTURE` to use an alternate build.
 
 ```sh
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- defaults
 ```
+
+Verify the versioned ownership schemas with `ownership-contracts`. Append
+`--write` to regenerate the published schema files.
 
 Scripts here are maintained repository tools. Use [contributing](../docs/contributing.md) for setup and check selection. This page inventories script roles. A fixture writer may be required even when CI invokes only its verifier.
 

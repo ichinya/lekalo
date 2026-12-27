@@ -7,7 +7,7 @@ use std::error::Error;
 use std::fmt::Write as _;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 use std::{env, fs, thread};
 use tempfile::TempDir;
@@ -46,7 +46,7 @@ pub struct Contracts {
 }
 
 impl Contracts {
-    fn load(root: &Path, names: &[&str]) -> Result<Self> {
+    pub fn load(root: &Path, names: &[&str]) -> Result<Self> {
         let mut compiler = Compiler::new();
         compiler.set_default_draft(Draft::V2020_12);
         compiler.enable_format_assertions();
@@ -57,10 +57,16 @@ impl Contracts {
             let (file, fragment) = match *name {
                 "legacy-model" => ("model.schema.v0.2.16.json".into(), ""),
                 "effect" => ("effect-graph.schema.v0.8.0.json".into(), "#/$defs/effect"),
+                name if crate::ownership_contracts::FAMILIES.contains(&name) => {
+                    (format!("{name}.schema.v1.0.0.json"), "")
+                }
                 _ => (format!("{name}.schema.v0.8.0.json"), ""),
             };
-            let schema: Value =
+            let mut schema: Value =
                 serde_json::from_slice(&fs::read(root.join("contracts").join(&file))?)?;
+            if crate::ownership_contracts::FAMILIES.contains(name) {
+                crate::ownership_contracts::portable_patterns(&mut schema);
+            }
             let uri = schema["$id"]
                 .as_str()
                 .ok_or_else(|| format!("{file}: missing schema ID"))?
@@ -214,14 +220,51 @@ impl Project {
         args: &[&str],
         expected: i32,
     ) -> Result<(String, Value)> {
+        let marker = args
+            .iter()
+            .position(|arg| *arg == "--")
+            .unwrap_or(args.len());
+        let (command, trailing) = args.split_at(marker);
+        let mut cli = command.to_vec();
+        cli.extend(["--project", "."]);
+        if self.no_cache {
+            cli.push("--no-cache");
+        }
+        cli.push("--json");
+        cli.extend_from_slice(trailing);
+        let output = self.invoke(path, &cli)?;
+        let primary = if output.stdout.iter().all(u8::is_ascii_whitespace) {
+            &output.stderr
+        } else {
+            &output.stdout
+        };
+        check_status(&output, args, expected)?;
+        let doc = serde_json::from_slice::<Value>(primary).map_err(|error| {
+            format!(
+                "CLI {} returned invalid JSON: {error}\n{}",
+                args.join(" "),
+                String::from_utf8_lossy(primary)
+            )
+        })?;
+        if expected == 0 && args.first() == Some(&"change") {
+            let schema = if doc["schemaVersion"]
+                .as_str()
+                .is_some_and(|version| version.contains("change-plan"))
+            {
+                "change-plan"
+            } else {
+                "change-receipt"
+            };
+            self.contracts.validate(schema, &doc)?;
+        }
+        Ok((String::from_utf8(primary.to_vec())?, doc))
+    }
+
+    pub fn invoke(&mut self, path: &str, args: &[&str]) -> Result<Output> {
         self.calls += 1;
         let mut command = Command::new(&self.binary);
-        command.args(args).args(["--project", "."]);
-        if self.no_cache {
-            command.arg("--no-cache");
-        }
         command
-            .arg("--json")
+            .args(args)
             .current_dir(self.path(path))
             .env("LEKALO_PROJECT", "");
         let mut child = command
@@ -246,41 +289,11 @@ impl Project {
             )
         });
         let status = status?.ok_or_else(|| format!("CLI timed out: {}", args.join(" ")))?;
-        let stdout = stdout?;
-        let stderr = stderr?;
-        let primary = if stdout.iter().all(u8::is_ascii_whitespace) {
-            &stderr
-        } else {
-            &stdout
-        };
-        if status.code() != Some(expected) {
-            let diagnostic = if stderr.is_empty() { &stdout } else { &stderr };
-            return Err(format!(
-                "CLI {} returned {status}, expected {expected}\n{}",
-                args.join(" "),
-                String::from_utf8_lossy(diagnostic)
-            )
-            .into());
-        }
-        let doc = serde_json::from_slice::<Value>(primary).map_err(|error| {
-            format!(
-                "CLI {} returned invalid JSON: {error}\n{}",
-                args.join(" "),
-                String::from_utf8_lossy(primary)
-            )
-        })?;
-        if expected == 0 && args.first() == Some(&"change") {
-            let schema = if doc["schemaVersion"]
-                .as_str()
-                .is_some_and(|version| version.contains("change-plan"))
-            {
-                "change-plan"
-            } else {
-                "change-receipt"
-            };
-            self.contracts.validate(schema, &doc)?;
-        }
-        Ok((String::from_utf8(primary.to_vec())?, doc))
+        Ok(Output {
+            status,
+            stdout: stdout?,
+            stderr: stderr?,
+        })
     }
 
     pub fn request(&mut self, operations: Value, flags: &[&str], expected: i32) -> Result<Value> {
@@ -308,6 +321,34 @@ impl Project {
             }),
         )
     }
+}
+
+pub fn check_status(output: &Output, args: &[&str], expected: i32) -> Result<()> {
+    if output.status.code() != Some(expected) {
+        let diagnostic = if output.stderr.is_empty() {
+            &output.stdout
+        } else {
+            &output.stderr
+        };
+        return Err(format!(
+            "CLI {} returned {}, expected {expected}\n{}",
+            args.join(" "),
+            output.status,
+            String::from_utf8_lossy(diagnostic)
+        )
+        .into());
+    }
+    Ok(())
+}
+
+pub fn load_digests(project: &mut Project) -> Result<(Value, String, String)> {
+    let (model_wire, model) = project.run_wire("", &["load"], 0)?;
+    let (ir_wire, ir) = project.run_wire("", &["load", "--ir"], 0)?;
+    // Hash only after the fixture's canonical JSON round-trips exactly.
+    assert_eq!(model_wire.trim_end(), model.to_string());
+    assert_eq!(ir_wire.trim_end(), ir.to_string());
+    let ir_digest = sha256(ir["ir"].to_string());
+    Ok((ir, sha256(model_wire.trim_end()), ir_digest))
 }
 
 pub fn definition<'a>(document: &'a Value, id: &str) -> &'a Value {

@@ -171,10 +171,12 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   if(gate.id==='native-execution-10')expected=expected.replace('          cargo build --release -p lekalo-cli --locked\n','');
   if(gate.id==='build-test-005')expected=expected.replace('run: node --test scripts/release.test.mjs',`run: ${releaseTest}`);
   if(gate.id==='build-test-038'){
-   for(const scenario of ['extended','defaults','enum-wire','command-results','bindings','errors','symbols','query-inputs','emissions']){
+   for(const scenario of ['extended','defaults','enum-wire','command-results','bindings','errors','symbols','query-inputs','emissions','ownership']){
     expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-${scenario}.mjs`,`${changeContracts} ${scenario}`);
    }
-   expected=expected.replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-query-input-bindings.mjs',`${changeContracts} query-input-bindings`);
+   for(const gate of ['query-input-bindings','query-transport-bindings','ownership-contracts']){
+    expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${gate}.mjs`,`${changeContracts} ${gate}`);
+   }
   }
   // The original test set is now partitioned between two mandatory jobs;
   // selectGroups/checkCoverage prove the union, and both commands are pinned above.

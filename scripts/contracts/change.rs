@@ -5,10 +5,13 @@ mod change_emissions;
 mod change_enum_wire;
 mod change_errors;
 mod change_extended;
+mod change_ownership;
 mod change_query_inputs;
 mod change_symbols;
 mod harness;
+mod ownership_contracts;
 mod query_input_bindings;
+mod query_transport_bindings;
 
 use harness::Result;
 use serde_json::Value;
@@ -50,16 +53,25 @@ fn run() -> Result<Value> {
             "query-inputs" => change_query_inputs::run(),
             "emissions" => change_emissions::run(),
             "query-input-bindings" => query_input_bindings::run(),
+            "query-transport-bindings" => query_transport_bindings::run(),
+            "ownership" => change_ownership::run(),
+            "ownership-contracts" => ownership_contracts::verify(),
             _ => Err(format!("Unknown Change contract gate: {gate}").into()),
         },
-        _ => Err("Usage: change-contract-gates <extended|defaults|enum-wire|command-results|bindings|errors|symbols|query-inputs|emissions|query-input-bindings>".into()),
+        [gate, flag] if gate == "ownership-contracts" && flag == "--write" => {
+            ownership_contracts::write()?;
+            Ok(Value::Null)
+        }
+        _ => Err("Usage: change-contract-gates <gate>\nGates: extended, defaults, enum-wire, command-results, bindings, errors, symbols, query-inputs, emissions, query-input-bindings, query-transport-bindings, ownership, ownership-contracts [--write]".into()),
     }
 }
 
 fn main() -> ExitCode {
     match run() {
         Ok(report) => {
-            println!("{report}");
+            if !report.is_null() {
+                println!("{report}");
+            }
             ExitCode::SUCCESS
         }
         Err(error) => {

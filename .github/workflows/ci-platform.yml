@@ -415,8 +415,8 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- bindings
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- errors
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- symbols
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-ownership.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ownership-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- ownership
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- ownership-contracts
           node scripts/test-ownership-transitions.mjs
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- defaults
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- enum-wire
@@ -424,7 +424,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- command-results
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- emissions
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- query-input-bindings
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-query-transport-bindings.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- query-transport-bindings
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-transactions.mjs
       - name: Run the versioned fix recipe contract and live CLI gates (issue #74)
         env:
