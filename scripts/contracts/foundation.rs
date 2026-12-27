@@ -21,6 +21,7 @@ mod foundation_effects;
 mod foundation_errors;
 mod foundation_expressions;
 mod foundation_format;
+mod foundation_format_atomic;
 mod foundation_format_cli;
 mod foundation_graph;
 mod foundation_impact;
@@ -128,6 +129,7 @@ fn run() -> Result<Value> {
             "expressions" => foundation_expressions::verify(),
             "error-contracts" => foundation_errors::verify(),
             "format-contracts" => foundation_format::contracts(repository()),
+            "format-atomic" => foundation_format_atomic::verify(&env::current_dir()?),
             "format-cli" => foundation_format_cli::verify(),
             "format-portability" => foundation_format::portability(),
             "query-model" => foundation_query_model::verify(),
@@ -183,7 +185,7 @@ fn run() -> Result<Value> {
         _ => Err(concat!(
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
-            "format-contracts|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
+            "format-contracts|format-atomic|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|ci-report-smoke REPORT_DIRECTORY|client-sdk|transport|classification|classification-cli|domain-workspace|",
             "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )

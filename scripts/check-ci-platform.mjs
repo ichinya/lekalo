@@ -305,6 +305,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-format-contracts.mjs',`${foundationContracts} format-contracts`)
    .replace('node scripts/test-format-cli.mjs',`${foundationContracts} format-cli`)
+   .replace('node scripts/test-format-atomic.mjs',`${foundationContracts} format-atomic`)
    .replace('node scripts/test-format-portability.mjs',`${foundationContracts} format-portability`);
   // The original test set is now partitioned between two mandatory jobs;
   // selectGroups/checkCoverage prove the union, and both commands are pinned above.
