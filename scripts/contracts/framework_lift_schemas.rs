@@ -1,7 +1,6 @@
-use crate::{object, read, reference, save, strings, DIALECT};
+use crate::{object, read, reference, referenced_defs, save, strings, DIALECT};
 use lekalo_contract_gates::Result;
 use serde_json::{json, Map, Value};
-use std::collections::BTreeSet;
 
 pub const BASE: &str = "0.6.4";
 const SUCCESSOR: &str = "1.1.0";
@@ -171,27 +170,6 @@ fn family_properties(family: &str) -> Value {
     }
 }
 
-fn used_defs<'a>(shape: &'a Value, defs: &'a Value, used: &mut BTreeSet<&'a str>) {
-    match shape {
-        Value::Array(values) => values.iter().for_each(|item| used_defs(item, defs, used)),
-        Value::Object(object) => {
-            if let Some(name) = object
-                .get("$ref")
-                .and_then(Value::as_str)
-                .and_then(|path| path.strip_prefix("#/$defs/"))
-            {
-                if used.insert(name) {
-                    used_defs(&defs[name], defs, used);
-                }
-            }
-            for value in object.values() {
-                used_defs(value, defs, used);
-            }
-        }
-        _ => {}
-    }
-}
-
 pub fn base(check: bool) -> Result<()> {
     let defs = definitions();
     for family in FAMILIES {
@@ -205,12 +183,8 @@ pub fn base(check: bool) -> Result<()> {
             .unwrap()
             .extend(std::mem::take(fields.as_object_mut().unwrap()));
         let shape = object(properties);
-        let mut used = BTreeSet::new();
-        used_defs(&shape, &defs, &mut used);
-        let definitions: Map<_, _> = used
-            .into_iter()
-            .map(|name| (name.to_owned(), defs[name].clone()))
-            .collect();
+        let mut definitions = referenced_defs(&shape, &defs)?;
+        definitions.sort_keys();
         let mut schema = json!({
             "$schema": DIALECT,
             "$id": format!("dev.lekalo.framework-lift-{family}-schema@{BASE}"),

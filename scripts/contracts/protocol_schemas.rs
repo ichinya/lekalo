@@ -1,3 +1,5 @@
+mod coupling_fixtures;
+mod coupling_schemas;
 mod framework_lift_fixtures;
 mod framework_lift_schemas;
 mod lint_schemas;
@@ -8,7 +10,7 @@ mod watch_contract_gate;
 mod watch_schemas;
 
 use lekalo_contract_gates::Result;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
@@ -52,6 +54,42 @@ fn reference(name: &str) -> Value {
     json!({"$ref": format!("#/$defs/{name}")})
 }
 
+fn referenced_defs(shape: &Value, definitions: &Value) -> Result<Map<String, Value>> {
+    fn visit(shape: &Value, definitions: &Value, selected: &mut Map<String, Value>) -> Result<()> {
+        match shape {
+            Value::Array(values) => {
+                for item in values {
+                    visit(item, definitions, selected)?;
+                }
+            }
+            Value::Object(object) => {
+                if let Some(name) = object
+                    .get("$ref")
+                    .and_then(Value::as_str)
+                    .and_then(|path| path.strip_prefix("#/$defs/"))
+                {
+                    if !selected.contains_key(name) {
+                        let definition = definitions
+                            .get(name)
+                            .ok_or_else(|| format!("Unknown schema definition: {name}"))?;
+                        selected.insert(name.to_owned(), definition.clone());
+                        visit(definition, definitions, selected)?;
+                    }
+                }
+                for value in object.values() {
+                    visit(value, definitions, selected)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    let mut selected = Map::new();
+    visit(shape, definitions, &mut selected)?;
+    Ok(selected)
+}
+
 fn digest() -> Value {
     json!({"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"})
 }
@@ -93,6 +131,8 @@ fn run() -> Result<Option<Value>> {
     match family.as_str() {
         "ai-lint" => protocol_predecessors::ai_lint(check)?,
         "ai-lint-contracts" => lint_schemas::ai_lint(check)?,
+        "coupling" => return coupling_schemas::generate(check).map(Some),
+        "coupling-fixtures" if !check => return coupling_fixtures::generate().map(Some),
         "framework-lift" => framework_lift_schemas::base(check)?,
         "framework-lift-v11" => return framework_lift_schemas::successor(check).map(Some),
         "waiver-contracts" => lint_schemas::waivers(check)?,
