@@ -237,8 +237,8 @@ jobs:
       - name: Reject provenance pipe stalls and unsafe Git custody
         timeout-minutes: 3
         run: |
-          node scripts/test-fixture-git.mjs
-          node scripts/test-fixture-provenance.mjs
+          cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance --test fixture_git
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance
       - name: Verify release packaging and publication guards
         run: cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-release --test release_version
       - name: Run read-only watch native and poll probes (issue #95)

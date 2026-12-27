@@ -16,6 +16,8 @@ const releaseVersion=`cargo run ${laneManifest} --bin lekalo-release -- check-ve
 const contractVersions=`cargo run ${laneManifest} --bin ci-contract-versions --`;
 const contractVersionsTest=`${ciTests} --bin ci-contract-versions --test contract_versions`;
 const registryUnion=`cargo run ${laneManifest} --bin ci-registry-union`;
+const fixtureProvenance=`cargo run ${laneManifest} --bin ci-fixture-provenance`;
+const fixtureGitTest=`${ciTests} --bin ci-fixture-provenance --test fixture_git`;
 const externalTool=`cargo run ${laneManifest} --bin lekalo-external-tool --`;
 const provisionCommand=`${externalTool} --provision`;
 const serviceBuild=`${externalTool} --build-services`;
@@ -143,7 +145,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   const verify=j.steps.findIndex(s=>s.run===`${runtimeArtifacts} verify "$RUNNER_TEMP/runtime-${profile}"`);
   for(const [index,step] of j.steps.entries())if(step.uses==='Swatinem/rust-cache@v2')assert(index<verify,`${owner}: Rust cache must run before verified runtime installation`);
   assert.equal(field(j.steps.find(s=>s.uses==='actions/download-artifact@v8').raw,'path',10),`${expr('runner.temp')}/runtime-${profile}`);
-  for(const s of j.steps)if(s.run?.includes('cargo build')||s.run?.includes('cargo test'))assert(['sdk','python'].includes(owner)||(owner==='cli-core'&&s.run===releaseTest)||s.condition?.includes('failure()'),`Hidden Cargo in ${owner}`);
+  const cliCoreHelpers=[releaseTest,`${fixtureGitTest}\n${fixtureProvenance}`];
+  for(const s of j.steps)if(s.run?.includes('cargo build')||s.run?.includes('cargo test'))assert(['sdk','python'].includes(owner)||(owner==='cli-core'&&cliCoreHelpers.includes(s.run))||s.condition?.includes('failure()'),`Hidden Cargo in ${owner}`);
  }
  for(const [name,job] of Object.entries(graph)) {
   const provision=job.steps.findIndex(s=>s.run===provisionCommand&&!s.condition);
@@ -173,6 +176,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   expected=expected.replace('cargo test -p lekalo-core --lib unix_confined_', 'cargo test -p lekalo-kernel --lib unix_confined_');
   if(gate.id==='native-execution-10')expected=expected.replace('          cargo build --release -p lekalo-cli --locked\n','');
   if(gate.id==='build-test-005')expected=expected.replace('run: node --test scripts/release.test.mjs',`run: ${releaseTest}`);
+  if(gate.id==='build-test-004')expected=expected
+   .replace('node scripts/test-fixture-git.mjs',fixtureGitTest)
+   .replace('node scripts/test-fixture-provenance.mjs',fixtureProvenance);
   if(gate.id==='build-test-038'){
    for(const scenario of ['contracts','cli','transactions','extended','defaults','enum-wire','command-results','bindings','errors','symbols','query-inputs','emissions','ownership']){
     expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-${scenario}.mjs`,`${changeContracts} ${scenario}`);
@@ -287,7 +293,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     raw=raw.replace(`${contractVersions} --base HEAD^`,'node scripts/check-contract-versions.mjs --base HEAD^')
      .replace(contractVersionsTest,'node scripts/test-contract-versions.mjs')
      .replace(`${contractVersions} --registry`,'node scripts/test-versioning-contracts.mjs')
-     .replace(registryUnion,'node scripts/check-registry-union.mjs');
+     .replace(registryUnion,'node scripts/check-registry-union.mjs')
+     .replace(fixtureProvenance,'node scripts/test-fixture-provenance.mjs')
+     .replace(fixtureGitTest,'node scripts/test-fixture-git.mjs');
    }
   }
   if(id==='runtime-packages'){

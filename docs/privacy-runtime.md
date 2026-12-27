@@ -170,8 +170,8 @@ grants adapters no new filesystem or network scope.
   in the redaction diff, every refusing class must refuse the export
   with its `leak.*` code, and hygiene classes must ship
   pseudonymized.
-- `scripts/test-fixture-provenance.mjs` — every fixture family is
-  declared synthetic or evidence-backed.
+- `ci-fixture-provenance` checks that every fixture family is declared
+  synthetic or evidence-backed.
 
 ## Receipt envelope propagation (fix round 2, C-F5)
 

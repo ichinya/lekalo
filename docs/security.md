@@ -23,10 +23,10 @@ Validation/provider discovery and scanning are not network publication. Scanning
 ```sh docs-example=security-checks
 node scripts/check-authority.mjs
 node scripts/check-privacy.mjs
-node scripts/test-fixture-provenance.mjs
+cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance
 ```
 
-Expected: exit 0, accepted authority/privacy `0.3.2` and complete synthetic family coverage. These are Node checker protocols, separate from the Rust CLI envelope. A policy refusal or missing provenance is a failed admission, not a reason to recompute accepted refs.
+Successful checks return exit 0, accepted authority and privacy version `0.3.2`, and complete synthetic family coverage. A policy refusal or missing provenance fails admission.
 
 [Confinement](adapter-confinement.md) describes OS prerequisites and refusals; [adapter installation](adapter-install.md) describes trust, quarantine and lifecycle. Missing confinement/toolchains remain unavailable. Successful example replay is local verification and does not establish production acceptance.
 

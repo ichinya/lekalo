@@ -183,7 +183,7 @@
           "check": "privacy"
         },
         {
-          "line": "node scripts/test-fixture-provenance.mjs",
+          "line": "cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance",
           "exit": 0,
           "stream": "stdout",
           "check": "provenance"

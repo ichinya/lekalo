@@ -243,8 +243,8 @@ jobs:
           node scripts/test-privacy-review-regressions.mjs
           node scripts/test-privacy-authorizing-evidence.mjs
           node scripts/test-privacy-authorization-subject.mjs
-          node scripts/test-fixture-provenance.mjs
-          node scripts/test-fixture-git.mjs
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance
+          cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance --test fixture_git
           node scripts/test-schema-json.mjs
       - name: Validate documentation ownership and replay metadata (issue #105)
         run: |

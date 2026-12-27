@@ -14,6 +14,7 @@ assert.ok(args.length === 0 || args.join(" ") === "--static" || (args.length ===
 const lane = args[1] ?? "portable";
 const registry = JSON.parse(text("tests/fixtures/docs/examples.json"));
 const CHECKS = new Set(["ir","validation","init","inspect","impact","context","contract-update","contract-coverage-missing","contract-check","contract-attach","native-tests","lock","generate-check","verify","trace-validate","trace-export","provider","authority","privacy","provenance","planner-chain","mysql-observed","laravel-vue","typescript","http","mysql"]);
+const PROVENANCE_COMMAND = "cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance";
 const exact = (object, fields) => assert.deepEqual(Object.keys(object).sort(), [...fields].sort(), "unknown/missing replay metadata field");
 function validateRegistry(value) {
   exact(value, ["formatVersion","sourceProduct","setup","examples"]);
@@ -38,7 +39,8 @@ function validateRegistry(value) {
       assert.ok([0,1].includes(command.exit));
       assert.equal(command.stream,command.exit===0?"stdout":"stderr");
       assert.ok(CHECKS.has(command.check),"unknown semantic check");
-      assert.match(command.line,/^(lekalo|node) [a-zA-Z0-9_./ :=\-]+$/,"argv must be literal tokens; no shell/interpolation");
+      const fixtureProvenance = command.check === "provenance" && command.line === PROVENANCE_COMMAND;
+      assert.ok(fixtureProvenance || /^(lekalo|node) [a-zA-Z0-9_./ :=\-]+$/.test(command.line),"argv must be literal tokens");
     }
   }
 }
@@ -153,6 +155,9 @@ function copy(from,to) {
 }
 const temp=join(root,"tmp"); mkdirSync(temp);
 const childEnv={...fixtureGitEnv(),TMPDIR:temp,TEMP:temp,TMP:temp};
+// A disposable checkout does not inherit directory-local Rustup overrides.
+const rustup=spawnSync("rustup",["show","active-toolchain"],{cwd:ROOT,env:childEnv,encoding:"utf8",timeout:10000});
+const toolchain=rustup.status===0?rustup.stdout.trim().split(/\s+/,1)[0]:undefined;
 let repository=null;
 function repositoryCopy() {
   if(repository) return repository;
@@ -172,8 +177,9 @@ function repositoryCopy() {
 }
 function run(cwd,line,expected=0,stream="stdout") {
   const [program,...argv]=line.split(" ");
-  const executable=program==="lekalo"?bin:process.execPath;
-  const result=spawnSync(executable,argv,{cwd,env:childEnv,encoding:"utf8",timeout:900000,maxBuffer:32*1024*1024});
+  const executable=program==="lekalo"?bin:program==="cargo"?"cargo":process.execPath;
+  const env=program==="cargo"&&toolchain?{...childEnv,RUSTUP_TOOLCHAIN:toolchain}:childEnv;
+  const result=spawnSync(executable,argv,{cwd,env,encoding:"utf8",timeout:900000,maxBuffer:32*1024*1024});
   // Errors print only a stable step token, never raw tool output or paths.
   if(result.status!==expected) {
     const failedLegs=[...(result.stdout ?? "").matchAll(/^FAIL - ([a-z-]+) /gm)].map(x=>x[1]);

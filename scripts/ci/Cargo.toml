@@ -17,6 +17,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
 tempfile = "3"
 toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }
+wait-timeout = "0.2"
 
 [[bin]]
 name = "ci-select-lanes"
@@ -41,6 +42,10 @@ path = "contract_versions.rs"
 [[bin]]
 name = "ci-registry-union"
 path = "registry_union.rs"
+
+[[bin]]
+name = "ci-fixture-provenance"
+path = "fixture_provenance.rs"
 
 [[bin]]
 name = "lekalo-release"
