@@ -13,6 +13,7 @@ mod foundation_doctor;
 mod foundation_domain;
 mod foundation_effects;
 mod foundation_errors;
+mod foundation_expressions;
 mod foundation_format;
 mod foundation_format_cli;
 mod foundation_graph;
@@ -95,6 +96,7 @@ fn run() -> Result<Value> {
             "target-profile" => foundation_attachments::target_profile(),
             "authorization" => foundation_authorization::verify(),
             "effect-graph" => foundation_effects::verify(),
+            "expressions" => foundation_expressions::verify(),
             "error-contracts" => foundation_errors::verify(),
             "format-contracts" => foundation_format::contracts(),
             "format-cli" => foundation_format_cli::verify(),
@@ -128,7 +130,7 @@ fn run() -> Result<Value> {
         }
         _ => Err(concat!(
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
-            "artifact-manifest|implementation|target-profile|authorization|effect-graph|error-contracts|",
+            "artifact-manifest|implementation|target-profile|authorization|effect-graph|expressions|error-contracts|",
             "format-contracts|format-cli|format-portability|model|query-model|contracted|scenario|observed|bindings|nfr|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-engine|storage-projection|discovery|doctor|ci-report|classification|domain-workspace|",
             "lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
