@@ -139,6 +139,4 @@ code until an explicit reviewed adoption.
 - CLI integration: `crates/lekalo-cli/tests/generate.rs`.
 - Independent structural gate
   `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- artifact-manifest`.
-- The wire fixtures are authored once with
-  `node scripts/gen-artifact-fixtures.mjs`; outputs are committed and
-  never regenerated in CI.
+- The committed wire fixtures are the inputs to the structural gate.
