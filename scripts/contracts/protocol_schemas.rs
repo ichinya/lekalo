@@ -31,6 +31,7 @@ mod mcp_stdio_policy;
 mod mcp_union_gate;
 mod metrics_schemas;
 mod module_api_fixtures;
+mod module_api_gate;
 mod portability_fixtures;
 mod protocol_native;
 mod protocol_predecessors;
@@ -225,6 +226,9 @@ fn run() -> Result<Option<Value>> {
             return context_successor::verify(&std::env::current_dir()?).map(Some)
         }
         "module-api-fixtures" if !check => return module_api_fixtures::goldens().map(Some),
+        "module-api-gate" if check => {
+            return module_api_gate::verify(&std::env::current_dir()?).map(Some)
+        }
         "module-mapping-fixtures" if !check => return module_api_fixtures::mapping().map(Some),
         "mcp" => return mcp_schemas::generate(check).map(Some),
         "mcp-boundaries" if check => return mcp_boundaries::verify(&std::env::current_dir()?).map(Some),

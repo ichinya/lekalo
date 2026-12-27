@@ -66,6 +66,8 @@ Verify the versioned ownership schemas with `ownership-contracts`. Append
 
 Regenerate Module API goldens with the built CLI and
 `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- module-api-fixtures --write`.
+Run the boundary suite with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- module-api-gate --check`.
 Seal the two independently authored mapping examples with
 `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- module-mapping-fixtures --write`.
 Verify the ten Adoption schemas with

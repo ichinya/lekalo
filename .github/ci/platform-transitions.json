@@ -1,5 +1,11 @@
 {
   "gates": {
+    "build-test-032": [
+      {
+        "before": "        env:\n          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules\n        run: |\n          set -euo pipefail\n          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-module-api-contracts.mjs",
+        "after": "        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- module-api-gate --check"
+      }
+    ],
     "build-test-080": [
       {
         "before": "\n          node --test scripts/research/test-framework-lift-research-report.mjs",

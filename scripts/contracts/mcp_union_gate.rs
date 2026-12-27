@@ -22,11 +22,7 @@ const FAMILIES: &[&str] = &[
     "module-api.",
     "mcp.",
 ];
-const NODE_GATES: &[&str] = &[
-    "test-mcp-host.mjs",
-    "test-portability-contracts.mjs",
-    "test-module-api-contracts.mjs",
-];
+const NODE_GATES: &[&str] = &["test-mcp-host.mjs", "test-portability-contracts.mjs"];
 const GUARD: &str = "LEKALO_REGISTRY_UNION_BIN";
 const PIN: &str = "LEKALO_UNION_BASE";
 const LIMIT: u64 = 8 * 1024 * 1024;
@@ -215,6 +211,7 @@ fn gates(root: &Path, stage: &Path, current: &Path) -> Result<Vec<Gate>> {
         .map(|name| Gate::node(name, stage))
         .collect::<Vec<_>>();
     for (name, args) in [
+        ("module-api-contracts", ["module-api-gate", "--check"]),
         ("adoption-contracts", ["adoption-gate", "--check"]),
         ("mcp-boundaries", ["mcp-boundaries", "--check"]),
         ("mcp-stdio", ["mcp-stdio", "--check"]),
