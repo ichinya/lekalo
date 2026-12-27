@@ -3,6 +3,7 @@ mod foundation_artifacts;
 mod foundation_attachments;
 mod foundation_authorization;
 mod foundation_cache;
+mod foundation_ci_report;
 mod foundation_context;
 mod foundation_diagnostics;
 mod foundation_discovery;
@@ -86,6 +87,7 @@ fn run() -> Result<Value> {
             "storage-engine-profile" => foundation_storage::engine_profile(),
             "storage-introspection" => foundation_storage::introspection(),
             "discovery" => foundation_discovery::verify(),
+            "ci-report" => foundation_ci_report::verify(),
             "doctor" => foundation_doctor::verify(),
             "domain-workspace" => foundation_domain::verify(),
             "lock" => foundation_lock::verify(),
@@ -101,7 +103,7 @@ fn run() -> Result<Value> {
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|error-contracts|",
             "format-contracts|format-cli|format-portability|model|scenario|requirements|context|impact|storage-engine-profile|",
-            "storage-introspection|storage-engine|storage-projection|discovery|doctor|domain-workspace|",
+            "storage-introspection|storage-engine|storage-projection|discovery|doctor|ci-report|domain-workspace|",
             "lock|lock-schema|discovery-schema [--check|--write]",
         )
         .into()),

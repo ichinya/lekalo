@@ -327,7 +327,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     const rustPolicy=`${ciTests} --bin ci-rust-tests`;
     assert(job.steps.some(step=>step.run?.split('\n').includes(rustPolicy)&&!step.condition),'Contracts must test Rust suite ownership');
     raw=raw.replace(rustPolicy,'node --test scripts/ci-rust-tests.test.mjs');
-    raw=raw.replace(`${contractVersions} --base HEAD^`,'node scripts/check-contract-versions.mjs --base HEAD^')
+    raw=raw.replace('ajv@8.20.0 @seriousme/openapi-schema-validator@2.8.0\n',
+     'ajv@8.20.0 @seriousme/openapi-schema-validator@2.8.0 ajv-draft-04@1.0.0 ajv-formats@3.0.1\n')
+     .replace(`${contractVersions} --base HEAD^`,'node scripts/check-contract-versions.mjs --base HEAD^')
      .replace(contractVersionsTest,'node scripts/test-contract-versions.mjs')
      .replace(`${contractVersions} --registry`,'node scripts/test-versioning-contracts.mjs')
      .replace(registryUnion,'node scripts/check-registry-union.mjs')
@@ -343,7 +345,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${foundationContracts} error-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-error-contracts.mjs')
      .replace(`${foundationContracts} lock-schema`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-lockfile-ajv.mjs')
      .replace(`${foundationContracts} lock\n`,'node scripts/test-lockfile-contracts.mjs\n');
-    for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache','authorization','target-profile','implementation','scenario','storage-engine-profile','storage-introspection','storage-engine','storage-projection','context','impact','requirements','doctor']){
+    for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache','authorization','target-profile','implementation','scenario','storage-engine-profile','storage-introspection','storage-engine','storage-projection','context','impact','requirements','doctor','ci-report']){
      const script=gate==='diagnostics'?'diagnostic':gate;
      raw=raw.replace(`${foundationContracts} ${gate}`,`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${script}-contracts.mjs`);
     }
