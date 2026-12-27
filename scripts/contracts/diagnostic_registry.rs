@@ -5,17 +5,20 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-pub fn verify_live_union(root: &Path) -> Result<()> {
+pub fn live_union_base() -> Result<Option<String>> {
     let base = std::env::var("LEKALO_UNION_BASE").unwrap_or_default();
     if base.starts_with('-') {
         return Err(
             "registry union guard: invalid LEKALO_UNION_BASE: expected a non-option ref".into(),
         );
     }
-    if base.is_empty() {
-        run_guard(root, &[])
-    } else {
-        run_guard(root, &["--base", &base])
+    Ok((!base.is_empty()).then_some(base))
+}
+
+pub fn verify_live_union(root: &Path) -> Result<()> {
+    match live_union_base()? {
+        Some(base) => run_guard(root, &["--base", &base]),
+        None => run_guard(root, &[]),
     }
 }
 

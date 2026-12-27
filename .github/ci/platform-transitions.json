@@ -252,6 +252,10 @@
     ],
     "contracts": [
       {
+        "before": "          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-union --check",
+        "after": "          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-mcp-union.mjs"
+      },
+      {
         "before": "          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- ai-workspace-contracts",
         "after": "          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-ai-workspace-contracts.mjs"
       },

@@ -27,6 +27,7 @@ mod mcp_process;
 mod mcp_schemas;
 mod mcp_stdio_gate;
 mod mcp_stdio_policy;
+mod mcp_union_gate;
 mod metrics_schemas;
 mod module_api_fixtures;
 mod portability_fixtures;
@@ -226,6 +227,7 @@ fn run() -> Result<Option<Value>> {
         "mcp-gate" if check => return mcp_contract_gate::verify(&std::env::current_dir()?).map(Some),
         "mcp-notifications" if check => return mcp_notifications::verify(&std::env::current_dir()?).map(Some),
         "mcp-stdio" if check => return mcp_stdio_gate::verify(&std::env::current_dir()?).map(Some),
+        "mcp-union" if check => return mcp_union_gate::verify(&std::env::current_dir()?).map(Some),
         "metrics-export" => return metrics_schemas::generate(check).map(Some),
         "portability-fixtures" => {
             return portability_fixtures::generate(&std::env::current_dir()?, check).map(Some)

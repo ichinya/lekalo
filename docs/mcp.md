@@ -294,8 +294,8 @@ cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-s
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-stdio --check
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-notifications --check
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-boundaries --check
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-union --check
 node scripts/test-mcp-host.mjs
-node scripts/test-mcp-union.mjs
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- classification
 cargo test --locked -p lekalo-core --test mcp
 cargo test --locked -p lekalo-cli --test mcp
@@ -312,10 +312,9 @@ The MCP schema writer bundles the pinned upstream contracts from
 `protocol-schema-tool` to regenerate the published schemas.
 
 The stdio gate drives the real binary over a real pipe and validates
-tool `structuredContent` with Boon against the closed output
-schemas, then proves the served root byte-identical, Ajv-validates a
-live resource envelope per family, and exercises the launch-group
-ceiling. The review gate (`mcp_review`) drives the closed review-round
+tool `structuredContent` and live resource envelopes with Boon. It
+checks the served root bytes and exercises the launch-group ceiling.
+The review gate (`mcp_review`) drives the closed review-round
 findings as wire behavior: duplicate keys, ancestor links, the output-
 limit substitution, subscribe authorization, and the launch-group
 narrowing. The host gate qualifies a real MCP host/SDK connection; when
@@ -330,9 +329,9 @@ on both surfaces, and exercise numeric spellings and request-id budgets.
 A deterministic evaluation checkpoint also proves mid-read Git drift
 returns snapshot-stale rather than a mixed candidate. Unix no-follow flags
 come from the target-aware rustix constants with a symlink-open regression.
-The union matrix removes each landed family against all eleven family
-gates, and the classification gate resolves every local schema reference,
-including otherwise-unused definitions.
+The union matrix verifies ten gates against each of eight missing
+diagnostic families. The classification gate resolves every local
+schema reference, including otherwise-unused definitions.
 
 ## Connecting an AI Factory extension
 
