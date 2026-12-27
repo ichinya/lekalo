@@ -13,9 +13,12 @@ mod framework_lift_outcomes_gate;
 mod framework_lift_schemas;
 mod framework_lift_tokens_gate;
 mod framework_lift_v11_gate;
+mod golden_publication;
 mod lint_schemas;
 mod managed_gate;
 mod managed_schemas;
+mod mcp_contract_gate;
+mod mcp_schemas;
 mod metrics_schemas;
 mod module_api_fixtures;
 mod protocol_native;
@@ -197,6 +200,8 @@ fn run() -> Result<Option<Value>> {
         }
         "module-api-fixtures" if !check => return module_api_fixtures::goldens().map(Some),
         "module-mapping-fixtures" if !check => return module_api_fixtures::mapping().map(Some),
+        "mcp" => return mcp_schemas::generate(check).map(Some),
+        "mcp-gate" if check => return mcp_contract_gate::verify(&std::env::current_dir()?).map(Some),
         "metrics-export" => return metrics_schemas::generate(check).map(Some),
         "waiver-contracts" => lint_schemas::waivers(check)?,
         "transport-fixtures" => transport_fixtures::generate(check)?,

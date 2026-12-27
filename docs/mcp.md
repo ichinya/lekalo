@@ -289,7 +289,8 @@ diagnostics and never rename them.
 ## Gates
 
 ```text
-node scripts/test-mcp-contracts.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-gate --check
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp --check
 node scripts/test-mcp-stdio.mjs
 node scripts/test-mcp-notifications.mjs
 node scripts/test-mcp-boundaries.mjs
@@ -304,6 +305,11 @@ cargo test --locked -p lekalo-cli --test mcp_r7
 cargo test --locked -p lekalo-cli --test mcp_r8
 cargo test --locked -p lekalo-cli --bin lekalo mcp::work::tests
 ```
+
+The MCP schema writer bundles the pinned upstream contracts from
+`contracts/` with the MCP-owned declarations in
+`scripts/contracts/mcp_schema_shapes.json`. Use `mcp --write` with
+`protocol-schema-tool` to regenerate the published schemas.
 
 The stdio gate drives the real binary over a real pipe and validates
 every `structuredContent` with pinned Ajv against the closed output

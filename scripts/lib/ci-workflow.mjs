@@ -70,15 +70,21 @@ export function platformGraph(){
  return jobs(readFileSync(resolve(root,'.github/workflows/ci-platform.yml'),'utf8'));
 }
 export function assertContractsGate(script){
+ return assertContractsOwner(script,run=>run?.includes(`node scripts/${script}`),true);
+}
+export function assertContractsCommand(command){
+ return assertContractsOwner(command,run=>run?.split('\n').includes(command),false);
+}
+function assertContractsOwner(gate,matches,ajv){
  const caller=jobs(readFileSync(resolve(root,'.github/workflows/ci.yml'),'utf8'));
- const owners=Object.values(caller).flatMap(job=>job.steps.map((step,index)=>({job,step,index}))).filter(x=>x.step.run?.includes(`node scripts/${script}`));
- assert.equal(owners.length,1,`Expected one Contracts owner of ${script}`);
+ const owners=Object.values(caller).flatMap(job=>job.steps.map((step,index)=>({job,step,index}))).filter(x=>matches(x.step.run));
+ assert.equal(owners.length,1,`Expected one Contracts owner of ${gate}`);
  const {job,step,index}=owners[0];assert.equal(job.id,'contracts');assert.deepEqual(job.needs,['changes','contracts-rust']);
  const verify=job.steps.findIndex(s=>s.run===`${contractsCli} verify target/debug`&&!s.condition);
  assert(verify>=0&&verify<index,'Contracts handoff must precede gates');
  assert.equal(field(job.raw,'if'),"needs.changes.outputs.contracts == 'true'");
  assert(!step.condition&&!field(job.raw,'continue-on-error'));
- assert('LEKALO_AJV_NODE_PATH' in step.env,'Missing Contracts Ajv');
+ if(ajv)assert('LEKALO_AJV_NODE_PATH' in step.env,'Missing Contracts Ajv');
 }
 export function assertRuntimeGate(script,options){
  assert(/^[\w.-]+\.mjs$/.test(script),'Invalid gate name');

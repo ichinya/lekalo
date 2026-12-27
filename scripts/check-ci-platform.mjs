@@ -456,6 +456,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     const rustPolicy=`${ciTests} --bin ci-rust-tests`;
     assert(job.steps.some(step=>step.run?.split('\n').includes(rustPolicy)&&!step.condition),'Contracts must test Rust suite ownership');
     raw=raw.replace(rustPolicy,'node --test scripts/ci-rust-tests.test.mjs');
+    const mcpContracts=`${protocolSchemas} mcp-gate --check`;
+    const mcpSchemas=`${protocolSchemas} mcp --check`;
+    for(const command of [mcpContracts,mcpSchemas])assert.equal(job.steps.filter(step=>step.run?.split('\n').includes(command)&&!step.condition).length,1,`Contracts must run ${command}`);
     const taskLinks=`${foundationContracts} task-links-contracts --schema-only`;
     assert.equal(job.steps.filter(step=>step.run?.split('\n').includes(taskLinks)&&!step.condition).length,1,'Contracts must run the Task Links schema checks');
     const nativeContracts=`${foundationContracts} native-gate-contracts`;
@@ -481,6 +484,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${foundationContracts} model`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-model-ajv.mjs')
      .replace(`${foundationContracts} format-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-format-contracts.mjs')
      .replace(taskLinks,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-task-links-contracts.mjs --schema-only')
+     .replace(mcpContracts,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-mcp-contracts.mjs')
+     .replace(mcpSchemas,'node scripts/test-schema-json.mjs')
      .replace(`${foundationContracts} error-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-error-contracts.mjs')
      .replace(`${foundationContracts} lock-schema`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-lockfile-ajv.mjs')
      .replace(`${foundationContracts} lock\n`,'node scripts/test-lockfile-contracts.mjs\n')

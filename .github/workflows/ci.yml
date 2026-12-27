@@ -209,7 +209,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- search-contracts
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-workspace-contracts.mjs
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- provider --require-binary
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-mcp-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-gate --check
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-mcp-boundaries.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-mcp-union.mjs
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- explain --schema-only
@@ -239,7 +239,7 @@ jobs:
           node scripts/test-privacy-authorization-subject.mjs
           cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance --test fixture_git
-          node scripts/test-schema-json.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp --check
       - name: Validate documentation ownership and replay metadata (issue #105)
         run: |
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance -- --static

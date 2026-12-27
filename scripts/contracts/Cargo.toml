@@ -13,7 +13,7 @@ percent-encoding = "2"
 regex = "1"
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
 sha2 = "0.11"
 syn = { version = "2", features = ["full"] }
 tempfile = "3"

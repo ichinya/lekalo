@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const registryPath = "contracts/diagnostic-registry.v0.8.0.json";
 const registry = JSON.parse(readFileSync(join(root, registryPath), "utf8"));
-const scripts = ["test-mcp-contracts.mjs", "test-mcp-boundaries.mjs", "test-mcp-stdio.mjs", "test-mcp-host.mjs",
+const scripts = ["test-mcp-boundaries.mjs", "test-mcp-stdio.mjs", "test-mcp-host.mjs",
   "test-adoption-contracts.mjs",
   "test-portability-contracts.mjs", "test-module-api-contracts.mjs"];
 const families = ["format.", "adoption.", "managed.", "portability.", "tasklink.", "worklog-changelog.", "module-api.", "mcp."];
@@ -60,6 +60,10 @@ try {
   const suffix = process.platform === "win32" ? ".exe" : "";
   const scriptGate = name => ({ name, command: process.execPath, args: [join(stage, "scripts", name)] });
   const gates = [...scripts.map(scriptGate), {
+    name: "mcp-contracts",
+    command: join(target, "debug", `protocol-schema-tool${suffix}`),
+    args: ["mcp-gate", "--check"],
+  }, {
     name: "task-links-contracts",
     command: join(target, "debug", `foundation-contract-gates${suffix}`),
     args: ["task-links-contracts", "--schema-only"],

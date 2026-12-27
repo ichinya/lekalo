@@ -12,6 +12,18 @@ pub fn verify_live_union(root: &Path) -> Result<()> {
             "registry union guard: invalid LEKALO_UNION_BASE: expected a non-option ref".into(),
         );
     }
+    if base.is_empty() {
+        run_guard(root, &[])
+    } else {
+        run_guard(root, &["--base", &base])
+    }
+}
+
+pub fn verify_guard_selftest(root: &Path) -> Result<()> {
+    run_guard(root, &["--selftest"])
+}
+
+fn run_guard(root: &Path, args: &[&str]) -> Result<()> {
     let mut command = if let Some(binary) =
         std::env::var_os("LEKALO_REGISTRY_UNION_BIN").filter(|path| !path.is_empty())
     {
@@ -30,9 +42,7 @@ pub fn verify_live_union(root: &Path) -> Result<()> {
         ]);
         cargo
     };
-    if !base.is_empty() {
-        command.args(["--base", &base]);
-    }
+    command.args(args);
     let output = capture_for(
         command.current_dir(root),
         1024 * 1024,
