@@ -63,11 +63,11 @@ fn pin<'a>(document: &'a Value, key: &str) -> Result<&'a str> {
     }
 }
 
-fn require(check: bool, label: &'static str) -> Result<()> {
+pub(super) fn require(check: bool, label: impl Into<String>) -> Result<()> {
     if check {
         Ok(())
     } else {
-        Err(label.into())
+        Err(label.into().into())
     }
 }
 

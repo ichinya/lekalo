@@ -12,8 +12,8 @@ classification, declassification or consent evidence. Raw account exports and
 the conservative internal history records remain private.
 
 ```text
-node scripts/research/framework-lift-research-report.mjs ORIGINAL_ARCHIVE ORIGINAL_MANIFEST_SHA256 ADMISSION_ARCHIVE ADMISSION_MANIFEST_SHA256 NEW_OUTPUT_JSON
-node --test scripts/research/test-framework-lift-research-report.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research -- research-report ORIGINAL_ARCHIVE ORIGINAL_MANIFEST_SHA256 ADMISSION_ARCHIVE ADMISSION_MANIFEST_SHA256 NEW_OUTPUT_JSON
+cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research
 ```
 
 The helper rehashes both archives, checks admitted arm/result joins and original

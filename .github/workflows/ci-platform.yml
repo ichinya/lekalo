@@ -228,6 +228,7 @@ jobs:
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform
           cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform
           cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates foundation_privacy_runtime::tests
+          cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research
       - name: Reject provenance pipe stalls and unsafe Git custody
         timeout-minutes: 3
         run: |
@@ -446,7 +447,6 @@ jobs:
           node --test scripts/research/test-framework-lift-workspace.mjs
           node --test scripts/research/test-framework-lift-public-result.mjs
           node --test scripts/research/test-framework-lift-history-preview.mjs
-          node --test scripts/research/test-framework-lift-research-report.mjs
       - &ci-setup-104
         name: Remove the CI-only AppArmor launcher prerequisite
         if: always() && runner.os == 'Linux'

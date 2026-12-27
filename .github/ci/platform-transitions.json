@@ -1,5 +1,11 @@
 {
   "gates": {
+    "build-test-080": [
+      {
+        "before": "\n          node --test scripts/research/test-framework-lift-research-report.mjs",
+        "after": ""
+      }
+    ],
     "build-test-004": [
       {
         "before": "        run: |\n          node scripts/test-fixture-git.mjs\n          node scripts/test-fixture-provenance.mjs",

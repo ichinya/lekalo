@@ -349,10 +349,7 @@ fn validate_producer(job: &Job, profile: &str) -> Result<()> {
     } else {
         "cargo build --release -p lekalo-cli --bin lekalo --locked"
     };
-    require(
-        job.steps[build].command(command),
-        "Missing producer binary",
-    )?;
+    require(job.steps[build].command(command), "Missing producer binary")?;
     let pack = position(
         job,
         |step| {
@@ -546,7 +543,12 @@ fn validate_runtime_job(graph: &Jobs, owner: &str) -> Result<()> {
             ..RuntimeGate::default()
         },
     )?;
-    let guard = format!("{TEST} --bin ci-platform\n{RUN} --bin ci-platform\ncargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates foundation_privacy_runtime::tests");
+    let guard = [
+        format!("{TEST} --bin ci-platform"),
+        format!("{RUN} --bin ci-platform"),
+        "cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates foundation_privacy_runtime::tests".into(),
+        "cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research".into(),
+    ].join("\n");
     if owner == "cli-core" {
         let step = position(
             job,

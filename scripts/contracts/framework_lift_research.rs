@@ -1,8 +1,12 @@
 //! Offline tools for explicitly pinned Framework Lift evidence.
 #[path = "framework_lift_research/archive.rs"]
 mod archive;
+#[path = "framework_lift_research/canonical.rs"]
+mod canonical;
 #[path = "framework_lift_research/public_result.rs"]
 mod public_result;
+#[path = "framework_lift_research/report.rs"]
+mod report;
 
 use archive::{fresh_output, raw_sha, write_new, Archive};
 use lekalo_contract_gates::Result;
@@ -31,9 +35,20 @@ fn run(args: &[String]) -> Result<Value> {
         [command, root, pin, output] if command == "public-result" => {
             public(Path::new(root), pin, Some(Path::new(output)))
         }
+        [command, original, original_pin, admission, admission_pin, output, version @ ..]
+            if command == "research-report" && version.len() <= 1 =>
+        {
+            report::publish(
+                Path::new(original),
+                original_pin,
+                Path::new(admission),
+                admission_pin,
+                Path::new(output),
+                version.first().map_or("1", String::as_str),
+            )
+        }
         _ => Err(
-            "Usage: framework-lift-research public-result ROOT MANIFEST_SHA256 [NEW_OUTPUT_JSON]"
-                .into(),
+            "Usage: framework-lift-research public-result ROOT MANIFEST_SHA256 [NEW_OUTPUT_JSON]\n       framework-lift-research research-report ORIGINAL ORIGINAL_SHA256 ADMISSION ADMISSION_SHA256 NEW_OUTPUT_JSON [RECIPE_VERSION]".into(),
         ),
     }
 }

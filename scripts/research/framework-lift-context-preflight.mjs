@@ -2,16 +2,34 @@
 // Actual offline fixture/CLI controls. No model CLI, network or dependencies.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {join,resolve} from 'node:path';
+import {dirname,join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {typescriptAdapter} from './framework-lift-rounding.mjs';
 import {prepare,helper} from './framework-lift-planner.mjs';
 import {compactResearchInstructions} from './framework-lift-context.mjs';
-import {assertFreshReportPath} from './framework-lift-research-report.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const repo=fileURLToPath(new URL('../../',import.meta.url));
+
+function assertFreshReportPath(out, archives) {
+ const normalize = path => {
+  const slashes = path.replaceAll('\\', '/');
+  return process.platform === 'win32' ? slashes.toLowerCase() : slashes;
+ };
+ assert.ok(!fs.existsSync(out), 'report output must be new');
+ let parent = resolve(out);
+ const tail = [];
+ while (!fs.existsSync(parent)) {
+  tail.unshift(parent.slice(dirname(parent).length + 1));
+  parent = dirname(parent);
+ }
+ const physical = normalize(resolve(fs.realpathSync(parent), ...tail));
+ for (const archive of archives) {
+  const source = normalize(fs.realpathSync(archive));
+  assert.ok(physical !== source && !physical.startsWith(source + '/'), 'report output must be outside evidence archives');
+ }
+}
 
 export function contextPreflight(){
  const binary=process.env.LEKALO_BIN??join(repo,'target/debug/lekalo'+(process.platform==='win32'?'.exe':'')),root=prepare({configure:false,binary}),outputs={};
