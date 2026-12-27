@@ -110,6 +110,25 @@ execution. Without live owner execution, core facts and target guarantees
 stay `unknown` and are refused under `strict`; `executed` remains empty
 in file-admitted summaries.
 
+## Contract maintenance
+
+Run the contract suite with the built CLI:
+
+```bash
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- task-links-contracts
+```
+
+Append `--schema-only` to validate the schemas, registry, and fixtures
+without a built CLI. After changing the pilot Model or its owner
+contracts, refresh the derived fixture pins with the rebuilt CLI:
+
+```bash
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- task-links --write
+```
+
+Both commands accept `LEKALO_BIN` to select the checkout binary when it
+was built outside the default target directory.
+
 ## Execution-owner channel
 
 `lekalo task-links execute PATH --project DIR` executes all ten compiled

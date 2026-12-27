@@ -183,7 +183,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- client-sdk
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- extended-effects
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- invariant-transition
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-task-links-contracts.mjs --schema-only
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- task-links-contracts --schema-only
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- reference-evaluation
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- storage-projection
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- storage-engine-profile

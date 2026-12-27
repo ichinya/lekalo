@@ -12,6 +12,7 @@ mod golden_pair_author;
 mod golden_planner;
 mod golden_publication;
 mod golden_run;
+mod golden_task_links;
 mod golden_update;
 mod golden_update_policy;
 mod golden_watch_author;
@@ -141,6 +142,9 @@ fn run(args: &[String]) -> Result<(bool, Value)> {
         [gate, mode] if gate == "coverage-index" && matches!(mode.as_str(), "--check" | "--write") => {
             golden_coverage_author::generate(&root, mode == "--check").map(|report| (true, report))
         }
+        [gate, mode] if gate == "task-links" && mode == "--write" => {
+            golden_task_links::generate(&root).map(|report| (true, report))
+        }
         [gate, mode] if gate == "watch-dependents" && mode == "--write" => {
             golden_watch_author::generate(&root).map(|report| (true, report))
         }
@@ -150,7 +154,7 @@ fn run(args: &[String]) -> Result<(bool, Value)> {
             golden_run::run(&root, golden_run::Options::parse(args)?)
         }
         _ => {
-            Err("Usage: golden-fixture-gates catalog|normalization|adapter-shared|hygiene|run|diagnostic-coverage|determinism|planner-e2e|update-policy|diagnostic-pairs --check|--write [--force]|coverage-index --check|--write|watch-dependents --write|run-manifest --write|checksums --write|update <plan|apply>".into())
+            Err("Usage: golden-fixture-gates catalog|normalization|adapter-shared|hygiene|run|diagnostic-coverage|determinism|planner-e2e|update-policy|diagnostic-pairs --check|--write [--force]|coverage-index --check|--write|watch-dependents --write|task-links --write|run-manifest --write|checksums --write|update <plan|apply>".into())
         }
     }
 }
