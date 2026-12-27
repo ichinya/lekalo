@@ -15,7 +15,7 @@ const EXPORT: &str = "project/.lekalo/privacy/exports";
 const DECISIONS: &str = "project/.lekalo/privacy/decisions/export";
 const BASE_BINARY: &str = "target/[debug|release]/lekalo";
 
-fn find_binary(root: &Path, required: bool) -> Option<PathBuf> {
+pub(super) fn find_binary(root: &Path, required: bool) -> Option<PathBuf> {
     let profiles: &[&str] = if required {
         &["debug"]
     } else {
@@ -36,7 +36,7 @@ fn verified_binary(root: &Path) -> Result<PathBuf> {
         .ok_or_else(|| "Verified CI runtime is missing; refusing Cargo fallback".into())
 }
 
-fn binary(root: &Path) -> Result<PathBuf> {
+pub(super) fn binary(root: &Path) -> Result<PathBuf> {
     if std::env::var("LEKALO_CI_RUNTIME").as_deref() == Ok("required") {
         return verified_binary(root);
     }

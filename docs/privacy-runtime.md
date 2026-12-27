@@ -159,9 +159,10 @@ grants adapters no new filesystem or network scope.
 - `scripts/check-privacy.mjs` — the reference evaluator and its
   custody chain (Node).
 - `scripts/test-privacy-*.mjs` — the contract corpus gates (Node).
-- `scripts/test-privacy-evaluator-parity.mjs` — the Rust evaluator
-  must reproduce the JS evaluator's outcomes over the full pinned
-  corpus (120 vectors).
+- `foundation-contract-gates privacy-evaluator-parity` compares the Rust
+  evaluator with the recorded outcomes of the independent evaluator on
+  all 120 vectors. The [frozen parity corpus](../tests/fixtures/privacy/evaluator-parity.json)
+  includes the exact policy references and the input mutations for each case.
 - `foundation-contract-gates privacy-runtime` exercises the `lekalo privacy`
   surface end to end, including the written-bytes-are-secret-free
   proofs.

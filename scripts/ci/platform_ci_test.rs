@@ -152,12 +152,11 @@ fn live_guards_resolve_local_workflows_and_the_artifact_handoff() -> Result<()> 
     let data = inputs();
     let caller = workflow::jobs(&data.caller)?;
     let mut graph = workflow::platform(&caller, &data.callee)?;
-    workflow::runtime_gate(
-        &graph,
-        "node scripts/test-privacy-evaluator-parity.mjs",
-        RuntimeGate::default(),
-    )?;
-    for gate in ["privacy-runtime", "privacy-leak-corpus"] {
+    for gate in [
+        "privacy-evaluator-parity",
+        "privacy-runtime",
+        "privacy-leak-corpus",
+    ] {
         workflow::runtime_gate(
             &graph,
             &format!("{CONTRACT} --bin foundation-contract-gates -- {gate}"),

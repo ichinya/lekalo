@@ -756,6 +756,7 @@ fn validate_inventory(
                 "search-benchmark",
                 "provider --require-binary",
                 "explain",
+                "privacy-evaluator-parity",
                 "privacy-runtime",
                 "privacy-leak-corpus",
             ][..],

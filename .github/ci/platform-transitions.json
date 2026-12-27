@@ -211,6 +211,12 @@
         "before": "run: node scripts/test-privacy-leak-corpus.mjs",
         "after": "run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-leak-corpus"
       }
+    ],
+    "build-test-049": [
+      {
+        "before": "run: node scripts/test-privacy-evaluator-parity.mjs",
+        "after": "run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-evaluator-parity"
+      }
     ]
   },
   "jobs": {

@@ -395,7 +395,7 @@ jobs:
       - name: Run the workflow-provider discovery boundary gate (issue #34)
         run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- provider --require-binary
       - name: Run the privacy evaluator parity gate (issue #119)
-        run: node scripts/test-privacy-evaluator-parity.mjs
+        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-evaluator-parity
       - name: Run the privacy runtime CLI gate (issue #119)
         run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-runtime
       - name: Run the privacy leak-corpus gate (issue #119)
