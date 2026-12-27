@@ -499,6 +499,8 @@ fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
             "rusqlite",
             "serde",
             "serde_json",
+            // The test provider verifies digests independently of lekalo-core.
+            "sha2",
             "tempfile"
         ]
     );
