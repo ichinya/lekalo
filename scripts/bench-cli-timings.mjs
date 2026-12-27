@@ -30,16 +30,12 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TS_SCANNER = join(REPO_ROOT, 'tests', 'fixtures', 'bindings', 'ts-scanner.mjs');
-const NODE_ADAPTER = join(
-  REPO_ROOT,
-  'tests',
-  'fixtures',
-  'orchestration',
-  'project',
-  'adapters',
-  'node-typescript',
-  'node-adapter.mjs',
+const ORCHESTRATION_ENTRY = 'adapters/node-typescript/node-adapter.json';
+const ORCHESTRATION_BINARY = resolve(
+  process.env.LEKALO_ORCHESTRATION_FIXTURE ??
+    join(REPO_ROOT, 'target/test-fixtures/debug', process.platform === 'win32' ? 'orchestration-adapter.exe' : 'orchestration-adapter'),
 );
+const ORCHESTRATION_ARGS = ['--', ORCHESTRATION_BINARY, ORCHESTRATION_ENTRY];
 
 export const ALL_PROJECTS = ['small', 'medium', 'large'];
 export const ALL_COMMANDS = ['load', 'validate', 'inspect', 'impact', 'context', 'scan', 'verify'];
@@ -437,7 +433,7 @@ function attachBenchmarkSupportFiles(projectDir, packageName, tsFiles) {
   }
   mkdirSync(join(projectDir, 'adapters', 'node-typescript'), { recursive: true });
   cpSync(TS_SCANNER, join(projectDir, 'adapters', 'ts-scanner.mjs'));
-  cpSync(NODE_ADAPTER, join(projectDir, 'adapters', 'node-typescript', 'node-adapter.mjs'));
+  cpSync(join(REPO_ROOT, 'tests/fixtures/orchestration/project', ORCHESTRATION_ENTRY), join(projectDir, ORCHESTRATION_ENTRY));
 }
 
 export function stageProjectTemplate(projectId, rootTempDir) {
@@ -572,9 +568,7 @@ function commandArgs(command, symbol, mode) {
         'verify',
         '--target',
         'node-typescript',
-        '--',
-        'node',
-        'adapters/node-typescript/node-adapter.mjs',
+        ...ORCHESTRATION_ARGS,
       ];
     default:
       throw new Error(`Unsupported command: ${command}`);
@@ -582,12 +576,10 @@ function commandArgs(command, symbol, mode) {
 }
 
 function prepareVerifyWorkspace(binary, dir) {
-  const lockRes = runLekalo(binary, dir, [
-    'lock',
-    '--',
-    'node',
-    'adapters/node-typescript/node-adapter.mjs',
-  ]);
+  if (!existsSync(ORCHESTRATION_BINARY)) {
+    throw new Error(`Build the orchestration-adapter fixture first: ${ORCHESTRATION_BINARY}`);
+  }
+  const lockRes = runLekalo(binary, dir, ['lock', ...ORCHESTRATION_ARGS]);
   if (lockRes.status !== 0) {
     throw new Error(
       `verify staging lock failed (exit=${lockRes.status}): ${lockRes.stderr || lockRes.stdout}`,
@@ -598,9 +590,7 @@ function prepareVerifyWorkspace(binary, dir) {
     'generate',
     '--target',
     'node-typescript',
-    '--',
-    'node',
-    'adapters/node-typescript/node-adapter.mjs',
+    ...ORCHESTRATION_ARGS,
   ]);
   if (genRes.status !== 0) {
     throw new Error(

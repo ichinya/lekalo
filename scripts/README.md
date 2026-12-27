@@ -1,8 +1,8 @@
 # Maintenance scripts
 
 Platform CI uses [ci-runtime-artifacts.mjs](ci-runtime-artifacts.mjs) to package
-and verify debug/release CLI files, the watch test adapters, and their driver on
-Linux, Windows and macOS. Its manifest binds source/run/producer attempt,
+and verify the debug/release CLI files, the watch test adapters and driver,
+and the orchestration adapter on Linux, Windows and macOS. Its manifest binds source/run/producer attempt,
 OS/architecture/runner label/hosted `ImageOS` family/profile and every file's
 size and SHA-256. Verification
 rejects unknown files, unsafe paths, symlinks and missing or mismatched data
@@ -14,9 +14,9 @@ adapters alongside a debug CLI and run both checks from the repository root.
 
 ```sh
 cargo build -p lekalo-cli --bin lekalo --locked
-cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin watch-cli-probe --target-dir target/watch-fixtures --locked
-./target/watch-fixtures/debug/watch-cli-probe faults
-./target/watch-fixtures/debug/watch-cli-probe successor
+cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin watch-cli-probe --bin orchestration-adapter --target-dir target/test-fixtures --locked
+./target/test-fixtures/debug/watch-cli-probe faults
+./target/test-fixtures/debug/watch-cli-probe successor
 ```
 
 [check-ci-platform.mjs](check-ci-platform.mjs) checks the reusable job graph,

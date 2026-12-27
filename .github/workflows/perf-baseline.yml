@@ -40,6 +40,9 @@ jobs:
       - name: Build release CLI
         run: cargo build --release -p lekalo-cli --bin lekalo --locked
 
+      - name: Build orchestration adapter fixture
+        run: cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin orchestration-adapter --target-dir target/test-fixtures --locked
+
       - name: Run CLI timing baseline
         env:
           PERF_OS_LABEL: ${{ matrix.os }}

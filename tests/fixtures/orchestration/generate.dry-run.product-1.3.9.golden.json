@@ -4,7 +4,7 @@
   "mode": "dry-run",
   "identity": "dev.lekalo.orchestration-report@0.2.16",
   "project": "planner",
-  "lockDigest": "sha256:d83c2ecc40ad43ce7b2c920d5696f0ec5a4068b8e4a4fb974231b0422e3982a0",
+  "lockDigest": "sha256:ebea0256be5ee3f536ce1f6962b38c75d4ce37a3d1b422350f56a29a33a6c293",
   "locked": false,
   "inputs": {
     "modelVersion": "0.2.16",
@@ -28,11 +28,11 @@
       "adapter": {
         "id": "node-typescript",
         "version": "0.3.2",
-        "digest": "sha256:492c0845c715fad1ad4298856eb0737467fe1147cb0699ff4d3cabedc6a12d7b"
+        "digest": "sha256:20b809739389cd53607a7dd712b1b0b83efdd044ca27171a87fb846762da178d"
       },
       "state": "planned",
       "reasonCode": null,
-      "planId": "plan-bb8638203dfd5cc35e2d699c92237f79c2c2ebb5295012b2789fe6475a14a33e",
+      "planId": "plan-normalized",
       "writes": [
         {
           "path": "src/generated/node-typescript/planner.ts",

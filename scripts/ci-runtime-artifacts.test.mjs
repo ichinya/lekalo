@@ -19,9 +19,9 @@ function fixture(t,platform='linux',profile='debug'){
  for(const name of serviceBinaries)writeFileSync(join(source,'external-services/debug',name+suffix),'fixture-service-'+name);
  writeFileSync(join(source,profile,'lekalo'+suffix),'fixture-cli');
  if(profile==='debug'){
-  mkdirSync(join(source,'watch-fixtures/debug'),{recursive:true});
-  for(const name of ['watch-adapter','watch-selective-adapter','watch-cli-probe'])
-   writeFileSync(join(source,'watch-fixtures/debug',name+suffix),name);
+  mkdirSync(join(source,'test-fixtures/debug'),{recursive:true});
+  for(const name of ['watch-adapter','watch-selective-adapter','watch-cli-probe','orchestration-adapter'])
+   writeFileSync(join(source,'test-fixtures/debug',name+suffix),name);
  }
  const r=prepare({source,destination:directory,...c});
  const options={directory,destination,manifestSha256:r.manifestSha256,...c};
@@ -33,9 +33,9 @@ for(const platform of ['linux','win32','darwin'])for(const profile of ['debug','
  if(platform===process.platform&&process.platform!=='win32')assert.equal(statSync(join(f.destination,profile,'lekalo')).mode&0o777,0o755);
  const dirs=[profile,'external-services'];
  if(profile==='debug'){
-  dirs.push('watch-fixtures');
-  for(const name of ['watch-adapter','watch-selective-adapter','watch-cli-probe']){
-   assert.equal(readFileSync(join(f.destination,'watch-fixtures/debug',name+f.suffix),'utf8'),name);
+  dirs.push('test-fixtures');
+  for(const name of ['watch-adapter','watch-selective-adapter','watch-cli-probe','orchestration-adapter']){
+   assert.equal(readFileSync(join(f.destination,'test-fixtures/debug',name+f.suffix),'utf8'),name);
   }
  }
  assert.deepEqual(readdirSync(f.destination).sort(),dirs.sort());

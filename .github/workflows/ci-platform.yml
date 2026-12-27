@@ -70,10 +70,10 @@ jobs:
       - name: "Build runtime executables"
         run: |
           cargo build -p lekalo-cli --bin lekalo --locked
-      - name: Build native watch fixtures
+      - name: Build native test fixtures
         run: |
-          cargo test --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --target-dir target/watch-fixtures --locked
-          cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin watch-cli-probe --target-dir target/watch-fixtures --locked
+          cargo test --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --target-dir target/test-fixtures --locked
+          cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin watch-cli-probe --bin orchestration-adapter --target-dir target/test-fixtures --locked
       - name: "Package the runtime and bind its source"
         id: package
         run: |
@@ -248,8 +248,8 @@ jobs:
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-platform.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-boundaries.mjs
           node scripts/test-watch-equivalence.mjs
-          ./target/watch-fixtures/debug/watch-cli-probe faults
-          ./target/watch-fixtures/debug/watch-cli-probe successor
+          ./target/test-fixtures/debug/watch-cli-probe faults
+          ./target/test-fixtures/debug/watch-cli-probe successor
           node scripts/test-watch-consumers.mjs
       - uses: dtolnay/rust-toolchain@stable
         if: failure() && steps.watch.outcome == 'failure' && runner.os != 'Windows'

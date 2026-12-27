@@ -55,14 +55,14 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   const build=p.steps.findIndex(s=>s.run?.includes('cargo build'));
   assert.equal(p.steps[build].run,profile==='debug'?'cargo build -p lekalo-cli --bin lekalo --locked':'cargo build --release -p lekalo-cli --bin lekalo --locked');
   const pack=p.steps.findIndex(s=>s.run===`node scripts/ci-runtime-artifacts.mjs prepare "$RUNNER_TEMP/runtime-${profile}"`);
-  const watchManifest='tests/fixtures/target-protocol/fake-adapter/Cargo.toml';
-  const watchTarget='--target-dir target/watch-fixtures --locked';
-  const watchBuild=p.steps.findIndex(s=>s.run===[
-   `cargo test --manifest-path ${watchManifest} --bin watch-cli-probe ${watchTarget}`,
-   `cargo build --manifest-path ${watchManifest} --bin watch-adapter --bin watch-selective-adapter --bin watch-cli-probe ${watchTarget}`,
+  const fixtureManifest='tests/fixtures/target-protocol/fake-adapter/Cargo.toml';
+  const fixtureTarget='--target-dir target/test-fixtures --locked';
+  const fixtureBuild=p.steps.findIndex(s=>s.run===[
+   `cargo test --manifest-path ${fixtureManifest} --bin watch-cli-probe ${fixtureTarget}`,
+   `cargo build --manifest-path ${fixtureManifest} --bin watch-adapter --bin watch-selective-adapter --bin watch-cli-probe --bin orchestration-adapter ${fixtureTarget}`,
   ].join('\n'));
-  if(profile==='debug')assert(build<watchBuild&&watchBuild<pack,'Watch fixtures must be built and packaged with the debug CLI');
-  else assert.equal(watchBuild,-1,'Release artifact must exclude watch fixtures');
+  if(profile==='debug')assert(build<fixtureBuild&&fixtureBuild<pack,'Native test fixtures must be built and packaged with the debug CLI');
+  else assert.equal(fixtureBuild,-1,'Release artifact must exclude native test fixtures');
   const upload=p.steps.findIndex(s=>s.uses==='actions/upload-artifact@v7');
   assert(build<pack&&pack<upload);assert.equal(field(p.steps[pack].raw,'id',8),'package');assert.equal(field(p.steps[upload].raw,'id',8),'upload');
   assert.equal(field(p.steps[upload].raw,'name',10),`runtime-${profile}-${expr('inputs.os')}-${expr('github.run_attempt')}`);
@@ -124,8 +124,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   // selectGroups/checkCoverage prove the union, and both commands are pinned above.
   if(gate.id==='build-test-056')expected=expected.replace('run: node scripts/ci-rust-tests.mjs','run: node scripts/ci-rust-tests.mjs --lane=core');
   if(gate.id==='build-test-014')expected=expected
-    .replace('node scripts/test-watch-faults.mjs','./target/watch-fixtures/debug/watch-cli-probe faults')
-    .replace('node scripts/test-watch-successor.mjs','./target/watch-fixtures/debug/watch-cli-probe successor');
+    .replace('node scripts/test-watch-faults.mjs','./target/test-fixtures/debug/watch-cli-probe faults')
+    .replace('node scripts/test-watch-successor.mjs','./target/test-fixtures/debug/watch-cli-probe successor');
   const matches=Object.values(graph).flatMap(job=>job.steps.filter(s=>s.name===gate.name).map(s=>({job,s})));
   assert.equal(matches.length,1,`${gate.id}: one owner`);assert.equal(matches[0].job.id,gate.owner,`${gate.id}: wrong owner`);
   assert.equal(matches[0].s.raw,expected,`${gate.id}: gate arguments/env/conditions/timeout changed`);

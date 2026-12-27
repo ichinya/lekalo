@@ -61,7 +61,7 @@ test('stageProjectTemplate stages small and medium fixtures cleanly without .lek
     assert.equal(existsSync(join(small.templateDir, '.lekalo')), false);
     assert.equal(existsSync(join(small.templateDir, 'adapters', 'ts-scanner.mjs')), true);
     assert.equal(
-      existsSync(join(small.templateDir, 'adapters', 'node-typescript', 'node-adapter.mjs')),
+      existsSync(join(small.templateDir, 'adapters', 'node-typescript', 'node-adapter.json')),
       true,
     );
 

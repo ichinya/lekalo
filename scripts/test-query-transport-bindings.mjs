@@ -14,7 +14,9 @@ assert.equal(require("ajv/package.json").version,"8.20.0");
 const Ajv=require("ajv/dist/2020").default;
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const bin=process.env.LEKALO_BIN ?? join(root,"target/debug",process.platform==="win32"?"lekalo.exe":"lekalo");
+const orchestration=resolve(process.env.LEKALO_ORCHESTRATION_FIXTURE??join(root,"target/test-fixtures/debug",process.platform==="win32"?"orchestration-adapter.exe":"orchestration-adapter"));
 assert(existsSync(bin),"build the checkout CLI first");
+assert(existsSync(orchestration),"build the orchestration-adapter fixture first");
 const ajv=new Ajv({strict:true,allErrors:true});
 const schema=ajv.compile(JSON.parse(readFileSync(join(root,"contracts/transport-http.schema.v0.8.0.json"),"utf8")));
 const stage=realpathSync.native(mkdtempSync(join(tmpdir(),"lekalo-query-transport-")));
@@ -108,8 +110,9 @@ try {
   // A predecessor adapter remains incompatible; schema support must never
   // relabel its native profile as successor generation acceptance.
   mkdirSync(join(stage,"adapters/node-typescript"),{recursive:true});
-  cpSync(join(root,"tests/fixtures/orchestration/project/adapters/node-typescript/node-adapter.mjs"),join(stage,"adapters/node-typescript/node-adapter.mjs"));
-  const supplied=["--","node","adapters/node-typescript/node-adapter.mjs"];
+  const entry="adapters/node-typescript/node-adapter.json";
+  cpSync(join(root,"tests/fixtures/orchestration/project",entry),join(stage,entry));
+  const supplied=["--",orchestration,entry];
   run(["lock",...supplied],5,"versioning.adapter-incompatible");
   assert(!existsSync(join(stage,".lekalo/cache/client-sdk")),"an incompatible adapter does not derive SDK evidence");
   assert(!existsSync(join(stage,"src/generated")),"an incompatible adapter must not write source");

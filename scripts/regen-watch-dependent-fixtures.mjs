@@ -10,6 +10,7 @@ import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const bin=process.env.LEKALO_BIN??join(root,'target/debug',process.platform==='win32'?'lekalo.exe':'lekalo');
+const orchestration=resolve(process.env.LEKALO_ORCHESTRATION_FIXTURE??join(root,'target/test-fixtures/debug',process.platform==='win32'?'orchestration-adapter.exe':'orchestration-adapter'));
 const env={...process.env};delete env.LEKALO_PROJECT;
 const run=(cwd,args)=>execFileSync(bin,args,{cwd,env,encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024});
 const json=(cwd,args)=>JSON.parse(run(cwd,['--json','--no-cache',...args]));
@@ -50,7 +51,7 @@ try {
  assert.equal(successorResult.pins.versions.core,product,'successor producing-core metadata follows the product');
  save('tests/fixtures/watch/golden/successor-result.json',JSON.stringify(stable(successorResult),null,2)+'\n');
  const orch=fixture('orchestration','tests/fixtures/orchestration/project');
- const adapter=['--','node','adapters/node-typescript/node-adapter.mjs'];
+ const adapter=['--',orchestration,'adapters/node-typescript/node-adapter.json'];
  json(orch,['lock',...adapter]);
  for(const [name,args] of [
   ['generate.dry-run',['generate','--target','node-typescript','--dry-run']],

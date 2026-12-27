@@ -16,8 +16,11 @@ const APPLY_GOLDEN: &str =
 const VERIFY_GOLDEN: &str =
     include_str!("../../../tests/fixtures/orchestration/verify.full.product-1.3.9.golden.json");
 
-/// The committed reference adapter vector, spawned without a shell.
-const ADAPTER_ARGS: &[&str] = &["node", "adapters/node-typescript/node-adapter.mjs"];
+pub(crate) const ADAPTER_ENTRY: &str = "adapters/node-typescript/node-adapter.json";
+
+pub(crate) fn adapter_binary() -> &'static Path {
+    crate::fake_adapter::binary("orchestration-adapter")
+}
 
 fn workspace_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -41,13 +44,12 @@ fn alias_free_path(path: &Path) -> PathBuf {
 /// Run the real binary inside `dir`, with `head` followed by the adapter
 /// vector after the `--` separator.
 fn lekalo_in(dir: &Path, head: &[&str], adapter: bool) -> Output {
-    let mut args: Vec<&str> = head.to_vec();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lekalo"));
+    command.args(head);
     if adapter {
-        args.push("--");
-        args.extend_from_slice(ADAPTER_ARGS);
+        command.arg("--").arg(adapter_binary()).arg(ADAPTER_ENTRY);
     }
-    Command::new(env!("CARGO_BIN_EXE_lekalo"))
-        .args(&args)
+    command
         .current_dir(alias_free_path(dir))
         .output()
         .expect("run the real lekalo binary")
@@ -317,10 +319,9 @@ fn a_tampered_adapter_is_an_integrity_denial() {
             )),
             4
         );
-        let adapter_path = root.join("adapters/node-typescript/node-adapter.mjs");
+        let adapter_path = root.join(ADAPTER_ENTRY);
         let original = std::fs::read_to_string(&adapter_path).expect("read adapter");
-        std::fs::write(&adapter_path, original.replace("planner.ts", "planner2.ts"))
-            .expect("tamper adapter");
+        std::fs::write(&adapter_path, format!("{original}\n")).expect("tamper entry pin");
         let tampered = generate(root, true, true);
         assert_eq!(exit_code(&tampered), 3);
         assert!(stdout(&tampered).contains("lock.digest-mismatch"));
