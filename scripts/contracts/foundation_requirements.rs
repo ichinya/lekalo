@@ -1,4 +1,4 @@
-use crate::{canonical, fixtures, schema_names};
+use crate::{canonical, fixtures, read_unique_fixture, schema_names};
 use lekalo_contract_gates::{
     read_json, repository, sha256, unique_json, Contracts, Result, SchemaResource,
 };
@@ -14,11 +14,6 @@ const GOLDENS: [&str; 3] = [
     "planner.trace.json",
     "maximal.trace.json",
 ];
-
-fn document(path: &str) -> Result<Value> {
-    let source = fs::read_to_string(repository().join(path))?;
-    unique_json::parse(&source).map_err(|error| format!("{path}: {error}").into())
-}
 
 fn golden(name: &str) -> Result<(String, Value)> {
     let path = repository().join(ROOT).join("golden").join(name);
@@ -277,7 +272,7 @@ pub fn verify() -> Result<Value> {
         ("report", "requirements-report.schema.v0.2.16.json"),
         ("trace", "trace-manifest.schema.v0.2.16.json"),
     ])?;
-    let attachment = document(&format!("{ROOT}/planner/requirements.attachment.json"))?;
+    let attachment = read_unique_fixture(&format!("{ROOT}/planner/requirements.attachment.json"))?;
     schemas.validate("attachment", &attachment)?;
     let mut model = SchemaResource::read(
         repository(),
@@ -307,7 +302,7 @@ pub fn verify() -> Result<Value> {
     }
     let invalid = fixtures(INVALID)?;
     for name in &invalid {
-        let vector = document(&format!("{INVALID}/{name}"))?;
+        let vector = read_unique_fixture(&format!("{INVALID}/{name}"))?;
         let typed_refusal = matches!(
             name.as_str(),
             "bad-symbol.json" | "provider-root-traversal.json"
@@ -320,7 +315,7 @@ pub fn verify() -> Result<Value> {
     }
     let semantic = fixtures(DIFF)?;
     for name in &semantic {
-        let vector = document(&format!("{DIFF}/{name}"))?;
+        let vector = read_unique_fixture(&format!("{DIFF}/{name}"))?;
         schemas.validate("attachment", &vector)?;
     }
 

@@ -16,11 +16,12 @@ mod foundation_format_cli;
 mod foundation_impact;
 mod foundation_lock;
 mod foundation_model;
+mod foundation_nfr;
 mod foundation_requirements;
 mod foundation_scenario;
 mod foundation_storage;
 
-use lekalo_contract_gates::{repository, Contracts, Result, SchemaResource};
+use lekalo_contract_gates::{repository, unique_json, Contracts, Result, SchemaResource};
 use serde_json::Value;
 use std::process::ExitCode;
 use std::{env, fs};
@@ -54,6 +55,11 @@ fn fixtures(path: &str) -> Result<Vec<String>> {
     Ok(names)
 }
 
+fn read_unique_fixture(path: &str) -> Result<Value> {
+    let source = fs::read_to_string(repository().join(path))?;
+    unique_json::parse(&source).map_err(|error| format!("{path}: {error}").into())
+}
+
 fn canonical(value: &Value) -> String {
     let mut document = value.clone();
     document.sort_all_objects();
@@ -80,6 +86,7 @@ fn run() -> Result<Value> {
             "format-cli" => foundation_format_cli::verify(),
             "format-portability" => foundation_format::portability(),
             "model" => foundation_model::verify(),
+            "nfr" => foundation_nfr::verify(),
             "requirements" => foundation_requirements::verify(),
             "scenario" => foundation_scenario::verify(),
             "storage-engine" => foundation_storage::engine(),
@@ -102,7 +109,7 @@ fn run() -> Result<Value> {
         _ => Err(concat!(
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|error-contracts|",
-            "format-contracts|format-cli|format-portability|model|scenario|requirements|context|impact|storage-engine-profile|",
+            "format-contracts|format-cli|format-portability|model|scenario|nfr|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-engine|storage-projection|discovery|doctor|ci-report|domain-workspace|",
             "lock|lock-schema|discovery-schema [--check|--write]",
         )
