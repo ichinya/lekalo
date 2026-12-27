@@ -492,7 +492,10 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   }
   if(id==='runtime-packages'){
    assert(job.steps.some(step=>step.run?.split('\n').includes(externalTest)&&!step.condition),'Runtime packages must test native provisioning');
+   const temporal=`${foundationContracts} temporal-decisions`;
+   assert(job.steps.some(step=>step.run?.split('\n').includes(temporal)&&!step.condition),'Runtime packages must test Temporal Decisions');
    raw=raw.replace(`          ${externalTest}\n`,'')
+    .replace(`scripts/test-binding-assessment.mjs\n          ${temporal}`,'scripts/test-binding-assessment.mjs scripts/test-temporal-decisions.mjs')
     .replace('node --test --test-concurrency=1 scripts/test-external-runtime.mjs','node --test --test-concurrency=1 scripts/test-external-tool.mjs scripts/test-external-runtime.mjs')
     .replace(/\n\n$/,'\n');
   }

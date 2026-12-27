@@ -405,7 +405,8 @@ jobs:
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --test external_tool
           npm install --prefix "$RUNNER_TEMP/lekalo-ajv-8.20.0" --ignore-scripts --no-audit --no-fund --no-save ajv@8.20.0
           unset LEKALO_SERVICES LEKALO_PROJECT
-          NODE_PATH="$RUNNER_TEMP/lekalo-ajv-8.20.0/node_modules" node --test --test-concurrency=1 scripts/test-external-runtime.mjs scripts/test-binding-assessment.mjs scripts/test-temporal-decisions.mjs
+          NODE_PATH="$RUNNER_TEMP/lekalo-ajv-8.20.0/node_modules" node --test --test-concurrency=1 scripts/test-external-runtime.mjs scripts/test-binding-assessment.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- temporal-decisions
       - name: Remove the job's AppArmor policy
         if: always() && steps.confinement.outputs.loaded == 'true'
         shell: bash

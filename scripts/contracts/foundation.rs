@@ -49,6 +49,7 @@ mod foundation_search_scoring;
 mod foundation_semantic_diff;
 mod foundation_storage;
 mod foundation_storage_binding;
+mod foundation_temporal;
 mod foundation_transport;
 
 use lekalo_contract_gates::{repository, unique_json, Contracts, Result, SchemaResource};
@@ -150,6 +151,7 @@ fn run() -> Result<Value> {
             "run-history-contracts" => foundation_run_history::verify(&env::current_dir()?),
             "run-history-cli" => foundation_run_history_cli::verify(),
             "native-gate-contracts" => foundation_native_gate::verify(&env::current_dir()?),
+            "temporal-decisions" => foundation_temporal::verify(&env::current_dir()?),
             "semantic-diff" => foundation_semantic_diff::verify(),
             "scenario" => foundation_scenario::verify(),
             "search-contracts" => foundation_search::verify(&env::current_dir()?),
@@ -198,7 +200,7 @@ fn run() -> Result<Value> {
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-atomic|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|openapi|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|ci-report-smoke REPORT_DIRECTORY|client-sdk|transport|classification|classification-cli|domain-workspace|",
-            "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
+            "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|temporal-decisions|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),
     }
