@@ -134,11 +134,11 @@ lekalo context --changed planner.focus_task,planner.edit_task_cmd --budget 12000
   `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- context`.
   It uses Boon for schema validation and checks coverage arithmetic,
   manifest walk order, gap vocabulary, and privacy invariants.
-- Successor CLI and official MCP host gate:
-  `node scripts/test-context-successor.mjs`, with pinned Ajv and MCP SDK
-  dependencies provisioned outside the checkout. It verifies both
-  projections, source-dependent owners, budget accounting and read-only
-  custody without model inference.
+- The successor gate runs with
+  `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- context-successor --check`.
+  It exercises the built CLI and MCP stdio server, verifies both projections,
+  checks budget accounting, and compares source bytes before and after the
+  read-only calls.
 - Rust suites: `crates/lekalo-core/tests/context.rs` (selection,
   determinism, budget walk, changed scope, gaps, estimator, privacy,
   benchmark proxy) and `crates/lekalo-cli/tests/context.rs` (goldens,

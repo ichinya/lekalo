@@ -5,6 +5,7 @@ mod ai_lint_fixture;
 mod ai_lint_gate;
 mod architecture_profile_gate;
 mod architecture_profile_schema;
+mod context_successor;
 mod coupling_fixtures;
 mod coupling_gate;
 mod coupling_schemas;
@@ -213,6 +214,9 @@ fn run() -> Result<Option<Value>> {
         "managed" => return managed_schemas::generate(&std::env::current_dir()?, check).map(Some),
         "managed-gate" if check => {
             return managed_gate::verify(&std::env::current_dir()?).map(Some)
+        }
+        "context-successor" if check => {
+            return context_successor::verify(&std::env::current_dir()?).map(Some)
         }
         "module-api-fixtures" if !check => return module_api_fixtures::goldens().map(Some),
         "module-mapping-fixtures" if !check => return module_api_fixtures::mapping().map(Some),

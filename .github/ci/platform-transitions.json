@@ -190,12 +190,22 @@
       {
         "before": "      - name: Run the read-only MCP stdio gate (issue #33)\n        env:\n          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules\n        run: |\n          set -euo pipefail\n          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-mcp-stdio.mjs\n          node scripts/test-mcp-notifications.mjs",
         "after": "      - name: Run the read-only MCP stdio gate (issue #33)\n        run: |\n          set -euo pipefail\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-stdio --check\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-notifications --check"
+      },
+      {
+        "before": "      - name: Run the read-only MCP stdio gate (issue #33)\n        run: |\n          set -euo pipefail\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-stdio --check\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-notifications --check",
+        "after": "      - name: Run the read-only MCP stdio gate (issue #33)\n        run: |\n          set -euo pipefail\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-stdio --check\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-notifications --check\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- context-successor --check"
       }
     ],
     "build-test-053": [
       {
         "before": "        timeout-minutes: 3\n        run: cargo test -p lekalo-core --lib unix_confined_ --locked -- --nocapture",
         "after": "        timeout-minutes: 3\n        run: cargo test -p lekalo-kernel --lib unix_confined_ --locked -- --nocapture"
+      }
+    ],
+    "build-test-018": [
+      {
+        "before": "      - name: Qualify the real MCP host connection (issue #33)\n        env:\n          NODE_PATH: ${{ runner.temp }}/lekalo-mcp-sdk/node_modules\n          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules\n        run: |\n          set -euo pipefail\n          node scripts/test-mcp-host.mjs\n          node scripts/test-context-successor.mjs",
+        "after": "      - name: Qualify the real MCP host connection (issue #33)\n        env:\n          NODE_PATH: ${{ runner.temp }}/lekalo-mcp-sdk/node_modules\n          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules\n        run: |\n          set -euo pipefail\n          node scripts/test-mcp-host.mjs"
       }
     ],
     "build-test-056": [
