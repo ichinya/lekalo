@@ -156,8 +156,10 @@ grants adapters no new filesystem or network scope.
 
 ## Gates
 
-- `scripts/check-privacy.mjs` — the reference evaluator and its
-  custody chain (Node).
+- `privacy-contract-check` verifies the on-disk custody chain and evaluates
+  optional decision input with the Rust evaluator.
+- `foundation-contract-gates privacy-checker` replays the original CLI
+  cases and checks the published decision and startup-error schemas.
 - `scripts/test-privacy-*.mjs` — the contract corpus gates (Node).
 - `foundation-contract-gates privacy-evaluator-parity` compares the Rust
   evaluator with the recorded outcomes of the independent evaluator on

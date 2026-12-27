@@ -37,8 +37,8 @@ Run `cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform
 for the handoff, lane-selection and negative graph controls. The reviewed
 transitions in [platform-transitions.json](../.github/ci/platform-transitions.json)
 map current workflows to the frozen inventory. See the [contributor guide](../docs/contributing.md#platform-ci-lanes)
-for owners, prerequisites, cache separation and rerun procedure. The separate
-Linux/x64 Contracts helper keeps its existing ABI and artifact contract.
+for owners, prerequisites, cache separation and rerun procedure. The Linux/x64
+Contracts producer also packages the privacy checker for its contract gates.
 
 [The Rust test runner](ci/rust_tests.rs) partitions tests into independent
 `--lane=core` and `--lane=process` jobs. The latter owns CLI tests and the bounded
@@ -85,7 +85,7 @@ Scripts here are maintained repository tools. Use [contributing](../docs/contrib
 | Shared helpers | `lib/`, privacy helpers, [registry-union.mjs](registry-union.mjs) and [model-fixture-manifest.mjs](model-fixture-manifest.mjs). |
 | Benchmarks and integrations | [Search benchmark](contracts/foundation_search_bench.rs), [ci-perf-benchmark](ci/perf_benchmark.rs), [ci-parallel-benchmark](ci/parallel_benchmark.rs), [ci-perf-report](ci/perf_report.rs), [benchmark-ai-workspace-context.mjs](benchmark-ai-workspace-context.mjs), [ai-workspace-hook.mjs](ai-workspace-hook.mjs) and [pilot-brownfield-ts.mjs](pilot-brownfield-ts.mjs); use the owning reference's declared scope. |
 | Release tooling | [Rust release helper](ci/release.rs), [release tests](ci/release_test.rs) and [release maintainer guide](../docs/releasing.md). |
-| CI artifact handoff | [ci-contracts-cli](ci/contracts_cli.rs) packages and verifies the Contracts Linux CLI and services against the checkout SHA and content digests. `prepare <directory> --strip` strips the staged copies before hashing. The [handoff tests](ci/contracts_cli_test.rs) exercise matching and invalid artifacts, including real Linux executables. |
+| CI artifact handoff | [ci-contracts-cli](ci/contracts_cli.rs) packages and verifies the Contracts Linux CLI, privacy checker and services against the checkout SHA and content digests. `prepare <directory> --strip` strips the staged copies before hashing. The [handoff tests](ci/contracts_cli_test.rs) exercise matching and invalid artifacts, including real Linux executables. |
 
 Do not use fixture generators as a way to make failing gates pass. Keep committed schemas, goldens and manifests as reviewed inputs. Runtime output, logs, per-run reviews and temporary helper scripts belong under ignored `target/`, outside public fixture trees.
 

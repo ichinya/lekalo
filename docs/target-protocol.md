@@ -477,10 +477,9 @@ boundaries, and lint evidence compatibility across the negotiated schemas.
 The kernel conformance tests execute contextual refusal vectors and check their
 registered diagnostics.
 
-```sh
-cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- target-protocol-gate --check
-cargo test -p lekalo-kernel --lib target_protocol_conformance --locked
-```
+Run `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- target-protocol-gate --check`
+for the contract fixtures and `cargo test -p lekalo-kernel --lib target_protocol_conformance --locked`
+for the kernel vectors.
 
 | Failure | Public status / exit / stream |
 | --- | --- |

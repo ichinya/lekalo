@@ -19,6 +19,7 @@ impl Fixture {
         let services = root.path().join("services");
         let artifact = root.path().join("artifact");
         fs::write(&binary, "fixture executable bytes").unwrap();
+        fs::write(root.path().join(PRIVACY_CHECKER), "fixture privacy checker").unwrap();
         fs::create_dir(&services).unwrap();
         for name in service_binaries().unwrap() {
             fs::write(services.join(name), "fixture service bytes").unwrap();
@@ -72,22 +73,30 @@ fn restores_permissions_after_checking_the_binary_and_every_service() {
     let fixture = Fixture::new();
     let manifest = fixture.prepare(false).unwrap();
     #[cfg(unix)]
-    for path in std::iter::once(fixture.artifact.join(BINARY)).chain(
-        manifest
-            .services
-            .keys()
-            .map(|name| fixture.artifact.join(SERVICE_DIR).join(name)),
-    ) {
+    for path in [BINARY, PRIVACY_CHECKER]
+        .map(|name| fixture.artifact.join(name))
+        .into_iter()
+        .chain(
+            manifest
+                .services
+                .keys()
+                .map(|name| fixture.artifact.join(SERVICE_DIR).join(name)),
+        )
+    {
         set_mode(&path, 0o644);
     }
     assert_eq!(fixture.verify().unwrap(), manifest);
     #[cfg(unix)]
-    for path in std::iter::once(fixture.artifact.join(BINARY)).chain(
-        manifest
-            .services
-            .keys()
-            .map(|name| fixture.artifact.join(SERVICE_DIR).join(name)),
-    ) {
+    for path in [BINARY, PRIVACY_CHECKER]
+        .map(|name| fixture.artifact.join(name))
+        .into_iter()
+        .chain(
+            manifest
+                .services
+                .keys()
+                .map(|name| fixture.artifact.join(SERVICE_DIR).join(name)),
+        )
+    {
         assert_eq!(mode(&path), 0o755);
     }
 }
@@ -106,7 +115,7 @@ fn rejects_mismatched_sha_runtime_and_malformed_manifests() {
     }
     for (field, invalid) in [
         ("binary", json!("../built-cli")),
-        ("schemaVersion", json!(3)),
+        ("schemaVersion", json!(2)),
         ("platform", json!("win32")),
         ("arch", json!("arm64")),
         ("bytes", json!(0)),
@@ -219,7 +228,12 @@ fn refuses_existing_destinations_wrong_producers_and_empty_cargo_output() {
 
 #[test]
 fn validates_the_whole_service_set_before_restoring_execution() {
-    for kind in ["missing", "tampered", "extra-manifest-entry"] {
+    for kind in [
+        "missing",
+        "tampered",
+        "extra-manifest-entry",
+        "tampered-checker",
+    ] {
         let fixture = Fixture::new();
         let manifest = fixture.prepare(false).unwrap();
         let name = manifest.services.keys().next().unwrap();
@@ -231,6 +245,9 @@ fn validates_the_whole_service_set_before_restoring_execution() {
         match kind {
             "missing" => fs::remove_file(service).unwrap(),
             "tampered" => fs::write(service, "tampered").unwrap(),
+            "tampered-checker" => {
+                fs::write(fixture.artifact.join(PRIVACY_CHECKER), "tampered").unwrap()
+            }
             _ => fixture.edit_manifest(|manifest| {
                 manifest["services"]["foreign-service"] = manifest["services"][name].clone();
             }),
@@ -264,17 +281,30 @@ fn strips_only_the_packaged_copy_and_preserves_its_behavior() {
         String::from_utf8_lossy(&cc.stderr)
     );
     let original = fs::read(&fixture.binary).unwrap();
+    fs::write(fixture.binary.with_file_name(PRIVACY_CHECKER), &original).unwrap();
     for name in service_binaries().unwrap() {
         fs::write(fixture.services.join(name), &original).unwrap();
     }
     let expected = Command::new(&fixture.binary).output().unwrap().stdout;
     let manifest = fixture.prepare(true).unwrap();
     assert!(manifest.record.bytes < original.len() as u64);
+    assert!(manifest.privacy_checker.bytes < original.len() as u64);
     assert_eq!(fs::read(&fixture.binary).unwrap(), original);
+    assert_eq!(
+        fs::read(fixture.binary.with_file_name(PRIVACY_CHECKER)).unwrap(),
+        original
+    );
     let packaged = fixture.artifact.join(BINARY);
     set_mode(&packaged, 0o644);
     assert_eq!(fixture.verify().unwrap(), manifest);
     assert_eq!(Command::new(&packaged).output().unwrap().stdout, expected);
+    assert_eq!(
+        Command::new(fixture.artifact.join(PRIVACY_CHECKER))
+            .output()
+            .unwrap()
+            .stdout,
+        expected
+    );
     fs::write(packaged, "tampered stripped executable").unwrap();
     assert!(fixture.verify().is_err());
 }

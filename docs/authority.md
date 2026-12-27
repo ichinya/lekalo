@@ -36,9 +36,7 @@ Modes apply to symbols/artifacts and their declarations, not a new `mode` field 
 
 Admission checks the exact `{contractId, version, digest}`, exact bytes and sidecar against the accepted manifest. A locally changed document plus a recomputed sidecar cannot admit a successor. Contract additions need reviewed ownership, paths, lifecycle and compatibility rules; conflicting references stop before synchronization. The [Rust authority checker](../scripts/contracts/authority_check.rs) verifies those trust anchors.
 
-```sh
-cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check
-```
+Run `cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check` from the checkout.
 
 Pass `-- --operation OPERATION.json` to print the policy decision for one operation. The checker returns exit 0 for an allowed operation, 3 for a policy denial and 1 for an invalid invocation, contract or operation. Select an accepted version with `--contract-version` or pin the full `--authority-ref`. A custom `--contract` requires the full ref.
 

@@ -225,12 +225,11 @@ jobs:
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-workspace-hook.mjs
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check
           cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check --test authority_cli
-          node scripts/check-privacy.mjs
+          ./target/debug/privacy-contract-check
           node scripts/test-privacy-contracts.mjs
-          node scripts/test-privacy-cli.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-checker
           node scripts/test-privacy-coherence.mjs
           node scripts/test-privacy-decisions.mjs
-          node scripts/test-privacy-output-schema.mjs
           node scripts/test-privacy-schema-parity.mjs
           node scripts/test-privacy-review-regressions.mjs
           node scripts/test-privacy-authorizing-evidence.mjs

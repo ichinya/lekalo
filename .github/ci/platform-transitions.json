@@ -236,6 +236,18 @@
     ],
     "contracts": [
       {
+        "before": "          node scripts/test-privacy-decisions.mjs\n",
+        "after": "          node scripts/test-privacy-decisions.mjs\n          node scripts/test-privacy-output-schema.mjs\n"
+      },
+      {
+        "before": "          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-checker\n",
+        "after": "          node scripts/test-privacy-cli.mjs\n"
+      },
+      {
+        "before": "          ./target/debug/privacy-contract-check\n",
+        "after": "          node scripts/check-privacy.mjs\n"
+      },
+      {
         "before": "          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check\n          cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check --test authority_cli\n",
         "after": "          node scripts/check-authority.mjs\n          node scripts/test-authority-contracts.mjs\n          node scripts/test-authority-cli.mjs\n          node scripts/test-authority-boundaries.mjs\n"
       },

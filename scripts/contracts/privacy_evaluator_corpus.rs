@@ -31,14 +31,14 @@ struct Case {
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
-enum Change {
+pub(super) enum Change {
     Add { path: String, value: Value },
     Replace { path: String, value: Value },
     Remove { path: String },
 }
 
 impl Change {
-    fn apply(self, target: &mut Value) -> Result<()> {
+    pub(super) fn apply(self, target: &mut Value) -> Result<()> {
         let (path, value, existing) = match self {
             Self::Add { path, value } => (path, Some(value), false),
             Self::Replace { path, value } => (path, Some(value), true),

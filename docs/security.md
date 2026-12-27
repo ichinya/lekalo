@@ -22,7 +22,7 @@ Validation/provider discovery and scanning are not network publication. Scanning
 
 ```sh docs-example=security-checks
 cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check
-node scripts/check-privacy.mjs
+cargo run --quiet --locked -p lekalo-cli --bin privacy-contract-check
 cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance
 ```
 

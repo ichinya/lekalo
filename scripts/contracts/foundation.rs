@@ -39,6 +39,7 @@ mod foundation_nfr;
 mod foundation_observed;
 mod foundation_openapi;
 mod foundation_orchestration;
+mod foundation_privacy_checker;
 mod foundation_privacy_runtime;
 mod foundation_provider;
 mod foundation_query_model;
@@ -152,6 +153,7 @@ fn run(args: &[String]) -> Result<Value> {
             "openapi" => foundation_openapi::verify(&env::current_dir()?),
             "orchestration" => foundation_orchestration::verify(&env::current_dir()?),
             "provider" => foundation_provider::verify(&env::current_dir()?, false),
+            "privacy-checker" => foundation_privacy_checker::verify(&env::current_dir()?),
             "privacy-evaluator-parity" => privacy_evaluator_corpus::verify(&env::current_dir()?),
             "privacy-runtime" => foundation_privacy_runtime::runtime(&env::current_dir()?),
             "privacy-leak-corpus" => foundation_privacy_runtime::leaks(&env::current_dir()?),
@@ -219,7 +221,7 @@ fn run(args: &[String]) -> Result<Value> {
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-atomic|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|openapi|orchestration|bindings|binding-assessment|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|ci-report-smoke REPORT_DIRECTORY|client-sdk|transport|classification|classification-cli|domain-workspace|",
-            "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|task-links-contracts [--schema-only]|temporal-decisions|privacy-evaluator-parity|privacy-runtime|privacy-leak-corpus|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
+            "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|task-links-contracts [--schema-only]|temporal-decisions|privacy-checker|privacy-evaluator-parity|privacy-runtime|privacy-leak-corpus|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),
     }

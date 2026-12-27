@@ -20,6 +20,10 @@ path = "src/main.rs"
 name = "adapter-sdk-oracle"
 path = "src/bin/adapter-sdk-oracle.rs"
 
+[[bin]]
+name = "privacy-contract-check"
+path = "src/bin/privacy-contract-check.rs"
+
 # Standalone process for integration tests. Never invoked by the CLI itself.
 [[bin]]
 name = "lekalo_test_provider"
@@ -44,6 +48,7 @@ rusqlite.workspace = true
 serde = { workspace = true }
 serde_json.workspace = true
 notify.workspace = true
+percent-encoding = "2"
 tempfile.workspace = true
 
 [target.'cfg(windows)'.dependencies]

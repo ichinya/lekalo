@@ -177,7 +177,7 @@
           "check": "authority"
         },
         {
-          "line": "node scripts/check-privacy.mjs",
+          "line": "cargo run --quiet --locked -p lekalo-cli --bin privacy-contract-check",
           "exit": 0,
           "stream": "stdout",
           "check": "privacy"

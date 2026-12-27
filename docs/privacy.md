@@ -325,8 +325,8 @@ access. Synthetic fixtures and subprocess tests exercise `allow`, `deny`, and
 multi-label intersection, provenance, refs, paths, values and mutation attacks.
 
 ```sh
-node scripts/check-privacy.mjs
-node scripts/check-privacy.mjs --decision path/to/decision.json
+cargo run --quiet --locked -p lekalo-cli --bin privacy-contract-check
+cargo run --quiet --locked -p lekalo-cli --bin privacy-contract-check -- --decision path/to/decision.json
 node scripts/test-privacy-contracts.mjs
 node scripts/test-privacy-decisions.mjs
 node scripts/test-privacy-coherence.mjs
@@ -334,8 +334,7 @@ node scripts/test-privacy-review-regressions.mjs
 node scripts/test-privacy-schema-parity.mjs
 node scripts/test-privacy-authorizing-evidence.mjs
 node scripts/test-privacy-authorization-subject.mjs
-node scripts/test-privacy-output-schema.mjs
-node scripts/test-privacy-cli.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-checker
 ```
 
 Opaque repository refs prove only coherence of declared tokens. They are

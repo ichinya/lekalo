@@ -1,4 +1,4 @@
-//! Linux/x64 CLI and services handoff for Contracts CI.
+//! Linux/x64 CLI, privacy checker and services handoff for Contracts CI.
 use lekalo_ci::{
     checkout_sha, directory, lower_hex, plain, platform_arch, require, service_binaries,
     service_commands, service_specs, sha256, write_new, Result, MAX_EXACT_WIRE_INTEGER,
@@ -17,6 +17,7 @@ use std::process::{Command, ExitCode};
 mod tests;
 
 const BINARY: &str = "lekalo";
+const PRIVACY_CHECKER: &str = "privacy-contract-check";
 const MANIFEST: &str = "contracts-cli.json";
 const SERVICE_DIR: &str = "external-services/debug";
 
@@ -49,6 +50,7 @@ struct Manifest {
     record: Record,
     platform: String,
     arch: String,
+    privacy_checker: Record,
     #[serde(default)]
     services: BTreeMap<String, Record>,
 }
@@ -90,6 +92,8 @@ fn prepare(
     )?;
     let bytes = plain(binary)?;
     require(!bytes.is_empty(), "Contracts CLI is empty")?;
+    let checker = plain(&binary.with_file_name(PRIVACY_CHECKER))?;
+    require(!checker.is_empty(), "Contracts privacy checker is empty")?;
     let service_files = service_binaries()?
         .into_iter()
         .map(|name| {
@@ -102,6 +106,7 @@ fn prepare(
     fs::create_dir_all(artifact.parent().unwrap_or_else(|| Path::new(".")))?;
     fs::create_dir(artifact)?;
     let record = copy_artifact(&bytes, &artifact.join(BINARY), strip)?;
+    let privacy_checker = copy_artifact(&checker, &artifact.join(PRIVACY_CHECKER), strip)?;
     let service_dir = artifact.join(SERVICE_DIR);
     fs::create_dir_all(&service_dir)?;
     let services = service_files
@@ -112,12 +117,13 @@ fn prepare(
         })
         .collect::<Result<_>>()?;
     let manifest = Manifest {
-        schema_version: 2,
+        schema_version: 3,
         source_sha: source_sha.into(),
         binary: BINARY.into(),
         record,
         platform: platform.into(),
         arch: arch.into(),
+        privacy_checker,
         services,
     };
     let mut raw = serde_json::to_vec_pretty(&manifest)?;
@@ -134,7 +140,7 @@ fn verify(artifact: &Path, source_sha: &str, platform: &str, arch: &str) -> Resu
     let manifest: Manifest =
         serde_json::from_slice(&raw).map_err(|error| format!("{mismatch}: {error}"))?;
     require(
-        manifest.schema_version == 2
+        manifest.schema_version == 3
             && manifest.binary == BINARY
             && manifest.source_sha == source_sha
             && manifest.platform == "linux"
@@ -150,11 +156,16 @@ fn verify(artifact: &Path, source_sha: &str, platform: &str, arch: &str) -> Resu
         manifest.record.matches(&plain(&binary)?),
         "Contracts CLI digest or size mismatch",
     )?;
+    let checker = artifact.join(PRIVACY_CHECKER);
+    require(
+        manifest.privacy_checker.matches(&plain(&checker)?),
+        "Contracts privacy checker digest or size mismatch",
+    )?;
     require(
         manifest.services.keys().eq(service_binaries()?.iter()),
         "Contracts service manifest mismatch",
     )?;
-    let mut executables = vec![binary];
+    let mut executables = vec![binary, checker];
     for (name, record) in &manifest.services {
         let path = artifact.join(SERVICE_DIR).join(name);
         require(
