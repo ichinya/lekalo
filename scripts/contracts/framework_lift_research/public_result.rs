@@ -405,3 +405,7 @@ pub(super) fn build(archive: &Archive) -> Result<Value> {
         "totals":totals,"admission":spec["admission"],"limitations":spec["limitations"],
     }))
 }
+
+#[cfg(test)]
+#[path = "public_result_tests.rs"]
+mod tests;

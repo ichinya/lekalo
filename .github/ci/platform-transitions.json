@@ -4,6 +4,10 @@
       {
         "before": "\n          node --test scripts/research/test-framework-lift-research-report.mjs",
         "after": ""
+      },
+      {
+        "before": "\n          node --test scripts/research/test-framework-lift-public-result.mjs",
+        "after": ""
       }
     ],
     "build-test-004": [

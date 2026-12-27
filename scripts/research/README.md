@@ -144,12 +144,14 @@ in the local evidence bundle; the report is a research disclosure, not a product
 public-export receipt.
 
 ```text
-node scripts/research/framework-lift-import.mjs ARCHIVE_ROOT MANIFEST_SHA256 NEW_OUTPUT_DIRECTORY
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research -- import ARCHIVE_ROOT MANIFEST_SHA256 NEW_OUTPUT_DIRECTORY
 ```
 
 The output directory must be new and outside the source archive. Full normalized
 records and CLI operation receipts stay local-private. Provenance binds the
 original campaign, manifest and translator; the import is explicitly post-run.
+The Rust translator has its own revision and source digest. A replay derives
+new campaign, arm and comparison digests and keeps any existing receipts intact.
 Both results remain `recorded-unverified`, with partial profiles and unknown
 prices/telemetry/server revisions. Source read lower bounds have separate fields;
 exact all-native `filesRead` stays unknown. This is admission and arithmetic
@@ -175,7 +177,7 @@ archive or an existing output. Use an output path that does not yet exist:
 
 ```text
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research -- public-result ARCHIVE_ROOT MANIFEST_SHA256 NEW_OUTPUT.json
-node --test scripts/research/test-framework-lift-public-result.mjs
+cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research
 ```
 
 This is not a product privacy-export receipt or provider-authenticated execution.

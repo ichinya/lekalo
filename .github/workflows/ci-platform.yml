@@ -445,7 +445,6 @@ jobs:
       - name: Check source and context reuse in the research harness (issue #167)
         run: |
           node --test scripts/research/test-framework-lift-workspace.mjs
-          node --test scripts/research/test-framework-lift-public-result.mjs
           node --test scripts/research/test-framework-lift-history-preview.mjs
       - &ci-setup-104
         name: Remove the CI-only AppArmor launcher prerequisite

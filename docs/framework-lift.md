@@ -192,7 +192,7 @@ ordinary files such as `.gitignore` can be pinned; traversal and unsafe aliases
 remain refused. Exact `filesRead` stays unknown when only a subset was audited;
 `sourceFilesReadLowerBound` and `sourceMarkerBytes` preserve that separate evidence.
 
-The offline `scripts/research/framework-lift-import.mjs` verifies the original
+The offline `framework-lift-research import` command verifies the original
 manifest and raw usage before writing to a fresh directory outside the archive.
 It checks record-arm/compare parity with the independently audited disclosure,
 retains the incomplete Devin B1 and unknown costs, and makes no provider request.
