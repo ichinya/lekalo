@@ -269,6 +269,11 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-search-cli.mjs',live)
     .replace('node scripts/bench-search.mjs',benchmark);
   }
+  if(gate.id==='build-test-016'){
+   const command=`${protocolSchemas} mcp-notifications --check`;
+   assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+   expected=expected.replace('node scripts/test-mcp-notifications.mjs',command);
+  }
   if(gate.id==='build-test-045'){
    const command=`${foundationContracts} provider --require-binary`;
    assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);

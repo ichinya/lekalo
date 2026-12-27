@@ -292,7 +292,7 @@ diagnostics and never rename them.
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-gate --check
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp --check
 node scripts/test-mcp-stdio.mjs
-node scripts/test-mcp-notifications.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-notifications --check
 node scripts/test-mcp-boundaries.mjs
 node scripts/test-mcp-host.mjs
 node scripts/test-mcp-union.mjs

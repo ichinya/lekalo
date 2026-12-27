@@ -18,6 +18,8 @@ mod lint_schemas;
 mod managed_gate;
 mod managed_schemas;
 mod mcp_contract_gate;
+mod mcp_notifications;
+mod mcp_process;
 mod mcp_schemas;
 mod metrics_schemas;
 mod module_api_fixtures;
@@ -202,6 +204,7 @@ fn run() -> Result<Option<Value>> {
         "module-mapping-fixtures" if !check => return module_api_fixtures::mapping().map(Some),
         "mcp" => return mcp_schemas::generate(check).map(Some),
         "mcp-gate" if check => return mcp_contract_gate::verify(&std::env::current_dir()?).map(Some),
+        "mcp-notifications" if check => return mcp_notifications::verify(&std::env::current_dir()?).map(Some),
         "metrics-export" => return metrics_schemas::generate(check).map(Some),
         "waiver-contracts" => lint_schemas::waivers(check)?,
         "transport-fixtures" => transport_fixtures::generate(check)?,
