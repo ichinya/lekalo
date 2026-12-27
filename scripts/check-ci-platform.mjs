@@ -377,6 +377,10 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     const rustPolicy=`${ciTests} --bin ci-rust-tests`;
     assert(job.steps.some(step=>step.run?.split('\n').includes(rustPolicy)&&!step.condition),'Contracts must test Rust suite ownership');
     raw=raw.replace(rustPolicy,'node --test scripts/ci-rust-tests.test.mjs');
+    const nativeContracts=`${foundationContracts} native-gate-contracts`;
+    const nativeOwners=job.steps.filter(step=>step.run?.split('\n').includes(nativeContracts)&&!step.condition);
+    assert.equal(nativeOwners.length,1,'Contracts must run the native gate wire checks');
+    raw=raw.replace(`          ${nativeContracts}\n`,'');
     raw=raw.replace('ajv@8.20.0 @seriousme/openapi-schema-validator@2.8.0\n',
      'ajv@8.20.0 @seriousme/openapi-schema-validator@2.8.0 ajv-draft-04@1.0.0 ajv-formats@3.0.1\n')
      .replace(`${contractVersions} --base HEAD^`,'node scripts/check-contract-versions.mjs --base HEAD^')

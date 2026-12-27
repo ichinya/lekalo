@@ -244,9 +244,22 @@ with native-plan. Save the versioned JSON output explicitly. No report or caller
 receipt input substitutes for execution. A native error has execution=unverified;
 it does not claim that no process ran before an internal failure.
 
-Maintainer replay: build the release CLI, provision pinned Ajv, then run
-node scripts/test-node-native-tools.mjs --provision with an explicitly owned
-LEKALO_NODE_TOOLS_HOME directory. The lane executes all four tools and checks
+The wire contract gate validates the four v0.4.0 schemas, the committed
+acceptance and refusal vectors, and the shared canonical plan digest.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- native-gate-contracts
+```
+
+The TypeScript qualification lane uses the release CLI, pinned Ajv and a
+maintainer-owned directory set in `LEKALO_NODE_TOOLS_HOME`. Run the pinned
+TypeScript package's test from the host checkout.
+
+```sh
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- lekalo-typescript scripts/test-node-native-tools.mjs --provision
+```
+
+The lane executes all four tools and checks
 real Vitest, typecheck and Vite failures, original bytes, output digests and
 approval/source/forged-receipt refusals. Other OSes validate planning and report
 unsupported execution; those lanes do not count as Windows qualification.

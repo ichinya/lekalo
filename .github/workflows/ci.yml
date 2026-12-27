@@ -212,6 +212,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- transport
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-openapi-contracts.mjs
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- run-history-contracts
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- native-gate-contracts
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-search-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-workspace-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-provider-contracts.mjs

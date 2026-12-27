@@ -3466,7 +3466,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-native-gate-contracts.mjs",
+          "gate": "scripts/contracts/foundation_native_gate.rs",
           "note": "invalid plan vectors"
         }
       ]
@@ -3490,7 +3490,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-native-gate-contracts.mjs",
+          "gate": "scripts/contracts/foundation_native_gate.rs",
           "note": "invalid policy vectors"
         }
       ]
