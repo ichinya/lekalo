@@ -1,5 +1,9 @@
 mod docs_inventory;
 mod docs_owner_data;
+mod docs_replay;
+mod docs_replay_registry;
+#[path = "../ci/fixture_process.rs"]
+mod fixture_process;
 
 use crate::docs_inventory::{
     commands, contracts, files_under, globals, product_version, protocols, safe_path,
@@ -293,9 +297,18 @@ fn run() -> Result<Value> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [] => verify(false),
+        [command] if command == "examples" => docs_replay::verify(Some("portable")),
+        [command, flag] if command == "examples" && flag == "--static" => docs_replay::verify(None),
+        [command, flag, lane]
+            if command == "examples" && flag == "--lane" && lane == "portable" =>
+        {
+            docs_replay::verify(Some(lane))
+        }
         [flag] if flag == "--static" => verify(true),
         [flag] if flag == "--write" => refresh(),
-        _ => Err("Usage: docs-maintenance [--static|--write]".into()),
+        _ => Err(
+            "Usage: docs-maintenance [--static|--write|examples [--static|--lane portable]]".into(),
+        ),
     }
 }
 

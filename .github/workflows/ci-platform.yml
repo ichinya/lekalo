@@ -598,8 +598,8 @@ jobs:
         run: |
           set -euo pipefail
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance
-          node scripts/test-fixture-git.mjs
-          node scripts/test-docs-examples.mjs
+          cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance --test fixture_git
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance -- examples
       - *ci-setup-104
 
   mcp:

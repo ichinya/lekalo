@@ -59,6 +59,6 @@ The [documentation ownership tool](../scripts/contracts/docs_maintenance.rs) che
 
 ## Documentation coverage
 
-[The example registry](../tests/fixtures/docs/examples.json) binds displayed blocks to real argv and disposable fixture roots. [Example gate](../scripts/test-docs-examples.mjs) executes the commands, checks result status/streams/schema/semantic assertions and input preservation. It reuses the synthetic planner corpus and separate [MySQL fixture](../tests/fixtures/pilot/brownfield-mysql/README.md). The suite catalog and descriptor protocol are maintained by [fixture-catalog.mjs](../scripts/lib/fixture-catalog.mjs), not Model authority.
+[The example registry](../tests/fixtures/docs/examples.json) binds displayed blocks to real argv and disposable fixture roots. The [example gate](../scripts/contracts/docs_replay.rs) executes the portable commands and checks their exit status, streams, schemas, semantic assertions and input preservation. The registry includes the synthetic planner corpus and separate [MySQL fixture](../tests/fixtures/pilot/brownfield-mysql/README.md). The suite catalog and descriptor protocol are maintained by [fixture-catalog.mjs](../scripts/lib/fixture-catalog.mjs), not Model authority.
 
 **Experimental:** the brownfield contributor harness can use a direct-kernel fallback after a recorded scan-wire refusal. **Planned:** aggregate public metrics export (#102). See [roadmap](roadmap.md) for scope, external qualification limits and versioned documentation.

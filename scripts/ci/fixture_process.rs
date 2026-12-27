@@ -79,8 +79,16 @@ pub fn run(command: &mut Command, timeout: Duration) -> io::Result<Output> {
 
 pub fn git(cwd: &Path, args: &[&str], stage: &str) -> Result<Vec<u8>> {
     let mut command = Command::new("git");
-    isolate_git(&mut command);
-    let result = run(command.current_dir(cwd).args(args), Duration::from_secs(30));
+    git_with(
+        command.current_dir(cwd).args(args),
+        Duration::from_secs(30),
+        stage,
+    )
+}
+
+pub fn git_with(command: &mut Command, timeout: Duration, stage: &str) -> Result<Vec<u8>> {
+    isolate_git(command);
+    let result = run(command, timeout);
     match result {
         Ok(output) if output.status.success() => Ok(output.stdout),
         result => {

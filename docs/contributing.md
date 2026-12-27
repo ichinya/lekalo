@@ -291,7 +291,7 @@ For prose and metadata validation without executing examples:
 
 ```sh
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance -- --static
-node scripts/test-docs-examples.mjs --static
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance -- examples --static
 ```
 
 Ownership checks validate reference owners, source digests and required page links. Example checks compare displayed commands, fixtures and outcomes with [the replay registry](../tests/fixtures/docs/examples.json). Static mode does not run those commands.
@@ -300,10 +300,10 @@ After building the matching CLI, verify live help and run the affected replay la
 
 ```sh
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance
-node scripts/test-docs-examples.mjs --lane portable
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance -- examples --lane portable
 ```
 
-Planner and MySQL examples use `--lane planner` and `--lane mysql` after tutorial and CI setup. Missing required dependencies fail the lane. The registry's `sourceProduct` records the original example corpus, not the current product or a new execution result.
+The portable replay requires the dependencies listed in its CI job. The planner and MySQL tutorial sections list their setup commands. The registry's `sourceProduct` records the original example corpus, not the current product or a new execution result.
 
 When commands, schemas or protocols change, explicitly refresh from the newly built CLI, review the diff and rerun verification:
 

@@ -28,6 +28,7 @@ const traceContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --l
 const foundationContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates --';
 const protocolSchemas='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool --';
 const docsMaintenance='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance';
+const docsReplay=`${docsMaintenance} -- examples`;
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const legacyReleaseNode='      - uses: actions/setup-node@v7\n        with:\n          node-version: 24.x\n          package-manager-cache: false\n';
 const expr=s=>'${{ '+s+' }}';
@@ -151,7 +152,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   for(const [index,step] of j.steps.entries())if(step.uses==='Swatinem/rust-cache@v2')assert(index<verify,`${owner}: Rust cache must run before verified runtime installation`);
   assert.equal(field(j.steps.find(s=>s.uses==='actions/download-artifact@v8').raw,'path',10),`${expr('runner.temp')}/runtime-${profile}`);
   const cliCoreHelpers=[releaseTest,`${fixtureGitTest}\n${fixtureProvenance}`];
-  for(const s of j.steps)if(s.run?.includes('cargo build')||s.run?.includes('cargo test'))assert(['sdk','python'].includes(owner)||(owner==='cli-core'&&cliCoreHelpers.includes(s.run))||s.condition?.includes('failure()'),`Hidden Cargo in ${owner}`);
+  const docsReplayStep=`set -euo pipefail\n${docsMaintenance}\n${fixtureGitTest}\n${docsReplay}`;
+  for(const s of j.steps)if(s.run?.includes('cargo build')||s.run?.includes('cargo test'))assert(['sdk','python'].includes(owner)||(owner==='cli-core'&&cliCoreHelpers.includes(s.run))||(owner==='docs'&&s.run===docsReplayStep)||s.condition?.includes('failure()'),`Hidden Cargo in ${owner}`);
  }
  for(const [name,job] of Object.entries(graph)) {
   const provision=job.steps.findIndex(s=>s.run===provisionCommand&&!s.condition);
@@ -220,7 +222,10 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   if(gate.id==='build-test-058')expected=expected
    .replace('node scripts/gen-discovery-scope-contracts.mjs --check',`${foundationContracts} discovery-schema --check`)
    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-discovery-scope-contracts.mjs',`${foundationContracts} discovery`);
-  if(gate.id==='build-test-059')expected=expected.replace('node scripts/test-docs-ownership.mjs',docsMaintenance);
+  if(gate.id==='build-test-059')expected=expected
+   .replace('node scripts/test-docs-ownership.mjs',docsMaintenance)
+   .replace('node scripts/test-fixture-git.mjs',fixtureGitTest)
+   .replace('node scripts/test-docs-examples.mjs',docsReplay);
   if(gate.id==='build-test-014')expected=expected
     .replace('node scripts/test-watch-faults.mjs','./target/test-fixtures/debug/watch-cli-probe faults')
     .replace('node scripts/test-watch-successor.mjs','./target/test-fixtures/debug/watch-cli-probe successor');
@@ -325,6 +330,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${traceContracts} assessment`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-assessment-contracts.mjs')
      .replace(`${protocolSchemas} watch-gate --check`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-contracts.mjs')
      .replace(`${docsMaintenance} -- --static`,'node scripts/test-docs-ownership.mjs --static')
+     .replace(`${docsMaintenance} -- examples --static`,'node scripts/test-docs-examples.mjs --static')
      .replace(`${foundationContracts} lock-schema`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-lockfile-ajv.mjs')
      .replace(`${foundationContracts} lock\n`,'node scripts/test-lockfile-contracts.mjs\n');
     for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache']){

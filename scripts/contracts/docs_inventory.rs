@@ -212,7 +212,7 @@ pub fn protocols() -> Result<Vec<Value>> {
     }
     for (name, source) in [
         ("owners", OWNER_SOURCE),
-        ("examples", "scripts/test-docs-examples.mjs"),
+        ("examples", "scripts/contracts/docs_replay.rs"),
     ] {
         rows.push(protocol_record(
             &format!("docs:{name}"),
