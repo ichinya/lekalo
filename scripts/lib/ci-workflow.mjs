@@ -6,6 +6,7 @@ import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 export const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 export const unquote=s=>s?.replace(/^(['"])([\s\S]*)\1$/,'$2');
+export const runtimeArtifacts='cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-runtime-artifacts --';
 export const PLATFORM_JOB_CONDITIONS=Object.freeze({
  'build-debug':'inputs.run_cli_core || inputs.run_docs || inputs.run_mcp',
  'build-release':'inputs.run_native_execution',
@@ -85,7 +86,7 @@ export function assertRuntimeGate(script,{ajv=false,profile='debug',graph=platfo
  const {job,step,index}=owners[0],producer=profile==='debug'?'build-debug':'build-release';
  assert(job.needs.includes(producer),`Missing ${producer} dependency for ${script}`);
  assert.deepEqual(job.needs,[producer],`Unexpected barrier for ${script}`);
- const receiver=job.steps.findIndex(s=>s.run?.includes('node scripts/ci-runtime-artifacts.mjs verify'));
+ const receiver=job.steps.findIndex(s=>s.run===`${runtimeArtifacts} verify "$RUNNER_TEMP/runtime-${profile}"`);
  assert(receiver>=0&&receiver<index,`No verified runtime before ${script}`);
  assert.equal(job.env.RUNTIME_PROFILE,profile);
  assert.equal(job.env.LEKALO_CI_RUNTIME,'required');
@@ -96,6 +97,7 @@ export function assertRuntimeGate(script,{ajv=false,profile='debug',graph=platfo
  assert.equal(job.env.RUNTIME_MANIFEST_SHA256,`\${{ needs.${producer}.outputs.manifest-sha256 }}`);
  const download=job.steps.findIndex(s=>s.uses==='actions/download-artifact@v8');
  assert(download>=0&&download<receiver,'Missing download before verification');
+ assert(job.steps.slice(0,receiver).some(s=>s.uses==='dtolnay/rust-toolchain@stable'&&!s.condition),'Missing Rust toolchain before verification');
  assert.equal(field(job.steps[download].raw,'artifact-ids',10),`\${{ needs.${producer}.outputs.artifact-id }}`);
  assert(!job.steps[receiver].condition&&!job.steps[download].condition,'Conditional handoff');
  assert(!job.steps[receiver].raw.includes('continue-on-error'),'Optional verification');

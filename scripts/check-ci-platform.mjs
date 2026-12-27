@@ -3,11 +3,12 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {root,jobs,field,environment,assertRuntimeGate,PLATFORM_JOB_CONDITIONS} from './lib/ci-workflow.mjs';
+import {root,jobs,field,environment,assertRuntimeGate,PLATFORM_JOB_CONDITIONS,runtimeArtifacts} from './lib/ci-workflow.mjs';
 const read=p=>readFileSync(join(root,p),'utf8').replaceAll('\r\n','\n');
 const {jobs:GATE_JOB_IDS,lanes:LANE_KEYS}=JSON.parse(read('.github/ci/lane-contract.json'));
 const laneManifest='--manifest-path scripts/ci/Cargo.toml --locked';
-const laneTest=`cargo test ${laneManifest}`;
+const ciTests=`cargo test ${laneManifest}`;
+const laneTest=`${ciTests} --bin ci-select-lanes`;
 const laneRun=`cargo run ${laneManifest} --`;
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const expr=s=>'${{ '+s+' }}';
@@ -57,7 +58,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   for(const [key,value] of Object.entries({'artifact-id':expr('steps.upload.outputs.artifact-id'),'manifest-sha256':expr('steps.package.outputs.manifest-sha256'),'producer-attempt':expr('steps.package.outputs.producer-attempt')}))assert.equal(field(p.raw,key,6),value);
   const build=p.steps.findIndex(s=>s.run?.includes('cargo build'));
   assert.equal(p.steps[build].run,profile==='debug'?'cargo build -p lekalo-cli --bin lekalo --locked':'cargo build --release -p lekalo-cli --bin lekalo --locked');
-  const pack=p.steps.findIndex(s=>s.run===`node scripts/ci-runtime-artifacts.mjs prepare "$RUNNER_TEMP/runtime-${profile}"`);
+  const pack=p.steps.findIndex(s=>s.run===`${runtimeArtifacts} prepare "$RUNNER_TEMP/runtime-${profile}"`);
   const fixtureManifest='tests/fixtures/target-protocol/fake-adapter/Cargo.toml';
   const fixtureTarget='--target-dir target/test-fixtures --locked';
   const fixtureBuild=p.steps.findIndex(s=>s.run===[
@@ -66,9 +67,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   ].join('\n'));
   if(profile==='debug')assert(build<fixtureBuild&&fixtureBuild<pack,'Native test fixtures must be built and packaged with the debug CLI');
   else assert.equal(fixtureBuild,-1,'Release artifact must exclude native test fixtures');
-  const laneChecks=p.steps.filter(s=>s.run===laneTest);
-  assert.equal(laneChecks.length,profile==='debug'?1:0,'Debug builds must test lane selection on each platform');
-  if(profile==='debug')assert(!laneChecks[0].condition&&p.steps.indexOf(laneChecks[0])<pack);
+  const ciChecks=p.steps.filter(s=>s.run===ciTests);
+  assert.equal(ciChecks.length,profile==='debug'?1:0,'Debug builds must test the native helpers on each platform');
+  if(profile==='debug')assert(!ciChecks[0].condition&&p.steps.indexOf(ciChecks[0])<pack);
   const upload=p.steps.findIndex(s=>s.uses==='actions/upload-artifact@v7');
   assert(build<pack&&pack<upload);assert.equal(field(p.steps[pack].raw,'id',8),'package');assert.equal(field(p.steps[upload].raw,'id',8),'upload');
   assert.equal(field(p.steps[upload].raw,'name',10),`runtime-${profile}-${expr('inputs.os')}-${expr('github.run_attempt')}`);
@@ -97,8 +98,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   // Apply the same handoff guard as live contract gates, using a unique marker.
   const marker='ci-owner-probe.mjs';const probe={...j,steps:[...j.steps,{run:`node scripts/${marker}`,env:{}}]};
   assertRuntimeGate(marker,{profile,graph:{[owner]:probe}});
-  const verify=j.steps.findIndex(s=>s.run?.includes('ci-runtime-artifacts.mjs verify'));
-  assert.equal(j.steps[verify].run,`node scripts/ci-runtime-artifacts.mjs verify "$RUNNER_TEMP/runtime-${profile}"`);
+  const verify=j.steps.findIndex(s=>s.run===`${runtimeArtifacts} verify "$RUNNER_TEMP/runtime-${profile}"`);
   for(const [index,step] of j.steps.entries())if(step.uses==='Swatinem/rust-cache@v2')assert(index<verify,`${owner}: Rust cache must run before verified runtime installation`);
   assert.equal(field(j.steps.find(s=>s.uses==='actions/download-artifact@v8').raw,'path',10),`${expr('runner.temp')}/runtime-${profile}`);
   for(const s of j.steps)if(s.run?.includes('cargo build')||s.run?.includes('cargo test'))assert(['sdk','python'].includes(owner)||s.condition?.includes('failure()'),`Hidden Cargo in ${owner}`);

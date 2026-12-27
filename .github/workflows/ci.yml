@@ -51,7 +51,7 @@ jobs:
           fetch-depth: 2
       - uses: dtolnay/rust-toolchain@stable
       - name: Verify lane-selection policy tests
-        run: cargo test --manifest-path scripts/ci/Cargo.toml --locked
+        run: cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-select-lanes
       - name: Compute affected areas and CI lanes
         id: select
         env:

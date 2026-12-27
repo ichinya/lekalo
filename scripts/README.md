@@ -1,6 +1,6 @@
 # Maintenance scripts
 
-Platform CI uses [ci-runtime-artifacts.mjs](ci-runtime-artifacts.mjs) to package
+Platform CI uses [the Rust runtime handoff](ci/runtime_artifacts.rs) to package
 and verify the debug/release CLI files, the watch test adapters and driver,
 and the orchestration adapter on Linux, Windows and macOS. Its manifest binds source/run/producer attempt,
 OS/architecture/runner label/hosted `ImageOS` family/profile and every file's
@@ -27,8 +27,8 @@ requests (fail-closed to a full run for unclassified paths or non-PR events)
 and verifies every selected lane in `ci-gate`.
 [lib/ci-workflow.mjs](lib/ci-workflow.mjs) reads the repository's strict block
 layout and complete setup-step aliases; actionlint validates the YAML itself.
-Run `cargo test --manifest-path scripts/ci/Cargo.toml --locked` for the lane policy.
-Run `node --test scripts/ci-runtime-artifacts.test.mjs scripts/ci-platform.test.mjs`
+Run `cargo test --manifest-path scripts/ci/Cargo.toml --locked` for the lane policy and runtime handoff.
+Run `node --test scripts/ci-platform.test.mjs`
 for the handoff, lane-selection and negative graph controls. See the [contributor guide](../docs/contributing.md#platform-ci-lanes)
 for owners, prerequisites, cache separation and rerun procedure. The separate
 Linux/x64 Contracts helper keeps its existing ABI and artifact contract.

@@ -74,12 +74,12 @@ jobs:
         run: |
           cargo test --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --target-dir target/test-fixtures --locked
           cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin watch-cli-probe --bin orchestration-adapter --target-dir target/test-fixtures --locked
-      - name: Verify lane-selection policy on the platform runner
+      - name: Verify native CI helpers on the platform runner
         run: cargo test --manifest-path scripts/ci/Cargo.toml --locked
       - name: "Package the runtime and bind its source"
         id: package
         run: |
-          node scripts/ci-runtime-artifacts.mjs prepare "$RUNNER_TEMP/runtime-debug"
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-runtime-artifacts -- prepare "$RUNNER_TEMP/runtime-debug"
       - uses: actions/upload-artifact@v7
         id: upload
         with:
@@ -123,7 +123,7 @@ jobs:
       - name: "Package the runtime and bind its source"
         id: package
         run: |
-          node scripts/ci-runtime-artifacts.mjs prepare "$RUNNER_TEMP/runtime-release"
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-runtime-artifacts -- prepare "$RUNNER_TEMP/runtime-release"
       - uses: actions/upload-artifact@v7
         id: upload
         with:
@@ -175,6 +175,7 @@ jobs:
             appendFileSync(process.env.GITHUB_ENV, `${name}=${root}\n`);
           }
           NODE
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build-debug.outputs.artifact-id }}
@@ -182,7 +183,7 @@ jobs:
           merge-multiple: true
       - name: "Verify and install runtime before gates"
         run: |
-          node scripts/ci-runtime-artifacts.mjs verify "$RUNNER_TEMP/runtime-debug"
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-runtime-artifacts -- verify "$RUNNER_TEMP/runtime-debug"
       - &ci-setup-8
         name: Provision exact Ajv 8.20.0 outside the checkout (issues #32, #48)
         run: |
@@ -231,7 +232,7 @@ jobs:
           rg --version
       - name: "Check platform CI ownership and artifact guards"
         run: |
-          node --test scripts/ci-runtime-artifacts.test.mjs scripts/ci-platform.test.mjs scripts/ci-rust-tests.test.mjs scripts/ci-contracts-cli.test.mjs scripts/privacy-runtime-helpers.test.mjs
+          node --test scripts/ci-platform.test.mjs scripts/ci-rust-tests.test.mjs scripts/ci-contracts-cli.test.mjs scripts/privacy-runtime-helpers.test.mjs
           node scripts/check-ci-platform.mjs
       - name: Reject provenance pipe stalls and unsafe Git custody
         timeout-minutes: 3
@@ -577,6 +578,7 @@ jobs:
           restore-keys: |
             ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build-debug.outputs.artifact-id }}
@@ -584,7 +586,7 @@ jobs:
           merge-multiple: true
       - name: "Verify and install runtime before gates"
         run: |
-          node scripts/ci-runtime-artifacts.mjs verify "$RUNNER_TEMP/runtime-debug"
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-runtime-artifacts -- verify "$RUNNER_TEMP/runtime-debug"
       - *ci-setup-8
       - *ci-setup-9
       - *ci-setup-10
@@ -636,6 +638,7 @@ jobs:
           restore-keys: |
             ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build-debug.outputs.artifact-id }}
@@ -643,7 +646,7 @@ jobs:
           merge-multiple: true
       - name: "Verify and install runtime before gates"
         run: |
-          node scripts/ci-runtime-artifacts.mjs verify "$RUNNER_TEMP/runtime-debug"
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-runtime-artifacts -- verify "$RUNNER_TEMP/runtime-debug"
       - *ci-setup-8
       - name: Run the read-only MCP stdio gate (issue #33)
         env:
@@ -807,6 +810,7 @@ jobs:
           restore-keys: |
             ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build-release.outputs.artifact-id }}
@@ -814,7 +818,7 @@ jobs:
           merge-multiple: true
       - name: "Verify and install runtime before gates"
         run: |
-          node scripts/ci-runtime-artifacts.mjs verify "$RUNNER_TEMP/runtime-release"
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-runtime-artifacts -- verify "$RUNNER_TEMP/runtime-release"
       - *ci-setup-8
       - *ci-setup-9
       - *ci-setup-10

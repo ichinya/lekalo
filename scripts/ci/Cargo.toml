@@ -4,13 +4,22 @@ version = "0.0.0"
 edition = "2021"
 rust-version = "1.91"
 publish = false
+default-run = "ci-select-lanes"
 
 [workspace]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+
+[dev-dependencies]
+tempfile = "3"
 
 [[bin]]
 name = "ci-select-lanes"
 path = "select_lanes.rs"
+
+[[bin]]
+name = "ci-runtime-artifacts"
+path = "runtime_artifacts.rs"

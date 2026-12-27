@@ -141,8 +141,10 @@ node --test scripts/ci-platform.test.mjs
 node scripts/check-ci-platform.mjs
 ```
 
-Runtime artifacts contain only the CLI and, for debug, the TypeScript native
-contract example. The manifest binds the checkout SHA, workflow run, producer
+Runtime artifacts contain the CLI and the pinned external service executables.
+Debug artifacts also include the native watch and orchestration fixtures.
+Consumer jobs build the verifier from the checkout with Cargo before installing
+the executables. The manifest binds the checkout SHA, workflow run, producer
 attempt, OS, architecture, runner label, hosted `ImageOS` family, profile,
 byte sizes and SHA-256 digests. A rolling label moving to another image family
 requires a new producer; patch updates within that family remain compatible.
