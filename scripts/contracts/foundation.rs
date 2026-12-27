@@ -30,6 +30,7 @@ mod foundation_requirements;
 mod foundation_scenario;
 mod foundation_semantic_diff;
 mod foundation_storage;
+mod foundation_storage_binding;
 mod foundation_transport;
 
 use lekalo_contract_gates::{repository, unique_json, Contracts, Result, SchemaResource};
@@ -119,6 +120,7 @@ fn run() -> Result<Value> {
             "requirements" => foundation_requirements::verify(),
             "semantic-diff" => foundation_semantic_diff::verify(),
             "scenario" => foundation_scenario::verify(),
+            "storage-mysql-binding" => foundation_storage_binding::verify(&env::current_dir()?),
             "storage-engine" => foundation_storage::engine(),
             "storage-projection" => foundation_storage::projection(),
             "storage-engine-profile" => foundation_storage::engine_profile(),
@@ -147,7 +149,7 @@ fn run() -> Result<Value> {
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
-            "storage-introspection|storage-engine|storage-projection|discovery|doctor|ci-report|client-sdk|transport|classification|domain-workspace|",
+            "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|client-sdk|transport|classification|domain-workspace|",
             "lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),
