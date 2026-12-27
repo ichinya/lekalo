@@ -401,6 +401,26 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   if(id==='contracts-rust') {
    const prepare=`${contractsCli} prepare "$RUNNER_TEMP/contracts-cli" --strip`;
    const upload=job.steps.find(step=>step.uses==='actions/upload-artifact@v7');
+   const targetStep=job.steps.find(step=>step.name==="Keep the trusted worker's Cargo target outside checkout cleanup");
+   const targetCommand=[
+    'set -euo pipefail',
+    'target=$(realpath -ms -- "$RUNNER_TEMP/../.lekalo-contracts-target")',
+    'mkdir -p -- "$target"',
+    'printf \'CARGO_TARGET_DIR=%s\\n\' "$target" >> "$GITHUB_ENV"',
+   ].join('\n');
+   const legacyTargetCommand=[
+    "node --input-type=module <<'NODE'",
+    "import { appendFileSync, mkdirSync } from 'node:fs';",
+    "import { resolve } from 'node:path';",
+    "const target = resolve(process.env.RUNNER_TEMP, '..', '.lekalo-contracts-target');",
+    'mkdirSync(target, { recursive: true });',
+    'appendFileSync(process.env.GITHUB_ENV, `CARGO_TARGET_DIR=${target}\\n`);',
+    'NODE',
+   ].join('\n');
+   assert.equal(targetStep?.condition,"runner.environment == 'self-hosted'",'Only the trusted worker selects a persistent target');
+   assert.equal(targetStep?.run,targetCommand,'Contracts Rust must select the existing Cargo target');
+   const indented=run=>run.split('\n').map(line=>`          ${line}`).join('\n');
+   raw=raw.replace(targetStep.raw,legacyReleaseNode+targetStep.raw.replace(indented(targetCommand),indented(legacyTargetCommand)));
    assert(job.steps.some(step=>step.run===prepare),'Contracts CLI handoff must be outside Cargo cache');
    assert.equal(field(upload.raw,'path',10),`${expr('runner.temp')}/contracts-cli/`);
    raw=raw.replace(prepare,'node scripts/ci-contracts-cli.mjs prepare target/contracts-cli --strip')

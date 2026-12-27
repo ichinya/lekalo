@@ -82,20 +82,13 @@ jobs:
       RUSTUP_AUTO_INSTALL: "0"
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
       - name: Keep the trusted worker's Cargo target outside checkout cleanup
         if: runner.environment == 'self-hosted'
         run: |
-          node --input-type=module <<'NODE'
-          import { appendFileSync, mkdirSync } from 'node:fs';
-          import { resolve } from 'node:path';
-          const target = resolve(process.env.RUNNER_TEMP, '..', '.lekalo-contracts-target');
-          mkdirSync(target, { recursive: true });
-          appendFileSync(process.env.GITHUB_ENV, `CARGO_TARGET_DIR=${target}\n`);
-          NODE
+          set -euo pipefail
+          target=$(realpath -ms -- "$RUNNER_TEMP/../.lekalo-contracts-target")
+          mkdir -p -- "$target"
+          printf 'CARGO_TARGET_DIR=%s\n' "$target" >> "$GITHUB_ENV"
       - name: Verify the trusted image's installed stable toolchain
         if: runner.environment == 'self-hosted'
         run: |
