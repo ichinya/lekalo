@@ -18,6 +18,7 @@ const provisionCommand=`${externalTool} --provision`;
 const serviceBuild=`${externalTool} --build-services`;
 const externalTest=`${ciTests} --test external_tool`;
 const materialize=`cargo run ${laneManifest} --bin materialize-reference-project --`;
+const changeContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates --';
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const legacyReleaseNode='      - uses: actions/setup-node@v7\n        with:\n          node-version: 24.x\n          package-manager-cache: false\n';
 const expr=s=>'${{ '+s+' }}';
@@ -169,6 +170,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   expected=expected.replace('cargo test -p lekalo-core --lib unix_confined_', 'cargo test -p lekalo-kernel --lib unix_confined_');
   if(gate.id==='native-execution-10')expected=expected.replace('          cargo build --release -p lekalo-cli --locked\n','');
   if(gate.id==='build-test-005')expected=expected.replace('run: node --test scripts/release.test.mjs',`run: ${releaseTest}`);
+  if(gate.id==='build-test-038')for(const scenario of ['extended','defaults','enum-wire','command-results']){
+   expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-${scenario}.mjs`,`${changeContracts} ${scenario}`);
+  }
   // The original test set is now partitioned between two mandatory jobs;
   // selectGroups/checkCoverage prove the union, and both commands are pinned above.
   if(gate.id==='build-test-056')expected=expected.replace('run: node scripts/ci-rust-tests.mjs',`run: ${rustTests} --lane=core`);

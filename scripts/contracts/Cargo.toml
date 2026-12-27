@@ -1,0 +1,18 @@
+[package]
+name = "lekalo-contract-gates"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.91"
+publish = false
+
+[workspace]
+
+[dependencies]
+boon = "0.6.1"
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
+wait-timeout = "0.2"
+
+[[bin]]
+name = "change-contract-gates"
+path = "change.rs"

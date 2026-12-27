@@ -42,6 +42,15 @@ that privacy runtime gates use the required debug handoff with Cargo absent
 and refuse a missing handoff rather than building or using a release binary.
 Run it with `node --test scripts/privacy-runtime-helpers.test.mjs`.
 
+The [Rust Change contract gates](contracts/change.rs) drive the provisioned CLI
+through planning, application, replay and refusal cases. Boon validates checked-in
+schemas independently of the CLI. Run a gate against the debug artifact or set
+`LEKALO_BIN` to an absolute executable path.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- defaults
+```
+
 Scripts here are maintained repository tools. Use [contributing](../docs/contributing.md) for setup and check selection. This page inventories script roles. A fixture writer may be required even when CI invokes only its verifier.
 
 | Family | Purpose and entry points |

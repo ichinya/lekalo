@@ -411,17 +411,17 @@ jobs:
           set -euo pipefail
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-cli.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-extended.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- extended
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-bindings.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-errors.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-symbols.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-ownership.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ownership-contracts.mjs
           node scripts/test-ownership-transitions.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-defaults.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-enum-wire.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- defaults
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- enum-wire
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-query-inputs.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-command-results.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- command-results
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-emissions.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-query-input-bindings.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-query-transport-bindings.mjs
