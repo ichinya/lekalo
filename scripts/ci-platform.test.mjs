@@ -62,7 +62,7 @@ test('release policy keeps source custody and grants the token after compilation
 test('live structural guards resolve the called workflow and pinned handoff',()=>{
  for(const script of ['test-privacy-evaluator-parity.mjs','test-privacy-runtime-cli.mjs','test-privacy-leak-corpus.mjs'])assertRuntimeGate(script);
  assertContractsGate('test-mcp-contracts.mjs');assertContractsGate('test-mcp-boundaries.mjs');
- for(const script of ['test-coupling-contracts.mjs','test-framework-lift-contracts.mjs','test-waivers-contracts.mjs','test-mcp-stdio.mjs'])assertRuntimeGate(script,{ajv:true});
+ for(const script of ['test-coupling-contracts.mjs','test-framework-lift-contracts.mjs','test-mcp-stdio.mjs'])assertRuntimeGate(script,{ajv:true});
  const graph=platformGraph();graph['cli-core'].steps.find(s=>s.run?.includes('ci-runtime-artifacts -- verify')).condition='false';
  assert.throws(()=>assertRuntimeGate('test-coupling-contracts.mjs',{graph}),/Conditional handoff/);
 });

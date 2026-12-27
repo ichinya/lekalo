@@ -341,13 +341,11 @@ jobs:
         if: failure() && steps.ai-lint.outcome == 'failure' && runner.os != 'Windows'
         run: cargo test -p lekalo-kernel --lib unix_confined_ --locked -- --nocapture
       - name: Run scoped governance waiver contracts (issue #88)
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-waivers-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-waiver-input-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-waiver-audit-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- waiver-gate ai-lint-waivers --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- waiver-gate waiver-input --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- waiver-gate waiver-audit --check
       - name: Run the context-budget contract gate (issue #75)
         # Needs the binary built above; the schema-only Ajv list in the
         # contracts job never builds one (R2-B1).

@@ -216,6 +216,14 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-lint-${family}-contracts.mjs`,command);
    }
   }
+  if(gate.id==='build-test-029'){
+   expected=expected.replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'');
+   for(const [script,family] of [['waivers','ai-lint-waivers'],['waiver-input','waiver-input'],['waiver-audit','waiver-audit']]){
+    const command=`${protocolSchemas} waiver-gate ${family} --check`;
+    assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+    expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${script}-contracts.mjs`,command);
+   }
+  }
   if(gate.id==='build-test-033')expected=expected
    .replace('node scripts/gen-framework-lift-v11.mjs --check',`${protocolSchemas} framework-lift-v11 --check`);
   if(gate.id==='build-test-038'){

@@ -13,6 +13,8 @@ mod module_api_fixtures;
 mod protocol_native;
 mod protocol_predecessors;
 mod protocol_scans;
+mod waiver_gate;
+mod waiver_producer_gate;
 mod watch_contract_gate;
 mod watch_schemas;
 
@@ -127,8 +129,13 @@ fn object(properties: Value) -> Value {
 fn run() -> Result<Option<Value>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if let [command, family, mode] = args.as_slice() {
-        if command == "ai-lint-gate" && matches!(mode.as_str(), "--check" | "--write-goldens") {
-            return ai_lint_gate::verify(family, mode == "--write-goldens").map(Some);
+        let write = mode == "--write-goldens";
+        if write || mode == "--check" {
+            match command.as_str() {
+                "ai-lint-gate" => return ai_lint_gate::verify(family, write).map(Some),
+                "waiver-gate" => return waiver_gate::verify(family, write).map(Some),
+                _ => {}
+            }
         }
     }
     let [family, mode] = args.as_slice() else {

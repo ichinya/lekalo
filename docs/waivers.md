@@ -153,8 +153,14 @@ external approval or execution. Run-history contracts remain unchanged; no audit
 is silently written to cache or `.lekalo/history`. Store retention is version
 control; audit retention is an explicit consumer/CI responsibility.
 
-Each family has synthetic goldens and a live Ajv **8.20.0** gate after the
-workspace build in CI: `test-waiver-audit-contracts.mjs` and
-`test-waiver-input-contracts.mjs` and `test-waivers-contracts.mjs`.
+After building the CLI, run the live gate for each family to validate the
+synthetic goldens and exercise the local waiver pipeline.
+
+```sh
+for family in ai-lint-waivers waiver-input waiver-audit; do
+  cargo run --manifest-path scripts/contracts/Cargo.toml --locked \
+    --bin protocol-schema-tool -- waiver-gate "$family" --check
+done
+```
 These gates verify the local waiver pipeline;
 external approval and execution remain consumer responsibilities.
