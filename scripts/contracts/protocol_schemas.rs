@@ -14,6 +14,7 @@ mod module_api_fixtures;
 mod protocol_native;
 mod protocol_predecessors;
 mod protocol_scans;
+mod transport_fixtures;
 mod waiver_gate;
 mod waiver_producer_gate;
 mod watch_contract_gate;
@@ -177,6 +178,7 @@ fn run() -> Result<Option<Value>> {
         "module-mapping-fixtures" if !check => return module_api_fixtures::mapping().map(Some),
         "metrics-export" => return metrics_schemas::generate(check).map(Some),
         "waiver-contracts" => lint_schemas::waivers(check)?,
+        "transport-fixtures" => transport_fixtures::generate(check)?,
         "watch" => protocol_predecessors::watch(check)?,
         "watch-contracts" => watch_schemas::generate(check)?,
         "watch-gate" if check => return watch_contract_gate::verify().map(Some),

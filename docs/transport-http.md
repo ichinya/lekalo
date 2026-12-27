@@ -168,6 +168,15 @@ scopes. The typed client-SDK family (issue #72) derives its evidence
 beside these homes from the same validated join; see
 [docs/client-sdk.md](client-sdk.md).
 
+The independent fixture author verifies the four committed route projections
+without invoking the production projector. Run it from the repository root.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- transport-fixtures --check
+```
+
+Use `--write` to regenerate the goldens after an intentional fixture change.
+
 ## Diagnostics
 
 The family routes through the accepted #11 contract:
