@@ -9,14 +9,17 @@ rejects unknown files, unsafe paths, symlinks and missing or mismatched data
 before installing anything. Executable permissions are restored afterwards.
 The debug handoff includes the watch test adapters and driver.
 
-To run the watch fault and Model successor probes locally, build the test
-adapters alongside a debug CLI and run both checks from the repository root.
+To run the watch CLI probes locally, build the test adapters alongside a
+debug CLI and run the checks from the repository root.
 
 ```sh
 cargo build -p lekalo-cli --bin lekalo --locked
-cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin watch-cli-probe --bin orchestration-adapter --target-dir target/test-fixtures --locked
+cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin orchestration-adapter --target-dir target/test-fixtures --locked
+cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --features watch-equivalence --target-dir target/test-fixtures --locked
 ./target/test-fixtures/debug/watch-cli-probe faults
 ./target/test-fixtures/debug/watch-cli-probe successor
+./target/test-fixtures/debug/watch-cli-probe equivalence
+./target/test-fixtures/debug/watch-cli-probe consumers
 ```
 
 [check-ci-platform.mjs](check-ci-platform.mjs) checks the reusable job graph,

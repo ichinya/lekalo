@@ -73,7 +73,8 @@ jobs:
       - name: Build native test fixtures
         run: |
           cargo test --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --target-dir target/test-fixtures --locked
-          cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin watch-cli-probe --bin orchestration-adapter --target-dir target/test-fixtures --locked
+          cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin orchestration-adapter --target-dir target/test-fixtures --locked
+          cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --features watch-equivalence --target-dir target/test-fixtures --locked
       - name: Verify native CI helpers on the platform runner
         run: cargo test --manifest-path scripts/ci/Cargo.toml --locked
       - name: "Package the runtime and bind its source"
@@ -250,7 +251,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- watch-gate --check
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-platform.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-boundaries.mjs
-          node scripts/test-watch-equivalence.mjs
+          ./target/test-fixtures/debug/watch-cli-probe equivalence
           ./target/test-fixtures/debug/watch-cli-probe faults
           ./target/test-fixtures/debug/watch-cli-probe successor
           ./target/test-fixtures/debug/watch-cli-probe consumers

@@ -110,7 +110,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   const fixtureTarget='--target-dir target/test-fixtures --locked';
   const fixtureBuild=p.steps.findIndex(s=>s.run===[
    `cargo test --manifest-path ${fixtureManifest} --bin watch-cli-probe ${fixtureTarget}`,
-   `cargo build --manifest-path ${fixtureManifest} --bin watch-adapter --bin watch-selective-adapter --bin watch-cli-probe --bin orchestration-adapter ${fixtureTarget}`,
+   `cargo build --manifest-path ${fixtureManifest} --bin watch-adapter --bin watch-selective-adapter --bin orchestration-adapter ${fixtureTarget}`,
+   `cargo build --manifest-path ${fixtureManifest} --bin watch-cli-probe --features watch-equivalence ${fixtureTarget}`,
   ].join('\n'));
   if(profile==='debug')assert(build<fixtureBuild&&fixtureBuild<pack,'Native test fixtures must be built and packaged with the debug CLI');
   else assert.equal(fixtureBuild,-1,'Release artifact must exclude native test fixtures');
@@ -184,6 +185,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   if(gate.id==='build-test-005')expected=expected.replace('run: node --test scripts/release.test.mjs',`run: ${releaseTest}`);
   if(gate.id==='build-test-014')expected=expected
    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-contracts.mjs',`${protocolSchemas} watch-gate --check`)
+   .replace('node scripts/test-watch-equivalence.mjs','./target/test-fixtures/debug/watch-cli-probe equivalence')
    .replace('node scripts/test-watch-consumers.mjs','./target/test-fixtures/debug/watch-cli-probe consumers');
   if(gate.id==='build-test-004')expected=expected
    .replace('node scripts/test-fixture-git.mjs',fixtureGitTest)

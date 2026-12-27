@@ -226,8 +226,37 @@ pub fn stream(
     command: &mut Command,
     deadline: Instant,
     stderr_limit: usize,
-    mut on_event: impl FnMut(&Value) -> io::Result<()>,
+    on_event: impl FnMut(&Value) -> io::Result<()>,
 ) -> io::Result<usize> {
+    let output = stream_with_status(command, deadline, stderr_limit, on_event)?;
+    output.assert_exit(0);
+    Ok(output.cancelled)
+}
+
+pub struct StreamResult {
+    status: ExitStatus,
+    stderr: Vec<u8>,
+    cancelled: usize,
+}
+
+impl StreamResult {
+    pub fn assert_exit(&self, code: i32) {
+        assert_eq!(
+            self.status.code(),
+            Some(code),
+            "watch {}: {}",
+            self.status,
+            String::from_utf8_lossy(&self.stderr)
+        );
+    }
+}
+
+pub fn stream_with_status(
+    command: &mut Command,
+    deadline: Instant,
+    stderr_limit: usize,
+    mut on_event: impl FnMut(&Value) -> io::Result<()>,
+) -> io::Result<StreamResult> {
     let mut process = Process::start(command, deadline, stderr_limit)?;
     let mut sequence = 0;
     let mut runs = BTreeMap::new();
@@ -255,13 +284,12 @@ pub fn stream(
     }
     let (status, stderr) = process.finish()?;
     assert!(
-        status.success(),
-        "watch {status}: {}",
-        String::from_utf8_lossy(&stderr)
-    );
-    assert!(
         runs.values().all(|ended| *ended),
         "runs without a terminal event: {runs:?}"
     );
-    Ok(cancelled)
+    Ok(StreamResult {
+        status,
+        stderr,
+        cancelled,
+    })
 }
