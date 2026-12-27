@@ -406,10 +406,18 @@ bubblewrap confinement.
 cargo test --locked -p lekalo-cli --test external_protocol
 ```
 
-Run the external adapter integrations and the Windows launch checks against a built CLI.
+Run the external package integrations against a built CLI. The pinned
+TypeScript and SQL packages run on Node.js, and the Linux Python package uses
+the host's Python 3 interpreter.
 
 ```sh
-node --test scripts/test-external-runtime.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- external-runtime
+```
+
+On Windows, run just the packaged CLI launch diagnostics with the same gate.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- external-runtime --windows-launch
 ```
 
 The Laravel package runs its portable-rule integration tests against the CLI in

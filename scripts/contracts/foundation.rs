@@ -1,9 +1,12 @@
+mod binding_assessment_fixture;
 mod explain_catalog;
+mod external_runtime_fixture;
 mod foundation_adapter;
 mod foundation_artifacts;
 mod foundation_attachments;
 mod foundation_authorization;
 mod foundation_behavior_attachments;
+mod foundation_binding_assessment;
 mod foundation_cache;
 mod foundation_ci_report;
 mod foundation_ci_report_smoke;
@@ -22,6 +25,7 @@ mod foundation_effects;
 mod foundation_errors;
 mod foundation_explain;
 mod foundation_expressions;
+mod foundation_external_runtime;
 mod foundation_format;
 mod foundation_format_atomic;
 mod foundation_format_cli;
@@ -109,9 +113,8 @@ fn canonical(value: &Value) -> String {
     document.to_string()
 }
 
-fn run() -> Result<Value> {
-    let args: Vec<_> = env::args().skip(1).collect();
-    match args.as_slice() {
+fn run(args: &[String]) -> Result<Value> {
+    match args {
         [gate] => match gate.as_str() {
             "context" => foundation_context::verify(),
             "context-budget" => foundation_context_budget::verify(&env::current_dir()?),
@@ -120,6 +123,7 @@ fn run() -> Result<Value> {
             "inspect" => foundation_inspect::verify(&env::current_dir()?),
             "diagnostics" => foundation_diagnostics::diagnostics(),
             "explain" => foundation_explain::verify(&env::current_dir()?, false),
+            "external-runtime" => foundation_external_runtime::verify(&env::current_dir()?, false),
             "validation" => foundation_diagnostics::validation(),
             "cache" => foundation_cache::verify(),
             "adapter-manifest" => foundation_adapter::verify(),
@@ -145,6 +149,7 @@ fn run() -> Result<Value> {
             "orchestration" => foundation_orchestration::verify(&env::current_dir()?),
             "provider" => foundation_provider::verify(&env::current_dir()?, false),
             "bindings" => foundation_observed::bindings(),
+            "binding-assessment" => foundation_binding_assessment::verify(&env::current_dir()?),
             "nfr" => foundation_nfr::verify(),
             "reference-evaluation" => foundation_reference_evaluation::verify(),
             "requirements" => foundation_requirements::verify(),
@@ -183,6 +188,9 @@ fn run() -> Result<Value> {
         [gate, flag] if gate == "explain" && flag == "--schema-only" => {
             foundation_explain::verify(&env::current_dir()?, true)
         }
+        [gate, flag] if gate == "external-runtime" && flag == "--windows-launch" => {
+            foundation_external_runtime::verify(&env::current_dir()?, true)
+        }
         [gate, flag] if gate == "explain-catalog" && matches!(flag.as_str(), "--check" | "--write") => {
             explain_catalog::write_or_check(&env::current_dir()?, flag == "--write")
         }
@@ -196,9 +204,9 @@ fn run() -> Result<Value> {
             foundation_discovery::schema_files(flag == "--write")
         }
         _ => Err(concat!(
-            "Usage: foundation-contract-gates diagnostics|explain [--schema-only]|explain-catalog [--check|--write]|validation|cache|adapter-manifest|",
+            "Usage: foundation-contract-gates diagnostics|explain [--schema-only]|explain-catalog [--check|--write]|external-runtime [--windows-launch]|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
-            "format-contracts|format-atomic|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|openapi|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
+            "format-contracts|format-atomic|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|openapi|orchestration|bindings|binding-assessment|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|ci-report-smoke REPORT_DIRECTORY|client-sdk|transport|classification|classification-cli|domain-workspace|",
             "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|temporal-decisions|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
@@ -207,7 +215,24 @@ fn run() -> Result<Value> {
 }
 
 fn main() -> ExitCode {
-    match run() {
+    let args: Vec<_> = env::args().skip(1).collect();
+    if let [gate, mode] = args.as_slice() {
+        let service = match gate.as_str() {
+            "binding-assessment-fixture" => Some(binding_assessment_fixture::service(mode)),
+            "external-runtime-fixture" => Some(external_runtime_fixture::service(mode)),
+            _ => None,
+        };
+        if let Some(service) = service {
+            return match service {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("{error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+    }
+    match run(&args) {
         Ok(report) => {
             println!("{report}");
             ExitCode::SUCCESS

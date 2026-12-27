@@ -347,6 +347,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   }
  }
  for(const [command,count] of commands)assert.equal(Object.values(graph).flatMap(j=>j.steps).filter(s=>s.run===command).length,count,'Unexpected repeated gate command');
+ const windowsLaunch=`${foundationContracts} external-runtime --windows-launch`;
+ assert.equal(assertRuntimeCommand(windowsLaunch,{graph,condition:"runner.os == 'Windows'"}).job,'cli-core');
  // Normalize only the reviewed opt-in and issue #194 lane routing; retain the frozen jobs and fork policy.
  const selfHostedOptIn="vars.LEKALO_USE_SELF_HOSTED == 'true' && ";
  const selectableLinuxJobs=new Set(['changes','ci-gate','clippy','contracts','contracts-rust','fmt','msrv','runtime-packages']);
@@ -492,11 +494,16 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   }
   if(id==='runtime-packages'){
    assert(job.steps.some(step=>step.run?.split('\n').includes(externalTest)&&!step.condition),'Runtime packages must test native provisioning');
-   const temporal=`${foundationContracts} temporal-decisions`;
-   assert(job.steps.some(step=>step.run?.split('\n').includes(temporal)&&!step.condition),'Runtime packages must test Temporal Decisions');
+   const nativeChecks=['external-runtime','binding-assessment','temporal-decisions'].map(gate=>`${foundationContracts} ${gate}`);
+   for(const command of nativeChecks)assert(job.steps.some(step=>step.run?.split('\n').includes(command)&&!step.condition),`Missing runtime package gate ${command}`);
+   const previousChecks=[
+    'npm install --prefix "$RUNNER_TEMP/lekalo-ajv-8.20.0" --ignore-scripts --no-audit --no-fund --no-save ajv@8.20.0',
+    'unset LEKALO_SERVICES LEKALO_PROJECT',
+    'NODE_PATH="$RUNNER_TEMP/lekalo-ajv-8.20.0/node_modules" node --test --test-concurrency=1 scripts/test-external-tool.mjs scripts/test-external-runtime.mjs scripts/test-binding-assessment.mjs scripts/test-temporal-decisions.mjs',
+   ];
+   const commands=steps=>steps.map(line=>`          ${line}`).join('\n');
    raw=raw.replace(`          ${externalTest}\n`,'')
-    .replace(`scripts/test-binding-assessment.mjs\n          ${temporal}`,'scripts/test-binding-assessment.mjs scripts/test-temporal-decisions.mjs')
-    .replace('node --test --test-concurrency=1 scripts/test-external-runtime.mjs','node --test --test-concurrency=1 scripts/test-external-tool.mjs scripts/test-external-runtime.mjs')
+    .replace(commands(['unset LEKALO_SERVICES LEKALO_PROJECT',...nativeChecks]),commands(previousChecks))
     .replace(/\n\n$/,'\n');
   }
   assert.equal(digest(originalLocations(raw)),hash,`Unrelated job ${id} changed`);

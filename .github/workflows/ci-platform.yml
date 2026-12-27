@@ -451,7 +451,7 @@ jobs:
         run: node scripts/test-install-prompt.mjs
       - name: Check Windows runtime lock launch diagnostics (issue #287)
         if: runner.os == 'Windows'
-        run: node --test --test-name-pattern='runtime lock distinguishes executable and provider exit failures' scripts/test-external-runtime.mjs
+        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- external-runtime --windows-launch
       - name: Check source and context reuse in the research harness (issue #167)
         run: |
           node --test scripts/research/test-framework-lift-workspace.mjs
