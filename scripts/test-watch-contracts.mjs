@@ -150,8 +150,8 @@ assert.equal(boundary.linuxRevalidation.disposition,'retain-qualified-evidence-n
 assert.deepEqual(boundary.linuxRevalidation.subsequentBounds,['clean-validate-and-watch-oracle-30s-deadlines','wsl-exec-unresponsive-before-shell-start']);
 assert.equal(boundary.macosPolicy.memory,'sampled-resident-supervision-degraded-not-hard-ceiling');
 assert.equal(boundary.macosPolicy.missingEnforcement,'refuse-no-ambient-fallback');
-const protocolCheck=spawnSync('cargo',['run','--quiet','--manifest-path','scripts/contracts/Cargo.toml','--locked','--bin','protocol-schema-tool','--','watch','--check'],{cwd:root,encoding:'utf8'});
-assert.equal(protocolCheck.status,0,protocolCheck.stderr);
-const check=spawnSync(process.execPath,[resolve(root,'scripts/gen-watch-contracts.mjs'),'--check'],{cwd:root,encoding:'utf8'});
-assert.equal(check.status,0,check.stderr);
+for(const schema of ['watch','watch-contracts']) {
+  const check=spawnSync('cargo',['run','--quiet','--manifest-path','scripts/contracts/Cargo.toml','--locked','--bin','protocol-schema-tool','--',schema,'--check'],{cwd:root,encoding:'utf8'});
+  assert.equal(check.status,0,check.stderr);
+}
 console.log(JSON.stringify({ok:true,positive,negative,registryEntries:successor.entries.length,watchRules:7,registryControls:5}));

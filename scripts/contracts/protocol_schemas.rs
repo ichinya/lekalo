@@ -2,6 +2,7 @@ mod lint_schemas;
 mod protocol_native;
 mod protocol_predecessors;
 mod protocol_scans;
+mod watch_schemas;
 
 use lekalo_contract_gates::Result;
 use serde_json::{json, Value};
@@ -87,6 +88,7 @@ fn run() -> Result<Option<Value>> {
         "ai-lint-contracts" => lint_schemas::ai_lint(check)?,
         "waiver-contracts" => lint_schemas::waivers(check)?,
         "watch" => protocol_predecessors::watch(check)?,
+        "watch-contracts" => watch_schemas::generate(check)?,
         "public-scan" => protocol_scans::public_scan(check)?,
         "native-protocol" => protocol_native::protocol(check)?,
         "native-contracts" => protocol_native::contracts(check)?,
