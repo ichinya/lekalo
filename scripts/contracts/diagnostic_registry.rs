@@ -1,4 +1,4 @@
-use crate::harness::{read_json, Result};
+use crate::{read_json, Result};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,40 +23,7 @@ impl Registry {
     }
 
     pub fn assert_admitted_family(&self, prefix: &str, count: usize) -> Result<()> {
-        const FAMILIES: &[&str] = &[
-            "format.",
-            "adoption.",
-            "portability.",
-            "worklog-changelog.",
-            "managed.",
-            "module-api.",
-            "tasklink.",
-            "search.",
-            "change.",
-            "watch.",
-            "fix.",
-            "mcp.",
-            "explain.",
-            "ownership.",
-            "runtime.",
-        ];
-        let additions = union(&self.predecessor, &self.successor)?;
-        for entry in &additions {
-            assert!(
-                FAMILIES.iter().any(|prefix| id(entry).starts_with(prefix)),
-                "foreign-family addition: {}",
-                id(entry)
-            );
-        }
-        assert_eq!(
-            additions
-                .iter()
-                .filter(|entry| id(entry).starts_with(prefix))
-                .count(),
-            count,
-            "own-family addition count"
-        );
-        Ok(())
+        admit_family(&self.predecessor, &self.successor, prefix, count)
     }
 
     pub fn assert_replacement_refused(&self, replacement: &str) {
@@ -81,6 +48,46 @@ impl Registry {
             .collect();
         assert_eq!(actual, expected, "{prefix} diagnostic codes");
     }
+}
+
+pub fn admit_family(
+    predecessor: &Value,
+    successor: &Value,
+    prefix: &str,
+    count: usize,
+) -> Result<()> {
+    const FAMILIES: &[&str] = &[
+        "format.",
+        "adoption.",
+        "portability.",
+        "worklog-changelog.",
+        "managed.",
+        "module-api.",
+        "tasklink.",
+        "search.",
+        "change.",
+        "watch.",
+        "fix.",
+        "mcp.",
+        "explain.",
+        "ownership.",
+        "runtime.",
+    ];
+    let additions = union(predecessor, successor)?;
+    for entry in &additions {
+        if !FAMILIES.iter().any(|prefix| id(entry).starts_with(prefix)) {
+            return Err(format!("foreign-family addition: {}", id(entry)).into());
+        }
+    }
+    if additions
+        .iter()
+        .filter(|entry| id(entry).starts_with(prefix))
+        .count()
+        != count
+    {
+        return Err(format!("own-family addition count: {prefix}").into());
+    }
+    Ok(())
 }
 
 pub fn entries(document: &Value) -> &[Value] {

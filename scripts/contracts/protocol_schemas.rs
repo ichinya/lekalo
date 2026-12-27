@@ -2,6 +2,7 @@ mod lint_schemas;
 mod protocol_native;
 mod protocol_predecessors;
 mod protocol_scans;
+mod watch_contract_gate;
 mod watch_schemas;
 
 use lekalo_contract_gates::Result;
@@ -89,6 +90,7 @@ fn run() -> Result<Option<Value>> {
         "waiver-contracts" => lint_schemas::waivers(check)?,
         "watch" => protocol_predecessors::watch(check)?,
         "watch-contracts" => watch_schemas::generate(check)?,
+        "watch-gate" if check => return watch_contract_gate::verify().map(Some),
         "public-scan" => protocol_scans::public_scan(check)?,
         "native-protocol" => protocol_native::protocol(check)?,
         "native-contracts" => protocol_native::contracts(check)?,

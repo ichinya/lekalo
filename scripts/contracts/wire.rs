@@ -1,4 +1,5 @@
 //! Offline wire validation and bounded CLI replay shared by the contract gates.
+pub mod diagnostic_registry;
 pub mod unique_json;
 
 use boon::{Compiler, Draft, SchemaIndex, Schemas, UrlLoader};

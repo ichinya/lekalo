@@ -182,6 +182,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    .replace('node scripts/gen-native-execution-protocol.mjs --check',`${protocolSchemas} native-protocol --check`)
    .replace('node scripts/gen-native-execution-contracts.mjs --check',`${protocolSchemas} native-contracts --check`);
   if(gate.id==='build-test-005')expected=expected.replace('run: node --test scripts/release.test.mjs',`run: ${releaseTest}`);
+  if(gate.id==='build-test-014')expected=expected
+   .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-contracts.mjs',`${protocolSchemas} watch-gate --check`);
   if(gate.id==='build-test-004')expected=expected
    .replace('node scripts/test-fixture-git.mjs',fixtureGitTest)
    .replace('node scripts/test-fixture-provenance.mjs',fixtureProvenance);
@@ -311,6 +313,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(fixtureGitTest,'node scripts/test-fixture-git.mjs')
      .replace(`${traceContracts} evidence`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-evidence-contracts.mjs')
      .replace(`${traceContracts} assessment`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-assessment-contracts.mjs')
+     .replace(`${protocolSchemas} watch-gate --check`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-contracts.mjs')
      .replace(`${foundationContracts} lock-schema`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-lockfile-ajv.mjs')
      .replace(`${foundationContracts} lock\n`,'node scripts/test-lockfile-contracts.mjs\n');
     for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache']){

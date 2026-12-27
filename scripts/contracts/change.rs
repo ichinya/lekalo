@@ -11,7 +11,6 @@ mod change_ownership;
 mod change_query_inputs;
 mod change_symbols;
 mod change_transactions;
-mod diagnostic_registry;
 mod fix_cli;
 mod fix_contracts;
 mod harness;
@@ -20,6 +19,7 @@ mod query_input_bindings;
 mod query_transport_bindings;
 
 use harness::Result;
+use lekalo_contract_gates::diagnostic_registry;
 use serde_json::Value;
 use std::process::ExitCode;
 
