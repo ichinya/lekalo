@@ -1,4 +1,5 @@
 //! Drives the real CLI against private projects through its JSON-lines stream.
+mod consumers;
 mod process;
 mod replace;
 
@@ -486,6 +487,7 @@ fn main() -> io::Result<()> {
     let suite = Suite::discover()?;
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
+        [scenario] if scenario == "consumers" => println!("{}", consumers::verify(&suite)?),
         [scenario] if scenario == "faults" => {
             println!("{}", fault_recovery(&suite)?);
             let selected = selective_target(&suite, false)?;
@@ -505,7 +507,11 @@ fn main() -> io::Result<()> {
                 })
             );
         }
-        _ => return Err(io::Error::other("usage: watch-cli-probe faults|successor")),
+        _ => {
+            return Err(io::Error::other(
+                "usage: watch-cli-probe consumers|faults|successor",
+            ))
+        }
     }
     Ok(())
 }

@@ -183,7 +183,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    .replace('node scripts/gen-native-execution-contracts.mjs --check',`${protocolSchemas} native-contracts --check`);
   if(gate.id==='build-test-005')expected=expected.replace('run: node --test scripts/release.test.mjs',`run: ${releaseTest}`);
   if(gate.id==='build-test-014')expected=expected
-   .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-contracts.mjs',`${protocolSchemas} watch-gate --check`);
+   .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-contracts.mjs',`${protocolSchemas} watch-gate --check`)
+   .replace('node scripts/test-watch-consumers.mjs','./target/test-fixtures/debug/watch-cli-probe consumers');
   if(gate.id==='build-test-004')expected=expected
    .replace('node scripts/test-fixture-git.mjs',fixtureGitTest)
    .replace('node scripts/test-fixture-provenance.mjs',fixtureProvenance);

@@ -98,10 +98,8 @@ impl Process {
     }
 
     fn finish(mut self) -> io::Result<(ExitStatus, Vec<u8>)> {
-        while self.child.try_wait()?.is_none() {
-            thread::sleep(remaining(self.deadline)?.min(POLL));
-        }
-        Ok((self.child.wait()?, self.stderr.take().unwrap()))
+        let status = wait(&mut self.child, self.deadline)?;
+        Ok((status, self.stderr.take().unwrap()))
     }
 }
 
@@ -121,6 +119,57 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
         .checked_duration_since(Instant::now())
         .filter(|left| !left.is_zero())
         .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "watch CLI deadline elapsed"))
+}
+
+fn wait(child: &mut Child, deadline: Instant) -> io::Result<ExitStatus> {
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status);
+        }
+        thread::sleep(remaining(deadline)?.min(POLL));
+    }
+}
+
+pub fn consumer_failure(
+    command: &mut Command,
+    deadline: Instant,
+    broken_reader: bool,
+) -> io::Result<Duration> {
+    const STDERR_LIMIT: u64 = 1024 * 1024;
+    let start = Instant::now();
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut stdout = child.stdout.take();
+    if broken_reader {
+        drop(stdout.take());
+    }
+    let stderr = child.stderr.take().expect("piped stderr");
+    let reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stderr.take(STDERR_LIMIT + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > STDERR_LIMIT {
+            return Err(io::Error::other("stderr limit"));
+        }
+        Ok(bytes)
+    });
+
+    let status = wait(&mut child, deadline);
+    if status.is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    drop(stdout);
+    let stderr = reader.join().expect("watch stderr reader")?;
+    assert_eq!(
+        status?.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&stderr)
+    );
+    Ok(start.elapsed())
 }
 
 pub struct Output {

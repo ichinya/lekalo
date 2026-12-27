@@ -253,7 +253,7 @@ jobs:
           node scripts/test-watch-equivalence.mjs
           ./target/test-fixtures/debug/watch-cli-probe faults
           ./target/test-fixtures/debug/watch-cli-probe successor
-          node scripts/test-watch-consumers.mjs
+          ./target/test-fixtures/debug/watch-cli-probe consumers
       - uses: dtolnay/rust-toolchain@stable
         if: failure() && steps.watch.outcome == 'failure' && runner.os != 'Windows'
       - name: Diagnose a failed watch lane with the synthetic confined runtime
