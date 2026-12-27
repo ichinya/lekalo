@@ -22,7 +22,7 @@ import {
 } from "./model-fixture-manifest.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const checker = join(root, "scripts", "check-model.mjs");
+const checker = process.env.LEKALO_MODEL_CHECKER ?? buildChecker();
 const fixturesDir = join(root, "tests", "fixtures", "model");
 const validPlanner = join(fixturesDir, "valid-planner");
 const schemaPath = join(root, "contracts", "model.schema.v0.2.16.json");
@@ -89,8 +89,20 @@ function checkerEnvironment(overrides = {}) {
   return Object.assign(env, overrides);
 }
 
+function buildChecker() {
+  const result = spawnSync("cargo", [
+    "build", "--quiet", "--locked", "--message-format=json",
+    "--manifest-path", "scripts/contracts/Cargo.toml", "--bin", "structure-contract-gates"
+  ], { cwd: root, encoding: "utf8", timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
+  if (result.status !== 0) throw new Error(result.stderr || String(result.error));
+  const artifact = result.stdout.trim().split("\n").map(parseJson)
+    .find((record) => record?.reason === "compiler-artifact" && record.target.name === "structure-contract-gates");
+  if (!artifact?.executable) throw new Error("Missing the compiled Model reference checker");
+  return artifact.executable;
+}
+
 function run(args) {
-  const result = spawnSync(process.execPath, [checker, ...args], { cwd: root, encoding: "utf8", env: checkerEnvironment() });
+  const result = spawnSync(checker, ["model", ...args], { cwd: root, encoding: "utf8", env: checkerEnvironment() });
   subprocessCases += 1;
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }

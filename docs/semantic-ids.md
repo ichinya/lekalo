@@ -164,8 +164,8 @@ semantic-id.tombstone-reuse.
 
 Run a grammar probe or validate a complete versioned project:
 
-    node scripts/check-model.mjs --check-id planner.event.focus_changed
-    node scripts/check-model.mjs --project tests/fixtures/model-v1/valid-planner
+    cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- model --check-id planner.event.focus_changed
+    cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- model --project tests/fixtures/model-v1/valid-planner
     node scripts/test-model-contracts.mjs
 
 The ID probe returns exit 0 and repeats the input as canonicalKey when valid.

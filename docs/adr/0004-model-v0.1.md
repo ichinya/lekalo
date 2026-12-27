@@ -19,7 +19,7 @@ be equally usable from TypeScript, PHP and Go targets.
 
 The proposed contract is [`contracts/model.schema.v0.2.16.json`](../../contracts/model.schema.v0.2.16.json)
 (`$id https://lekalo.dev/schemas/model/0.2.16/schema.json`, `schema_version`
-const `0.2.16`) with [`scripts/check-model.mjs`](../../scripts/check-model.mjs) as the reference validator,
+const `0.2.16`) with [`model_reference.rs`](../../scripts/contracts/model_reference.rs) as the reference validator,
 `tests/fixtures/model/valid-planner` as the example model and twelve
 invalid fixtures. The closed decisions:
 

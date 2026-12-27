@@ -490,6 +490,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${foundationContracts} openapi`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-openapi-contracts.mjs')
      .replace(`${structureContracts} check`,'node scripts/check-structure.mjs')
      .replace(`${structureContracts} contracts`,'node scripts/test-structure-contracts.mjs')
+     .replace(`${structureContracts} model`,'node scripts/check-model.mjs')
      .replace('        # The catalog and custody checks run without the product binary. The','        # Catalog/hygiene/adapter-shared are Node-only. The')
      .replace(`${goldenFixtures} hygiene`,'node scripts/test-golden-hygiene.mjs')
      .replace(`${goldenFixtures} adapter-shared`,'node scripts/test-golden-adapter-shared.mjs')

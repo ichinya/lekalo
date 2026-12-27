@@ -1,3 +1,5 @@
+mod model_reference;
+mod model_shape;
 mod structure_contract_test;
 mod structure_paths;
 mod structure_prompt;
@@ -10,6 +12,10 @@ fn run() -> Result<u8> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let cwd = std::env::current_dir()?;
     match args.as_slice() {
+        [gate, options @ ..] if gate == "model" => {
+            let (code, document) = model_reference::run(options, &cwd, repository())?;
+            structure_reference::emit(code, document)
+        }
         [gate, options @ ..] if gate == "check" => {
             let project = std::env::var("LEKALO_PROJECT").ok();
             let (code, document) = structure_reference::run(options, &cwd, repository(), project.as_deref());
@@ -21,7 +27,7 @@ fn run() -> Result<u8> {
         [gate] if gate == "install-prompt" => {
             structure_reference::emit(0, structure_prompt::verify(repository())?)
         }
-        _ => Err("Usage: structure-contract-gates contracts|install-prompt|check [--project DIR|--find-root [--from DIR]|--validate-path PATH]".into()),
+        _ => Err("Usage: structure-contract-gates contracts|install-prompt|check [--project DIR|--find-root [--from DIR]|--validate-path PATH]|model [--project DIR|--check-id ID]".into()),
     }
 }
 
