@@ -39,6 +39,10 @@ name = "ci-contract-versions"
 path = "contract_versions.rs"
 
 [[bin]]
+name = "ci-registry-union"
+path = "registry_union.rs"
+
+[[bin]]
 name = "lekalo-release"
 path = "release.rs"
 

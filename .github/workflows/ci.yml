@@ -224,7 +224,7 @@ jobs:
           LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions -- --base HEAD^
-          node scripts/check-registry-union.mjs
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-registry-union
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions --test contract_versions
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-rust-tests
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contracts-cli --test contracts_handoff

@@ -1,4 +1,7 @@
+mod git_worktree;
 mod version_registry;
+
+use git_worktree::{git, git_success, root};
 
 use lekalo_ci::Result;
 use serde::Deserialize;
@@ -6,8 +9,8 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Output};
+use std::path::Path;
+use std::process::ExitCode;
 
 #[derive(Deserialize)]
 struct Manifest {
@@ -22,34 +25,6 @@ struct Workspace {
 #[derive(Deserialize)]
 struct Package {
     version: String,
-}
-
-fn git(root: &Path, args: &[&str]) -> Result<Output> {
-    Ok(Command::new("git")
-        .arg("--literal-pathspecs")
-        .args(args)
-        .current_dir(root)
-        .output()?)
-}
-
-fn git_success(root: &Path, args: &[&str]) -> Result<Vec<u8>> {
-    let output = git(root, args)?;
-    if output.status.success() {
-        Ok(output.stdout)
-    } else {
-        Err(format!(
-            "git {}: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-        .into())
-    }
-}
-
-fn root() -> Result<PathBuf> {
-    let bytes = git_success(&env::current_dir()?, &["rev-parse", "--show-toplevel"])?;
-    let path = std::str::from_utf8(&bytes)?.trim_end_matches(['\n', '\r']);
-    Ok(PathBuf::from(path))
 }
 
 fn artifact(name: &str) -> Option<(&str, &str, &str)> {

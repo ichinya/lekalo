@@ -15,6 +15,7 @@ const releaseTest=`${ciTests} --bin lekalo-release --test release_version`;
 const releaseVersion=`cargo run ${laneManifest} --bin lekalo-release -- check-version`;
 const contractVersions=`cargo run ${laneManifest} --bin ci-contract-versions --`;
 const contractVersionsTest=`${ciTests} --bin ci-contract-versions --test contract_versions`;
+const registryUnion=`cargo run ${laneManifest} --bin ci-registry-union`;
 const externalTool=`cargo run ${laneManifest} --bin lekalo-external-tool --`;
 const provisionCommand=`${externalTool} --provision`;
 const serviceBuild=`${externalTool} --build-services`;
@@ -285,7 +286,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     raw=raw.replace(rustPolicy,'node --test scripts/ci-rust-tests.test.mjs');
     raw=raw.replace(`${contractVersions} --base HEAD^`,'node scripts/check-contract-versions.mjs --base HEAD^')
      .replace(contractVersionsTest,'node scripts/test-contract-versions.mjs')
-     .replace(`${contractVersions} --registry`,'node scripts/test-versioning-contracts.mjs');
+     .replace(`${contractVersions} --registry`,'node scripts/test-versioning-contracts.mjs')
+     .replace(registryUnion,'node scripts/check-registry-union.mjs');
    }
   }
   if(id==='runtime-packages'){

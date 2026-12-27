@@ -2,7 +2,7 @@
 // Issue #33 r7: black-box proof that every MCP and landed sibling gate
 // refuses a registry missing any landed M8 family. All mutations live in a disposable Git
 // repository; the checkout's registry/index never changes.
-import "./registry-union.mjs";
+import { registryUnionBinary } from "./registry-union.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -23,7 +23,7 @@ try {
   mkdirSync(join(stage, "scripts"));
   mkdirSync(join(stage, "scripts", "lib"), { recursive: true });
   mkdirSync(join(stage, "contracts"));
-  for (const script of [...gates, "test-mcp-union.mjs", "check-registry-union.mjs", "registry-union.mjs", "gen-managed-contracts.mjs"]) {
+  for (const script of [...gates, "test-mcp-union.mjs", "registry-union.mjs", "gen-managed-contracts.mjs"]) {
     copyFileSync(join(root, "scripts", script), join(stage, "scripts", script));
   }
   copyFileSync(join(root, "scripts", "lib", "registry-union.mjs"), join(stage, "scripts", "lib", "registry-union.mjs"));
@@ -51,7 +51,8 @@ try {
   stageAndCommit("synthetic landed union");
   git("branch", "ichinya/M8");
   // Positive control: this exact synthetic baseline is a complete union.
-  execFileSync(process.execPath, [join(stage, "scripts/check-registry-union.mjs")], { cwd: stage });
+  execFileSync(registryUnionBinary, [], { cwd: stage });
+  const gateEnvironment = { ...process.env, LEKALO_REGISTRY_UNION_BIN: registryUnionBinary };
   checks += 1;
   // Option-shaped pins must fail at admission, even with a complete
   // registry and no dependencies/binary available. In particular an
@@ -61,7 +62,7 @@ try {
     for (const gate of pinGates) {
       const run = spawnSync(process.execPath, [join(stage, "scripts", gate)], {
         cwd: stage, encoding: "utf8", timeout: 30000,
-        env: { ...process.env, LEKALO_UNION_BASE: pin },
+        env: { ...gateEnvironment, LEKALO_UNION_BASE: pin },
       });
       assert.equal(run.error, undefined, `${gate} must reject ${pin} without timing out`);
       assert.notEqual(run.status, 0, `${gate} accepted option-shaped LEKALO_UNION_BASE=${pin}`);
@@ -71,7 +72,7 @@ try {
     }
   }
   for (const args of [["--base", "--selftest"], ["--base", "-bad-ref"], ["--base"], ["--ref", "--selftest"]]) {
-    const run = spawnSync(process.execPath, [join(stage, "scripts/check-registry-union.mjs"), ...args], {
+    const run = spawnSync(registryUnionBinary, args, {
       cwd: stage, encoding: "utf8", timeout: 30000,
     });
     assert.equal(run.error, undefined, "the guard must reject malformed argv without timing out");
@@ -92,7 +93,7 @@ try {
     for (const gate of gates) {
       const run = spawnSync(process.execPath, [join(stage, "scripts", gate)], {
         cwd: stage, encoding: "utf8", timeout: 120000, maxBuffer: 8 * 1024 * 1024,
-        env: { ...process.env, LEKALO_AJV_NODE_PATH: process.env.LEKALO_AJV_NODE_PATH ?? "", NODE_PATH: process.env.NODE_PATH ?? "" },
+        env: { ...gateEnvironment, LEKALO_AJV_NODE_PATH: process.env.LEKALO_AJV_NODE_PATH ?? "", NODE_PATH: process.env.NODE_PATH ?? "" },
       });
       assert.equal(run.error, undefined, `${gate} must run rather than time out`);
       assert.notEqual(run.status, 0, `${gate} accepted missing ${family}`);

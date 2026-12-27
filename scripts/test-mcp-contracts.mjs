@@ -6,7 +6,7 @@
 // provisioned outside this checkout (CI does the same on Node 18 and 24)
 // and exposed through NODE_PATH / LEKALO_AJV_NODE_PATH.
 
-import "./registry-union.mjs";
+import { registryUnionBinary } from "./registry-union.mjs";
 import { assertRegistryUnion, ACCEPTED_M8_REGISTRY_FAMILIES } from "./lib/registry-union.mjs";
 import { createRequire } from "node:module";
 import { readdirSync, readFileSync } from "node:fs";
@@ -32,7 +32,7 @@ if (ajvVersion !== "8.20.0") {
 }
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-execFileSync(process.execPath, [resolve(root, "scripts/check-registry-union.mjs"), "--selftest"], { cwd: root });
+execFileSync(registryUnionBinary, ["--selftest"], { cwd: root });
 const read = (relative) => JSON.parse(readFileSync(resolve(root, relative), "utf8"));
 
 const fail = (reason, detail) => {
@@ -162,7 +162,7 @@ for (const [name, identity] of [
 // #41 managed, #113 module-api, #52 tasklink) plus #33's own mcp.*
 // additions — never a stale predecessor+own subset (r6 F6/omp F1:
 // `registry065.length + 31` pinned a pre-merge state and went stale).
-// The union guard mirrors `scripts/check-registry-union.mjs`: against
+// The union guard mirrors `ci-registry-union`: against
 // every accessible live-line ref the registry keeps every base entry id
 // and every base family, so a merge that drops a landed family fails
 // this gate instead of waiting for review.

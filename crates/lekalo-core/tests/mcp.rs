@@ -50,7 +50,7 @@ fn mcp_registry_is_the_exact_m8_grand_union() {
     // A landed family that vanishes from the union is a stale-merge
     // failure, not a review finding: every landed M8 family plus this
     // issue's own family must resolve in the successor (mirrors the
-    // `check-registry-union.mjs` live-line guard).
+    // `ci-registry-union` live-line guard).
     for family in [
         "format.",
         "adoption.",

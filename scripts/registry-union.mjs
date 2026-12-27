@@ -13,4 +13,15 @@ const base = process.env.LEKALO_UNION_BASE;
 if (base?.startsWith("-")) {
   throw new Error("registry union guard: invalid LEKALO_UNION_BASE: expected a non-option ref");
 }
-execFileSync(process.execPath, [resolve(root, "scripts/check-registry-union.mjs"), ...(base ? ["--base", base] : [])], { cwd: root });
+const target = resolve(root, process.env.CARGO_TARGET_DIR || "scripts/ci/target");
+const supplied = process.env.LEKALO_REGISTRY_UNION_BIN;
+if (!supplied) {
+  execFileSync("cargo", [
+    "build", "--quiet", "--locked", "--manifest-path", resolve(root, "scripts/ci/Cargo.toml"),
+    "--bin", "ci-registry-union", "--target-dir", target,
+  ], { cwd: root });
+}
+export const registryUnionBinary = supplied
+  ? resolve(supplied)
+  : resolve(target, "debug", process.platform === "win32" ? "ci-registry-union.exe" : "ci-registry-union");
+execFileSync(registryUnionBinary, base ? ["--base", base] : [], { cwd: root });
