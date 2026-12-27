@@ -53,11 +53,12 @@ suite/
   `0.3.2`) independently of the suite schema version. Bumping the suite
   harness never bumps a product contract.
 - **Runners and recipes.** Runner IDs resolve to a closed registry in
-  `scripts/lib/fixture-catalog.mjs`. Fixture data can never supply
+  `scripts/contracts/golden_catalog.rs`. Fixture data can never supply
   arbitrary executable paths or shell strings.
 - **Update flow.** Golden `expected/` updates go through the
-  deliberate `scripts/update-golden-case.mjs` flow
-  (plan -> semantic summary -> digest-bound apply). Metadata artifacts
+  `golden-fixture-gates update` flow. Use `plan --case <id> --reason "<rationale>"`,
+  review the semantic summary and candidate files, then use
+  `apply --plan <file> --accept-plan-sha256 <digest>`. Metadata artifacts
   (catalog, coverage index, run manifest, checksums, pair projects)
   have reviewed regenerators. Use `scripts/gen-suite-coverage.mjs` and
   `scripts/gen-suite-diagnostic-pairs.mjs` for coverage and pair projects.
@@ -84,7 +85,7 @@ cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fix
 | `golden-fixture-gates adapter-shared` | shared fixture reuse across core/Node/PHP consumers |
 | `golden-fixture-gates planner-e2e` | the P0 end-to-end chain |
 | `golden-fixture-gates hygiene` | no secrets / host paths in the tracked suite |
-| `scripts/test-golden-update-policy.mjs` | the deliberate update flow behaves as specified |
+| `golden-fixture-gates update-policy` | the deliberate update flow behaves as specified |
 
 ## Honest coverage statement
 

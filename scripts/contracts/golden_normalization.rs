@@ -15,7 +15,6 @@ const SOURCES: &[&str] = &[
     "scripts/contracts/golden_determinism.rs",
     "scripts/contracts/golden_run.rs",
     "scripts/contracts/golden_catalog.rs",
-    "scripts/lib/fixture-catalog.mjs",
 ];
 
 fn loader(binary: &Path, work: &Path, selector: &str) -> Result<Output> {
@@ -133,12 +132,6 @@ pub(super) fn verify(root: &Path) -> Result<(bool, Value)> {
         }
     }
 
-    let helper = "scripts/lib/fixture-catalog.mjs";
-    let reserialization = Regex::new(r"(?i)JSON\.stringify\([^)]*\)\s*===\s*[^\n]*golden")?;
-    if reserialization.is_match(&fs::read_to_string(root.join(helper))?) {
-        gate.errors
-            .push("golden-reserialization: lib/fixture-catalog.mjs".into());
-    }
     let integer = r#"{"v":9007199254740993}"#;
     let decoded: Value = serde_json::from_str(integer)?;
     if serde_json::to_string(&decoded)? != integer {

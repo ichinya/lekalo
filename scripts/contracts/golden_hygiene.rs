@@ -34,11 +34,7 @@ const PATTERNS: &[(&str, &str)] = &[
 ];
 
 fn sources(root: &Path) -> Result<BTreeSet<PathBuf>> {
-    let mut paths: BTreeSet<_> = [
-        root.join("scripts/lib/fixture-catalog.mjs"),
-        root.join("scripts/lib/golden-schema-validation.mjs"),
-    ]
-    .into();
+    let mut paths = BTreeSet::new();
     for (directory, suffix, prefixes) in [
         (
             "scripts",

@@ -1,4 +1,5 @@
 mod golden_adapter_shared;
+mod golden_apply;
 mod golden_catalog;
 mod golden_catalog_gate;
 mod golden_checksums;
@@ -8,6 +9,8 @@ mod golden_hygiene;
 mod golden_normalization;
 mod golden_planner;
 mod golden_run;
+mod golden_update;
+mod golden_update_policy;
 
 use lekalo_contract_gates::Result;
 use serde_json::{json, Value};
@@ -86,15 +89,30 @@ fn logical(root: &Path, file: &Path) -> Result<String> {
 }
 
 fn write_json(file: &Path, document: &Value) -> Result<()> {
+    write_bytes(
+        file,
+        (serde_json::to_string_pretty(document)? + "\n").as_bytes(),
+    )
+}
+
+fn write_bytes(file: &Path, contents: &[u8]) -> Result<()> {
     let dir = file.parent().ok_or("missing output parent")?;
-    let staging = tempfile::NamedTempFile::new_in(dir)?;
-    fs::write(
-        staging.path(),
-        serde_json::to_string_pretty(document)? + "\n",
-    )?;
-    if let Ok(metadata) = fs::metadata(file) {
+    let staging = if let Ok(metadata) = fs::metadata(file) {
+        let staging = tempfile::NamedTempFile::new_in(dir)?;
         fs::set_permissions(staging.path(), metadata.permissions())?;
-    }
+        staging
+    } else {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            tempfile::Builder::new()
+                .permissions(fs::Permissions::from_mode(0o666))
+                .tempfile_in(dir)?
+        }
+        #[cfg(not(unix))]
+        tempfile::NamedTempFile::new_in(dir)?
+    };
+    fs::write(staging.path(), contents)?;
     staging.persist(file)?;
     Ok(())
 }
@@ -109,13 +127,14 @@ fn run(args: &[String]) -> Result<(bool, Value)> {
         [gate] if gate == "diagnostic-coverage" => golden_diagnostic_coverage::verify(&root),
         [gate] if gate == "determinism" => golden_determinism::verify(&root, false),
         [gate] if gate == "planner-e2e" => golden_planner::verify(&root),
+        [gate] if gate == "update-policy" => golden_update_policy::verify(&root),
         [gate, mode] if gate == "checksums" && mode == "--write" => golden_checksums::write(&root),
         [gate, mode] if gate == "run-manifest" && mode == "--write" => golden_determinism::verify(&root, true),
         [gate, args @ ..] if gate == "run" => {
             golden_run::run(&root, golden_run::Options::parse(args)?)
         }
         _ => {
-            Err("Usage: golden-fixture-gates catalog|normalization|adapter-shared|hygiene|run|diagnostic-coverage|determinism|planner-e2e|run-manifest --write|checksums --write".into())
+            Err("Usage: golden-fixture-gates catalog|normalization|adapter-shared|hygiene|run|diagnostic-coverage|determinism|planner-e2e|update-policy|run-manifest --write|checksums --write|update <plan|apply>".into())
         }
     }
 }
@@ -123,6 +142,9 @@ fn run(args: &[String]) -> Result<(bool, Value)> {
 fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
     if let [command, rest @ ..] = args.as_slice() {
+        if command == "update" {
+            return golden_update::main(rest);
+        }
         if command == "run"
             && rest
                 .iter()

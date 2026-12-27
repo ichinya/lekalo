@@ -79,6 +79,24 @@ fn failure(errors: impl serde::Serialize) -> (bool, Value) {
     )
 }
 
+pub(super) fn output_directory(root: &Path, path: &Path) -> Result<(PathBuf, PathBuf)> {
+    let path = std::path::absolute(path)?;
+    let fixtures = fs::canonicalize(root.join("tests/fixtures"))?;
+    let parent = path
+        .ancestors()
+        .find_map(|prefix| fs::canonicalize(prefix).ok())
+        .ok_or("golden runner output has no existing ancestor")?;
+    if parent.starts_with(&fixtures) {
+        return Err("golden runner output must be outside tests/fixtures".into());
+    }
+    fs::create_dir_all(&path)?;
+    let sandbox = fs::canonicalize(&path)?;
+    if sandbox.starts_with(&fixtures) {
+        return Err("golden runner output must be outside tests/fixtures".into());
+    }
+    Ok((sandbox, path))
+}
+
 pub(super) fn run(root: &Path, options: Options) -> Result<(bool, Value)> {
     let suite = Suite::load(root)?;
     if !suite.errors.is_empty() {
@@ -104,20 +122,7 @@ pub(super) fn run(root: &Path, options: Options) -> Result<(bool, Value)> {
     let temporary;
     let (sandbox, report_path) = match options.destination {
         Some(path) => {
-            let path = std::path::absolute(path)?;
-            let fixtures = fs::canonicalize(root.join("tests/fixtures"))?;
-            let parent = path
-                .ancestors()
-                .find_map(|prefix| fs::canonicalize(prefix).ok())
-                .ok_or("golden runner output has no existing ancestor")?;
-            if parent.starts_with(&fixtures) {
-                return Err("golden runner output must be outside tests/fixtures".into());
-            }
-            fs::create_dir_all(&path)?;
-            let sandbox = fs::canonicalize(&path)?;
-            if sandbox.starts_with(&fixtures) {
-                return Err("golden runner output must be outside tests/fixtures".into());
-            }
+            let (sandbox, path) = output_directory(root, &path)?;
             (sandbox, json!(path))
         }
         None => {
@@ -201,6 +206,7 @@ pub(super) fn stage_projects(
     root: &Path,
     case: &Case,
     sandbox: &Path,
+    limit: Option<usize>,
 ) -> Result<Vec<(String, String)>> {
     if fs::symlink_metadata(sandbox).is_ok_and(|data| data.file_type().is_symlink()) {
         return Err(format!(
@@ -216,6 +222,7 @@ pub(super) fn stage_projects(
     for input in rows(&case.descriptor, "inputs")
         .iter()
         .filter(|input| input["role"] == "project")
+        .take(limit.unwrap_or(usize::MAX))
     {
         let path = word(&input["path"]);
         let suffix = path.strip_prefix(&prefix);
@@ -320,7 +327,7 @@ impl Runner<'_> {
 
     fn case(&mut self, case: &Case, sandbox: &Path) -> Result<()> {
         let sandbox = sandbox.join(case.id.replace('.', "-"));
-        let projects: Vec<_> = stage_projects(self.root, case, &sandbox)?
+        let projects: Vec<_> = stage_projects(self.root, case, &sandbox, None)?
             .into_iter()
             .map(|(role, name)| Project { role, name })
             .collect();

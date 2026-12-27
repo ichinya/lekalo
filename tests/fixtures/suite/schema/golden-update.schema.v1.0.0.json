@@ -32,7 +32,7 @@
       "properties": {
         "script": {
           "type": "string",
-          "pattern": "^scripts/update-golden-[a-z-]*\\.mjs$"
+          "pattern": "^(?:scripts/update-golden-[a-z-]*\\.mjs|scripts/contracts/golden_update\\.rs)$"
         }
       }
     },

@@ -13,6 +13,28 @@ const COVERAGE: &str = "tests/fixtures/suite/v1/coverage/diagnostic-rules.json";
 const MANIFEST: &str = "tests/fixtures/suite/v1/run-manifest.json";
 const CHECKSUMS: &str = "tests/fixtures/suite/v1/checksums";
 
+pub(super) fn suite_resource<'a>(
+    root: &Path,
+    name: &'a str,
+    file: &str,
+) -> Result<SchemaResource<'a>> {
+    let mut document = read_json_at(root, &format!("{SUITE}/schema/{file}"))?;
+    separate_pattern_assertions(
+        &mut document,
+        &[(
+            r"^(?!.*(^|/)\.\./)(?!^/)[A-Za-z0-9._][A-Za-z0-9._/ -]*$",
+            r"^[A-Za-z0-9._][A-Za-z0-9._/ -]*$",
+            r"(?:^|/)\.\./",
+        )],
+    );
+    Ok(SchemaResource {
+        name,
+        uri: format!("https://dev.lekalo/suite/{file}"),
+        fragment: "",
+        document,
+    })
+}
+
 fn schemas(root: &Path) -> Result<Contracts> {
     let resources = [
         ("catalog", "catalog.schema.v1.0.0.json"),
@@ -21,23 +43,7 @@ fn schemas(root: &Path) -> Result<Contracts> {
         ("run-manifest", "run-manifest.schema.v1.0.0.json"),
     ]
     .into_iter()
-    .map(|(name, file)| {
-        let mut document = read_json_at(root, &format!("{SUITE}/schema/{file}"))?;
-        separate_pattern_assertions(
-            &mut document,
-            &[(
-                r"^(?!.*(^|/)\.\./)(?!^/)[A-Za-z0-9._][A-Za-z0-9._/ -]*$",
-                r"^[A-Za-z0-9._][A-Za-z0-9._/ -]*$",
-                r"(?:^|/)\.\./",
-            )],
-        );
-        Ok(SchemaResource {
-            name,
-            uri: format!("https://dev.lekalo/suite/{file}"),
-            fragment: "",
-            document,
-        })
-    })
+    .map(|(name, file)| suite_resource(root, name, file))
     .collect::<Result<_>>()?;
     Contracts::compile(resources)
 }

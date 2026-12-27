@@ -24,7 +24,7 @@ fn failure(name: &str, errors: impl serde::Serialize) -> (bool, Value) {
     (false, json!({"ok": false, "gate": name, "errors": errors}))
 }
 
-fn snapshot(root: &Path) -> Result<BTreeMap<String, String>> {
+pub(super) fn snapshot(root: &Path) -> Result<BTreeMap<String, String>> {
     files(&root.join(SUITE).join("v1"))?
         .into_iter()
         .map(|path| Ok((logical(root, &path)?, sha256(fs::read(path)?))))
@@ -82,7 +82,7 @@ pub(super) fn verify(root: &Path, write: bool) -> Result<(bool, Value)> {
         let mut outcomes = Vec::new();
         for case in &suite.cases {
             let sandbox = lane_root.join(case.id.replace('.', "-"));
-            let projects = stage_projects(root, case, &sandbox)?;
+            let projects = stage_projects(root, case, &sandbox, None)?;
             let timeout = Duration::from_millis(
                 case.descriptor["timeoutMs"]
                     .as_u64()

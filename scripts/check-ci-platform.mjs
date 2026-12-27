@@ -251,11 +251,13 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   // selectGroups/checkCoverage prove the union, and both commands are pinned above.
   if(gate.id==='build-test-056')expected=expected.replace('run: node scripts/ci-rust-tests.mjs',`run: ${rustTests} --lane=core`);
   if(gate.id==='build-test-057')expected=expected
+   .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
    .replace('node scripts/run-golden.mjs --verify',`${goldenFixtures} run --verify`)
    .replace('node scripts/test-golden-diagnostic-coverage.mjs',`${goldenFixtures} diagnostic-coverage`)
    .replace('node scripts/test-golden-determinism.mjs',`${goldenFixtures} determinism`)
    .replace('node scripts/test-golden-planner-e2e.mjs',`${goldenFixtures} planner-e2e`)
-   .replace('node scripts/test-golden-normalization.mjs',`${goldenFixtures} normalization`);
+   .replace('node scripts/test-golden-normalization.mjs',`${goldenFixtures} normalization`)
+   .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-golden-update-policy.mjs',`${goldenFixtures} update-policy`);
   if(gate.id==='build-test-058')expected=expected
    .replace('node scripts/gen-discovery-scope-contracts.mjs --check',`${foundationContracts} discovery-schema --check`)
    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-discovery-scope-contracts.mjs',`${foundationContracts} discovery`);
