@@ -163,7 +163,7 @@ jobs:
           LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-model-ajv.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- model
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- lock-schema
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- adapter-manifest
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- diagnostics

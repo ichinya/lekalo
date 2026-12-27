@@ -1,5 +1,5 @@
 // Single deterministic source for the Model fixture inventory shared by
-// scripts/test-model-contracts.mjs and scripts/test-model-ajv.mjs.
+// scripts/test-model-contracts.mjs and the native Model schema gate.
 //
 // Both suites must derive their fixture partitions from this manifest and
 // verify it against the fixture tree. A fixture directory added on disk
@@ -7,98 +7,11 @@
 // missing one of them, and the two suites can never hand-duplicate
 // diverging partition lists again.
 
-export const MODEL_DOCUMENT_SCHEMA = {
-  "project.yaml": "projectDocument",
-  "module.yaml": "moduleDocument",
-  "entities.yaml": "entitiesDocument",
-  "commands.yaml": "commandsDocument",
-  "queries.yaml": "queriesDocument",
-  "policies.yaml": "policiesDocument",
-  "events.yaml": "eventsDocument",
-  "scenarios.yaml": "scenariosDocument",
-  "bindings.yaml": "bindingsDocument"
-};
+import { readFileSync } from "node:fs";
 
-export const MODEL_FIXTURE_SETS = [
-  {
-    version: "0.2.16",
-    schema: "contracts/model.schema.v0.2.16.json",
-    fixtures: "tests/fixtures/model",
-    schemaInvalid: [
-      "invalid-constraint",
-      "invalid-document-parse",
-      "invalid-field-unknown",
-      "invalid-id-grammar",
-      "invalid-kind-not-allowed-in-file",
-      "invalid-schema-version"
-    ],
-    schemaValid: [
-      "invalid-duplicate-id",
-      "invalid-identity-field-missing",
-      "invalid-module-mismatch",
-      "invalid-ref-kind-mismatch",
-      "invalid-ref-unresolved",
-      "invalid-target-unresolved",
-      "valid-planner"
-    ]
-  },
-  {
-    version: "0.2.16",
-    schema: "contracts/model.schema.v0.2.16.json",
-    fixtures: "tests/fixtures/model-v1",
-    schemaInvalid: [
-      "invalid-case",
-      "invalid-hyphen",
-      "invalid-mixed-version",
-      "invalid-module-import-hyphen",
-      "invalid-module-renamed-from",
-      "invalid-project-renamed-from",
-      "invalid-registry-empty",
-      "invalid-reserved-module",
-      "invalid-reserved-project",
-      "invalid-same-identity-false",
-      "invalid-schema-version-unknown",
-      "invalid-segment-count-four",
-      "invalid-segment-count-one",
-      "invalid-segment-length",
-      "invalid-tombstone-deleted-target",
-      "invalid-tombstone-replaced-by-missing"
-    ],
-    schemaValid: [
-      "invalid-alias-ambiguous",
-      "invalid-alias-tombstone-overlap",
-      "invalid-convergence-unasserted",
-      "invalid-duplicate-module",
-      "invalid-duplicate-symbol",
-      "invalid-kind-namespace",
-      "invalid-old-reference-alias",
-      "invalid-qualifier",
-      "invalid-registry-project-version",
-      "invalid-rename-cycle",
-      "invalid-rename-history-missing",
-      "invalid-rename-metadata-missing",
-      "invalid-rename-source-live",
-      "invalid-rename-target-missing",
-      "invalid-rename-version-chain",
-      "invalid-rename-version-terminal",
-      "invalid-tombstone-duplicate",
-      "invalid-tombstone-reuse",
-      "invalid-tombstone-target-missing",
-      "invalid-tombstone-version",
-      "valid-alias-convergence",
-      "valid-canonical-order",
-      "valid-kind-namespaced",
-      "valid-max-length",
-      "valid-minimal",
-      "valid-module-move",
-      "valid-one-character-ids",
-      "valid-planner",
-      "valid-rename-chain",
-      "valid-target-canonical-key",
-      "valid-tombstones"
-    ]
-  }
-];
+const manifest = JSON.parse(readFileSync(new URL("./model-fixture-manifest.json", import.meta.url), "utf8"));
+export const MODEL_DOCUMENT_SCHEMA = manifest.documents;
+export const MODEL_FIXTURE_SETS = manifest.fixtureSets;
 
 export function manifestFixtureNames(fixtureSet) {
   return [...fixtureSet.schemaInvalid, ...fixtureSet.schemaValid].sort();
