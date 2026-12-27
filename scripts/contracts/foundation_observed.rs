@@ -248,11 +248,11 @@ pub fn bindings() -> Result<Value> {
         &["fn file_fingerprint", "grouped"],
     )?;
     source_tokens(
-        "tests/fixtures/bindings/ts-scanner.mjs",
+        "tests/fixtures/target-protocol/fake-adapter/typescript-scan.rs",
         &[
-            r#"READ_SCOPES = ["package.json", "src/**"]"#,
+            r#"READ_SCOPES: &[&str] = &["package.json", "src/**"]"#,
             r#""node_modules""#,
-            ".env",
+            "name.starts_with('.')",
         ],
     )?;
 
