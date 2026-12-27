@@ -371,11 +371,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-v11 --check
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-v11-gate --check
       - name: Run the local run-history end-to-end gate (issue #121)
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
-        run: |
-          set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-run-history-cli.mjs
+        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- run-history-cli
       - name: Run the semantic search live and benchmark gates (issue #93)
         # Every OS provisions ripgrep explicitly for the comparison leg.
         # The binary is the workspace build above. Both gates

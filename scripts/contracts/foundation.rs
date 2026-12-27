@@ -28,6 +28,8 @@ mod foundation_orchestration;
 mod foundation_query_model;
 mod foundation_reference_evaluation;
 mod foundation_requirements;
+mod foundation_run_history;
+mod foundation_run_history_cli;
 mod foundation_scenario;
 mod foundation_semantic_diff;
 mod foundation_storage;
@@ -55,7 +57,11 @@ fn schema_names_at(root: &Path, names: &[(&str, &str)]) -> Result<Contracts> {
 }
 
 fn fixtures(path: &str) -> Result<Vec<String>> {
-    let mut names = fs::read_dir(repository().join(path))?
+    fixtures_at(repository(), path)
+}
+
+fn fixtures_at(root: &Path, path: &str) -> Result<Vec<String>> {
+    let mut names = fs::read_dir(root.join(path))?
         .map(|entry| {
             let name = entry?
                 .file_name()
@@ -120,6 +126,8 @@ fn run() -> Result<Value> {
             "nfr" => foundation_nfr::verify(),
             "reference-evaluation" => foundation_reference_evaluation::verify(),
             "requirements" => foundation_requirements::verify(),
+            "run-history-contracts" => foundation_run_history::verify(&env::current_dir()?),
+            "run-history-cli" => foundation_run_history_cli::verify(),
             "semantic-diff" => foundation_semantic_diff::verify(),
             "scenario" => foundation_scenario::verify(),
             "storage-mysql-binding" => foundation_storage_binding::verify(&env::current_dir()?),
@@ -152,7 +160,7 @@ fn run() -> Result<Value> {
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|client-sdk|transport|classification|domain-workspace|",
-            "lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
+            "run-history-contracts|run-history-cli|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),
     }
