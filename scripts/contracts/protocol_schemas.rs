@@ -1,3 +1,5 @@
+mod framework_lift_fixtures;
+mod framework_lift_schemas;
 mod lint_schemas;
 mod protocol_native;
 mod protocol_predecessors;
@@ -79,6 +81,10 @@ fn run() -> Result<Option<Value>> {
     let [family, mode] = args.as_slice() else {
         return Err("Usage: protocol-schema-tool <family> --check|--write".into());
     };
+    if family == "framework-lift-fixtures" && matches!(mode.as_str(), "--write" | "--result") {
+        framework_lift_fixtures::generate(mode == "--result")?;
+        return Ok(None);
+    }
     let check = match mode.as_str() {
         "--check" => true,
         "--write" => false,
@@ -87,6 +93,8 @@ fn run() -> Result<Option<Value>> {
     match family.as_str() {
         "ai-lint" => protocol_predecessors::ai_lint(check)?,
         "ai-lint-contracts" => lint_schemas::ai_lint(check)?,
+        "framework-lift" => framework_lift_schemas::base(check)?,
+        "framework-lift-v11" => return framework_lift_schemas::successor(check).map(Some),
         "waiver-contracts" => lint_schemas::waivers(check)?,
         "watch" => protocol_predecessors::watch(check)?,
         "watch-contracts" => watch_schemas::generate(check)?,

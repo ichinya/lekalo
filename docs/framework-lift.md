@@ -147,10 +147,15 @@ real agent outcomes, provider billing or production qualification.
 
 ## Explicit 1.1.0 import and measurement recipe
 
-All joined documents must use the same contract generation. There is no automatic
-upgrade of 0.6.4 records. `scripts/gen-framework-lift-v11.mjs --check` verifies the
-five committed successor schemas; `scripts/test-framework-lift-v11.mjs` checks
-live admission, arithmetic, unavailable state closure and privacy boundaries.
+All joined documents must use the same contract generation. Verify the five
+committed successor schemas from the repository root.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-v11 --check
+```
+
+`scripts/test-framework-lift-v11.mjs` checks live admission, arithmetic,
+unavailable state closure and privacy boundaries.
 
 Sampling numbers and pricing may retain `unknown/withheld/unsupported` states.
 Each resource limit is either a bounded integer, `{ "state": "unbounded" }` or

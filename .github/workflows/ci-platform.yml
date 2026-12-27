@@ -383,7 +383,7 @@ jobs:
           for family in baseline task campaign arm result; do
             NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-framework-lift-contracts.mjs --family "$family"
           done
-          node scripts/gen-framework-lift-v11.mjs --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-v11 --check
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-framework-lift-v11.mjs
       - name: Run the local run-history end-to-end gate (issue #121)
         env:
