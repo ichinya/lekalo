@@ -6,11 +6,15 @@ symbol/reference syntax (#6), YAML/JSON parsing and import semantics (#7), and
 the lockfile envelope (#10) are deliberately downstream.
 
 The normative reference checker is
-[`scripts/check-structure.mjs`](../scripts/check-structure.mjs), and the
+[`structure_reference.rs`](../scripts/contracts/structure_reference.rs), and the
 conformance fixtures are [`tests/fixtures/structure`](../tests/fixtures/structure).
 [ADR-0003](adr/0003-canonical-structure-and-path-safety.md) records the closed
 decisions. If prose and checker disagree, consumers stop; prose cannot broaden
 the checker.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- check
+```
 
 ## Layout and ownership
 

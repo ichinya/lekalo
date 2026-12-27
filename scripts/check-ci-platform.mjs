@@ -26,6 +26,7 @@ const materialize=`cargo run ${laneManifest} --bin materialize-reference-project
 const changeContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates --';
 const traceContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates --';
 const foundationContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates --';
+const structureContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates --';
 const protocolSchemas='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool --';
 const goldenFixtures='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates --';
 const docsMaintenance='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance';
@@ -334,6 +335,11 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    .replace('node scripts/test-docs-examples.mjs',docsReplay);
   if(gate.id==='build-test-078')expected=expected
    .replace('node scripts/test-domain-workspace.mjs',`${foundationContracts} domain-workspace`);
+  if(gate.id==='build-test-079'){
+   const command=`${structureContracts} install-prompt`;
+   assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+   expected=expected.replace('node scripts/test-install-prompt.mjs',command);
+  }
   if(gate.id==='build-test-014')expected=expected
     .replace('node scripts/test-watch-faults.mjs','./target/test-fixtures/debug/watch-cli-probe faults')
     .replace('node scripts/test-watch-successor.mjs','./target/test-fixtures/debug/watch-cli-probe successor');
@@ -482,6 +488,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${foundationContracts} search-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-search-contracts.mjs')
      .replace(`${foundationContracts} explain --schema-only`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-explain-contracts.mjs --schema-only')
      .replace(`${foundationContracts} openapi`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-openapi-contracts.mjs')
+     .replace(`${structureContracts} check`,'node scripts/check-structure.mjs')
+     .replace(`${structureContracts} contracts`,'node scripts/test-structure-contracts.mjs')
      .replace('        # The catalog and custody checks run without the product binary. The','        # Catalog/hygiene/adapter-shared are Node-only. The')
      .replace(`${goldenFixtures} hygiene`,'node scripts/test-golden-hygiene.mjs')
      .replace(`${goldenFixtures} adapter-shared`,'node scripts/test-golden-adapter-shared.mjs')

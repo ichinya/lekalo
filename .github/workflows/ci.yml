@@ -256,8 +256,8 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- catalog
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- hygiene
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- adapter-shared
-          node scripts/check-structure.mjs
-          node scripts/test-structure-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- contracts
           node scripts/check-model.mjs
           node scripts/test-model-contracts.mjs
           cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions -- --registry

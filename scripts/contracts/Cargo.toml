@@ -20,6 +20,9 @@ tempfile = "3"
 unicode-normalization = "0.1"
 wait-timeout = "0.2"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
+
 [lib]
 path = "wire.rs"
 
@@ -46,3 +49,7 @@ path = "docs_maintenance.rs"
 [[bin]]
 name = "golden-fixture-gates"
 path = "golden_fixture_gates.rs"
+
+[[bin]]
+name = "structure-contract-gates"
+path = "structure_contract_gates.rs"

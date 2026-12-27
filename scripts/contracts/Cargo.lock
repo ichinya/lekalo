@@ -357,6 +357,7 @@ dependencies = [
  "tempfile",
  "unicode-normalization",
  "wait-timeout",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
