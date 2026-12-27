@@ -4,6 +4,7 @@ mod golden_checksums;
 mod golden_determinism;
 mod golden_diagnostic_coverage;
 mod golden_hygiene;
+mod golden_planner;
 mod golden_run;
 
 use lekalo_contract_gates::Result;
@@ -97,13 +98,14 @@ fn run(args: &[String]) -> Result<(bool, Value)> {
         [gate] if gate == "hygiene" => golden_hygiene::verify(&root),
         [gate] if gate == "diagnostic-coverage" => golden_diagnostic_coverage::verify(&root),
         [gate] if gate == "determinism" => golden_determinism::verify(&root, false),
+        [gate] if gate == "planner-e2e" => golden_planner::verify(&root),
         [gate, mode] if gate == "checksums" && mode == "--write" => golden_checksums::write(&root),
         [gate, mode] if gate == "run-manifest" && mode == "--write" => golden_determinism::verify(&root, true),
         [gate, args @ ..] if gate == "run" => {
             golden_run::run(&root, golden_run::Options::parse(args)?)
         }
         _ => {
-            Err("Usage: golden-fixture-gates adapter-shared|hygiene|run|diagnostic-coverage|determinism|run-manifest --write|checksums --write".into())
+            Err("Usage: golden-fixture-gates adapter-shared|hygiene|run|diagnostic-coverage|determinism|planner-e2e|run-manifest --write|checksums --write".into())
         }
     }
 }

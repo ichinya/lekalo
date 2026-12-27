@@ -24,7 +24,7 @@ suite/
 
   Delivered in fix round 1: F01, F06, the coverage index, the run
   manifest, and the integrated P0 chain as an executed gate
-  (scripts/test-golden-planner-e2e.mjs) rather than an extra fixture
+  (golden-fixture-gates planner-e2e) rather than an extra fixture
   directory. F07-F14 coverage continues to live in the existing
   families (graph/, impact/, diff/, scenario/, target-protocol/, ...)
   and is registered through the catalog's importedEvidence rows;
@@ -82,7 +82,7 @@ cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fix
 | `golden-fixture-gates determinism` | byte stability across three isolated replays and comparison to the committed manifest |
 | `golden-fixture-gates diagnostic-coverage` | registry-to-case coverage index for every active rule |
 | `golden-fixture-gates adapter-shared` | shared fixture reuse across core/Node/PHP consumers |
-| `scripts/test-golden-planner-e2e.mjs` | the P0 end-to-end chain |
+| `golden-fixture-gates planner-e2e` | the P0 end-to-end chain |
 | `golden-fixture-gates hygiene` | no secrets / host paths in the tracked suite |
 | `scripts/test-golden-update-policy.mjs` | the deliberate update flow behaves as specified |
 

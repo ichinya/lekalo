@@ -167,7 +167,7 @@ pub(super) fn run(root: &Path, options: Options) -> Result<(bool, Value)> {
     ))
 }
 
-fn copy(source: &Path, target: &Path) -> Result<()> {
+pub(super) fn copy(source: &Path, target: &Path) -> Result<()> {
     let kind = fs::symlink_metadata(source)?.file_type();
     if fs::symlink_metadata(target).is_ok_and(|entry| entry.file_type().is_symlink()) {
         return Err(format!(

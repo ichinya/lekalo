@@ -7,6 +7,8 @@ use std::collections::BTreeSet;
 const REGISTRY: &str = "tests/fixtures/docs/examples.json";
 const PROVENANCE: &str =
     "cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance";
+const PLANNER_CHAIN: &str =
+    "cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- planner-e2e";
 const CHECKS: [&str; 26] = [
     "ir",
     "validation",
@@ -136,7 +138,8 @@ impl Registry {
                     return Err("unknown semantic check".into());
                 }
                 let provenance = step.check == "provenance" && step.line == PROVENANCE;
-                if !(provenance || literal.is_match(&step.line)) {
+                let planner_chain = step.check == "planner-chain" && step.line == PLANNER_CHAIN;
+                if !(provenance || planner_chain || literal.is_match(&step.line)) {
                     return Err("argv must be literal tokens".into());
                 }
             }
@@ -280,6 +283,14 @@ impl Registry {
             })
             .is_err());
         assert!(safe_path("../fixture-escape").is_err());
+        let mut expanded = self.clone();
+        let planner = expanded
+            .examples
+            .iter_mut()
+            .find(|row| row.id == "planner-chain")
+            .unwrap();
+        planner.commands[0].line.push_str(" --write");
+        assert!(expanded.validate().is_err());
         let message = |error: Box<dyn std::error::Error>, cause: &str| {
             assert!(error.to_string().contains(cause))
         };
@@ -312,7 +323,7 @@ impl Registry {
             reversed.walkthrough(text).unwrap_err(),
             "linked planner replay order drift",
         );
-        7
+        8
     }
 
     pub fn load() -> Result<(Self, usize)> {

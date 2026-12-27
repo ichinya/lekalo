@@ -31,7 +31,7 @@ Expected: exit 0/stdout. Lock records zero adapters; check returns `verdict: cle
 **Implemented** contributor reproduction. From the repository root after building the CLI, this orchestrator uses disposable fixture copies and the shared trace fixture:
 
 ```sh docs-example=planner-chain
-node scripts/test-golden-planner-e2e.mjs
+cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- planner-e2e
 ```
 
 The host checks loading, validation, projections, semantic changes and canonical trace export. The six adapter scenarios run in the [TypeScript package suite](https://github.com/ichinya/lekalo-typescript).

@@ -480,7 +480,7 @@ jobs:
           node scripts/test-golden-normalization.mjs
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- determinism
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- diagnostic-coverage
-          node scripts/test-golden-planner-e2e.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- planner-e2e
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-golden-update-policy.mjs
       - name: Run the issue-136 adoption gates against the real binary
         # The contracts gate (schemas + registry + live read-only

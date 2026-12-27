@@ -198,7 +198,7 @@
       "write": false,
       "commands": [
         {
-          "line": "node scripts/test-golden-planner-e2e.mjs",
+          "line": "cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- planner-e2e",
           "exit": 0,
           "stream": "stdout",
           "check": "planner-chain"
