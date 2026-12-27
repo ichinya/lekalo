@@ -10,6 +10,7 @@ const laneManifest='--manifest-path scripts/ci/Cargo.toml --locked';
 const ciTests=`cargo test ${laneManifest}`;
 const laneTest=`${ciTests} --bin ci-select-lanes`;
 const laneRun=`cargo run ${laneManifest} --`;
+const rustTests=`cargo run ${laneManifest} --bin ci-rust-tests --`;
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const expr=s=>'${{ '+s+' }}';
 const consumers=['cli-core','docs','mcp','native-execution'];
@@ -83,9 +84,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   assert.deepEqual(job.needs,[]);assert(!job.steps.some(s=>s.uses?.startsWith('actions/download-artifact')));
   assert(job.steps.some(s=>s.run==='cargo build --workspace --locked'));
   const lane=owner==='rust'?'core':'process';
-  const runs=job.steps.filter(s=>s.run?.includes('node scripts/ci-rust-tests.mjs'));
+  const runs=job.steps.filter(s=>s.run?.startsWith(rustTests));
   assert.equal(runs.length,1,`${owner}: one Rust lane invocation`);
-  assert.equal(runs[0].run,`node scripts/ci-rust-tests.mjs --lane=${lane}`);
+  assert.equal(runs[0].run,`${rustTests} --lane=${lane}`);
   assert(!runs[0].condition,`${owner}: conditional Rust lane`);
  }
  assert(!graph['rust-process'].steps.some(s=>s.run?.includes('cargo test')), 'Qualification must stay in core Rust lane');
@@ -112,7 +113,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   const position=graph[owner].steps.findIndex(s=>s.raw===expected);
   assert(position>=0,`${owner}: missing or altered prerequisite ${s.name??s.uses}`);
   const gates=inventory.gates.filter(g=>g.owner===owner).map(g=>graph[owner].steps.findIndex(s=>s.name===g.name));
-  if(owner==='rust-process')gates.push(graph[owner].steps.findIndex(s=>s.run==='node scripts/ci-rust-tests.mjs --lane=process'));
+  if(owner==='rust-process')gates.push(graph[owner].steps.findIndex(s=>s.run===`${rustTests} --lane=process`));
   assert(gates.length>0&&gates.every(p=>p>=0),`${owner}: missing execution step`);
   if(index===104)assert(position>Math.max(...gates),`${owner}: premature cleanup`);
   else assert(position<Math.min(...gates),`${owner}: prerequisite runs after a gate`);
@@ -128,7 +129,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   if(gate.id==='native-execution-10')expected=expected.replace('          cargo build --release -p lekalo-cli --locked\n','');
   // The original test set is now partitioned between two mandatory jobs;
   // selectGroups/checkCoverage prove the union, and both commands are pinned above.
-  if(gate.id==='build-test-056')expected=expected.replace('run: node scripts/ci-rust-tests.mjs','run: node scripts/ci-rust-tests.mjs --lane=core');
+  if(gate.id==='build-test-056')expected=expected.replace('run: node scripts/ci-rust-tests.mjs',`run: ${rustTests} --lane=core`);
   if(gate.id==='build-test-014')expected=expected
     .replace('node scripts/test-watch-faults.mjs','./target/test-fixtures/debug/watch-cli-probe faults')
     .replace('node scripts/test-watch-successor.mjs','./target/test-fixtures/debug/watch-cli-probe successor');
@@ -213,6 +214,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     const tests=`${ciTests} --bin ci-contracts-cli --test contracts_handoff`;
     assert(job.steps.some(step=>step.run?.split('\n').includes(tests)&&!step.condition),'Contracts must test its handoff');
     raw=raw.replace(tests,'node --test scripts/ci-contracts-cli.test.mjs');
+    const rustPolicy=`${ciTests} --bin ci-rust-tests`;
+    assert(job.steps.some(step=>step.run?.split('\n').includes(rustPolicy)&&!step.condition),'Contracts must test Rust suite ownership');
+    raw=raw.replace(rustPolicy,'node --test scripts/ci-rust-tests.test.mjs');
    }
   }
   if(id==='runtime-packages')raw=raw.replace(/\n\n$/,'\n');

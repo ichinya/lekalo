@@ -30,3 +30,7 @@ path = "runtime_artifacts.rs"
 [[bin]]
 name = "ci-contracts-cli"
 path = "contracts_cli.rs"
+
+[[bin]]
+name = "ci-rust-tests"
+path = "rust_tests.rs"

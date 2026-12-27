@@ -33,7 +33,7 @@ for the handoff, lane-selection and negative graph controls. See the [contributo
 for owners, prerequisites, cache separation and rerun procedure. The separate
 Linux/x64 Contracts helper keeps its existing ABI and artifact contract.
 
-[ci-rust-tests.mjs](ci-rust-tests.mjs) partitions remaining tests into independent
+[The Rust test runner](ci/rust_tests.rs) partitions tests into independent
 `--lane=core` and `--lane=process` jobs. The latter owns CLI tests and the bounded
 Windows watch/boundary fixtures; qualifications stay in the former. Use
 `--check-coverage` across all lanes to detect omitted or repeated cases.

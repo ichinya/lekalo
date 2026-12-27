@@ -198,7 +198,7 @@ Add `--offline` only after required dependencies are available. Record the sourc
 CI runs the root Rust workspace as non-overlapping groups. The dedicated Unix
 confinement, Unix transport and adapter containment steps retain their existing
 platform conditions, serial execution and time limits. The remaining groups are
-selected by `scripts/ci-rust-tests.mjs` from Cargo metadata. The historical
+selected by the [Rust test runner](../scripts/ci/rust_tests.rs) from Cargo metadata. The historical
 `core-lib` group runs kernel unit tests, `workflows-lib` runs workflow and
 analysis unit tests, and `services-lib` runs the public API and service unit
 tests. Each library has its own doctest group.
@@ -214,8 +214,8 @@ the same runner. All three groups keep their existing deadlines and assertions.
 The coverage check requires the verifier to select exactly one case and
 compares the combined groups with the complete workspace test listing.
 
-Use `node scripts/ci-rust-tests.mjs --plan` to inspect group ownership and
-`node scripts/ci-rust-tests.mjs --check-coverage` to compare the complete
+Run `cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-rust-tests -- --plan` to inspect group ownership.
+Use `--check-coverage` in place of `--plan` to compare the complete
 workspace test listing with the combined groups, including qualification.
 The latter compiles test targets but only lists their cases. Running the script
 without an option executes only the remaining groups; it does not replace the

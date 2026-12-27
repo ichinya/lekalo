@@ -232,7 +232,7 @@ jobs:
           rg --version
       - name: "Check platform CI ownership and artifact guards"
         run: |
-          node --test scripts/ci-platform.test.mjs scripts/ci-rust-tests.test.mjs scripts/privacy-runtime-helpers.test.mjs
+          node --test scripts/ci-platform.test.mjs scripts/privacy-runtime-helpers.test.mjs
           node scripts/check-ci-platform.mjs
       - name: Reject provenance pipe stalls and unsafe Git custody
         timeout-minutes: 3
@@ -732,7 +732,7 @@ jobs:
         # reports our own run when no sibling test holds one.
         run: cargo test -p lekalo-core --test target_protocol_security --locked -- --test-threads=1
       - name: Run the remaining Rust tests without repeating qualification
-        run: node scripts/ci-rust-tests.mjs --lane=core
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-rust-tests -- --lane=core
       - *ci-setup-104
 
   rust-process:
@@ -776,7 +776,7 @@ jobs:
         run: node scripts/external-tool.mjs --build-services
       - run: cargo build --workspace --locked
       - name: Run CLI and Windows process fixtures independently
-        run: node scripts/ci-rust-tests.mjs --lane=process
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-rust-tests -- --lane=process
       - *ci-setup-104
 
   native-execution:
