@@ -6,6 +6,7 @@ mod foundation_behavior_attachments;
 mod foundation_cache;
 mod foundation_ci_report;
 mod foundation_classification;
+mod foundation_classification_cli;
 mod foundation_client_sdk;
 mod foundation_context;
 mod foundation_context_budget;
@@ -146,6 +147,7 @@ fn run() -> Result<Value> {
             "storage-introspection" => foundation_storage::introspection(),
             "discovery" => foundation_discovery::verify(),
             "classification" => foundation_classification::verify(),
+            "classification-cli" => foundation_classification_cli::verify(&env::current_dir()?),
             "client-sdk" => foundation_client_sdk::verify(),
             "transport" => foundation_transport::verify(),
             "ci-report" => foundation_ci_report::verify(),
@@ -171,7 +173,7 @@ fn run() -> Result<Value> {
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
-            "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|client-sdk|transport|classification|domain-workspace|",
+            "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|client-sdk|transport|classification|classification-cli|domain-workspace|",
             "context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),

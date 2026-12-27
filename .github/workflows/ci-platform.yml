@@ -444,7 +444,7 @@ jobs:
       - name: Run the privacy leak-corpus gate (issue #119)
         run: node scripts/test-privacy-leak-corpus.mjs
       - name: Run the classification CLI e2e gate (issue #87)
-        run: node scripts/test-classification-cli.mjs
+        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- classification-cli
       - name: Run the golden fixture suite gates (issue #90)
         # The suite runs on every OS: byte-stable determinism lanes,
         # per-rule paired coverage with fresh execution receipts, the

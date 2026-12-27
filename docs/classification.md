@@ -178,3 +178,12 @@ the observed-evidence seam lands — it is not emitted today).
 - No Model/IR change: classification binds by reference.
 - Contract versions are independent of the product release and of
   every sibling family; see ADR-0043 for the full decision record.
+
+## Conformance
+
+The live gate uses the built CLI to check classification and dataflow receipts,
+profile exits, grant expiry, and non-disclosure across the fixture set.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- classification-cli
+```

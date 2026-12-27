@@ -8,6 +8,7 @@ import {checkPlatform} from './check-ci-platform.mjs';
 const caller=readFileSync(join(root,'.github/workflows/ci.yml'),'utf8').replaceAll('\r\n','\n');
 const callee=readFileSync(join(root,'.github/workflows/ci-platform.yml'),'utf8').replaceAll('\r\n','\n');
 const release=readFileSync(join(root,'.github/workflows/release.yml'),'utf8').replaceAll('\r\n','\n');
+const classificationCli='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- classification-cli';
 test('host gates have one owner and preserve their commands',()=>assert.deepEqual(checkPlatform(),{ok:true,gates:46,platforms:3,jobsPerPlatform:8}));
 const mutations=[
  ['missing external service build',s=>s.replace('      - name: Build pinned external services\n        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services\n','')],
@@ -29,7 +30,7 @@ const mutations=[
  ['optional Rust',s=>s.replace('  rust:\n    name: "rust"\n    if: inputs.run_rust','  rust:\n    name: "rust"\n    if: false')],
  ['fail-open platform input default',s=>s.replace('      run_rust:\n        required: false\n        type: boolean\n        default: true','      run_rust:\n        required: false\n        type: boolean\n        default: false')],
  ['different gate arguments',s=>s.replace('golden-fixture-gates -- run --verify','golden-fixture-gates -- run --update')],
- ['missing gate',s=>s.replace('node scripts/test-classification-cli.mjs','echo skipped')],
+ ['missing gate',s=>s.replace(classificationCli,'echo skipped')],
  ['missing runtime provision',s=>s.replaceAll('uses: actions/setup-node@v7','uses: actions/checkout@v7')],
  ['weaker timeout',s=>s.replace('timeout-minutes: 3','timeout-minutes: 30')],
  ['disabled assertions',s=>s.replace('CARGO_PROFILE_DEV_DEBUG_ASSERTIONS: "true"','CARGO_PROFILE_DEV_DEBUG_ASSERTIONS: "false"')],
@@ -37,7 +38,7 @@ const mutations=[
  ['rerun name collision',s=>s.replace('runtime-debug-${{ inputs.os }}-${{ github.run_attempt }}','runtime-debug-${{ inputs.os }}')],
  ['shortened retention',s=>s.replace('retention-days: 7','retention-days: 1')],
  ['uncompressed runtime uploads',s=>s.replace('compression-level: 6','compression-level: 0')],
- ['duplicate under another name',s=>s.replace('  rust:\n','  rust:\n').replace('      - name: Run the classification CLI e2e gate (issue #87)','      - name: Unexpected duplicate\n        run: node scripts/test-classification-cli.mjs\n      - name: Run the classification CLI e2e gate (issue #87)')],
+ ['duplicate under another name',s=>s.replace('      - name: Run the classification CLI e2e gate (issue #87)',`      - name: Unexpected duplicate\n        run: ${classificationCli}\n      - name: Run the classification CLI e2e gate (issue #87)`)],
 ];
 for(const [name,change] of mutations)test(`graph guard rejects ${name}`,()=>{const changed=change(callee);assert.notEqual(changed,callee,'Negative test must mutate its input');assert.throws(()=>checkPlatform({callee:changed}));});
 test('caller cannot change event/fork policy, weaken lane routing, omit a gate job or remove an OS',()=>{
