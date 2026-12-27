@@ -373,11 +373,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- fix-contracts
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- fix-cli
       - name: Run the diagnostic explanation contract and live CLI gates (issue #96)
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
-        run: |
-          set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-explain-contracts.mjs
+        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- explain
       - name: Run the architecture profile contract gate (issue #84)
         run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- architecture-profile-gate --check
       - name: Run the canonical formatter gates (issue #94)

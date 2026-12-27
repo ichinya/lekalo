@@ -301,6 +301,13 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${gate}.mjs`,`${changeContracts} ${gate}`);
    }
   }
+  if(gate.id==='build-test-040'){
+   const command=`${foundationContracts} explain`;
+   assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+   expected=expected
+    .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
+    .replace('run: |\n          set -euo pipefail\n          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-explain-contracts.mjs',`run: ${command}`);
+  }
   if(gate.id==='build-test-042')expected=expected
    .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-format-contracts.mjs',`${foundationContracts} format-contracts`)
@@ -450,6 +457,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${foundationContracts} inspect`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-inspect-contracts.mjs')
      .replace(`${foundationContracts} provider --require-binary`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-provider-contracts.mjs')
      .replace(`${foundationContracts} search-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-search-contracts.mjs')
+     .replace(`${foundationContracts} explain --schema-only`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-explain-contracts.mjs --schema-only')
      .replace('        # The catalog and custody checks run without the product binary. The','        # Catalog/hygiene/adapter-shared are Node-only. The')
      .replace(`${goldenFixtures} hygiene`,'node scripts/test-golden-hygiene.mjs')
      .replace(`${goldenFixtures} adapter-shared`,'node scripts/test-golden-adapter-shared.mjs')

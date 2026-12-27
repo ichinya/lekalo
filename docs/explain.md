@@ -91,10 +91,16 @@ with `explain.catalog-invalid` (exit 4, a developer fault).
 
 ## Catalog governance
 
-The catalog is generated data (`scripts/gen-explain-catalog.mjs --check` in
-CI): it pins the registry identity and digest it explains, carries exactly
+The catalog is generated from the registry and
+`scripts/contracts/explain_catalog_profiles.json`. It pins the registry
+identity and digest it explains, carries exactly
 one entry per registered code, and every core blocking diagnostic has an
 explanation with an example. The registry-union gate admits the additive
 `explain.*` diagnostic family (`LEK-EXPLAIN-001..003`); a new stable
 diagnostic without a catalog entry fails the explain contract gate, so CI
 fails when documentation goes missing.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- explain-catalog --check
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- explain-catalog --write
+```

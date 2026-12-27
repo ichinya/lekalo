@@ -1,3 +1,4 @@
+mod explain_catalog;
 mod foundation_adapter;
 mod foundation_artifacts;
 mod foundation_attachments;
@@ -19,6 +20,7 @@ mod foundation_doctor;
 mod foundation_domain;
 mod foundation_effects;
 mod foundation_errors;
+mod foundation_explain;
 mod foundation_expressions;
 mod foundation_format;
 mod foundation_format_atomic;
@@ -115,6 +117,7 @@ fn run() -> Result<Value> {
             "impact" => foundation_impact::verify(),
             "inspect" => foundation_inspect::verify(&env::current_dir()?),
             "diagnostics" => foundation_diagnostics::diagnostics(),
+            "explain" => foundation_explain::verify(&env::current_dir()?, false),
             "validation" => foundation_diagnostics::validation(),
             "cache" => foundation_cache::verify(),
             "adapter-manifest" => foundation_adapter::verify(),
@@ -173,6 +176,12 @@ fn run() -> Result<Value> {
         [gate, directory] if gate == "ci-report-smoke" => {
             foundation_ci_report_smoke::verify(&env::current_dir()?, &std::path::absolute(directory)?)
         }
+        [gate, flag] if gate == "explain" && flag == "--schema-only" => {
+            foundation_explain::verify(&env::current_dir()?, true)
+        }
+        [gate, flag] if gate == "explain-catalog" && matches!(flag.as_str(), "--check" | "--write") => {
+            explain_catalog::write_or_check(&env::current_dir()?, flag == "--write")
+        }
         [gate, flag] if gate == "graph" && flag == "--require-binary" => foundation_graph::verify(true),
         [gate, flag] if gate == "provider" && flag == "--require-binary" => {
             foundation_provider::verify(&env::current_dir()?, true)
@@ -183,7 +192,7 @@ fn run() -> Result<Value> {
             foundation_discovery::schema_files(flag == "--write")
         }
         _ => Err(concat!(
-            "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
+            "Usage: foundation-contract-gates diagnostics|explain [--schema-only]|explain-catalog [--check|--write]|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-atomic|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|ci-report-smoke REPORT_DIRECTORY|client-sdk|transport|classification|classification-cli|domain-workspace|",
