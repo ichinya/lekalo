@@ -1,6 +1,8 @@
 //! Offline wire validation and bounded CLI replay shared by the contract gates.
 pub mod diagnostic_registry;
 pub mod unique_json;
+#[path = "../ci/workflow.rs"]
+pub mod workflow;
 
 use boon::{Compiler, Draft, SchemaIndex, Schemas, UrlLoader};
 use serde_json::Value;

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const registryPath = "contracts/diagnostic-registry.v0.8.0.json";
 const registry = JSON.parse(readFileSync(join(root, registryPath), "utf8"));
-const scripts = ["test-mcp-boundaries.mjs", "test-mcp-host.mjs",
+const scripts = ["test-mcp-host.mjs",
   "test-adoption-contracts.mjs",
   "test-portability-contracts.mjs", "test-module-api-contracts.mjs"];
 const families = ["format.", "adoption.", "managed.", "portability.", "tasklink.", "worklog-changelog.", "module-api.", "mcp."];
@@ -27,9 +27,6 @@ try {
     copyFileSync(join(root, "scripts", script), join(stage, "scripts", script));
   }
   copyFileSync(join(root, "scripts", "lib", "registry-union.mjs"), join(stage, "scripts", "lib", "registry-union.mjs"));
-  // The boundary gate imports the workflow guard before it can run admission.
-  // Stage that dependency too, so negatives exercise the registry refusal.
-  copyFileSync(join(root, "scripts", "lib", "ci-workflow.mjs"), join(stage, "scripts", "lib", "ci-workflow.mjs"));
   // The gates read their sibling contract pins (predecessor registries,
   // the mcp family artifacts, schemas) from contracts/: stage the whole
   // family the same way the checkout lays it out, then mutate ONLY the
@@ -60,6 +57,10 @@ try {
   const suffix = process.platform === "win32" ? ".exe" : "";
   const scriptGate = name => ({ name, command: process.execPath, args: [join(stage, "scripts", name)] });
   const gates = [...scripts.map(scriptGate), {
+    name: "mcp-boundaries",
+    command: join(target, "debug", `protocol-schema-tool${suffix}`),
+    args: ["mcp-boundaries", "--check"],
+  }, {
     name: "mcp-stdio",
     command: join(target, "debug", `protocol-schema-tool${suffix}`),
     args: ["mcp-stdio", "--check"],

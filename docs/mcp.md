@@ -293,7 +293,7 @@ cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-s
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp --check
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-stdio --check
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-notifications --check
-node scripts/test-mcp-boundaries.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-boundaries --check
 node scripts/test-mcp-host.mjs
 node scripts/test-mcp-union.mjs
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- classification

@@ -17,6 +17,7 @@ mod golden_publication;
 mod lint_schemas;
 mod managed_gate;
 mod managed_schemas;
+mod mcp_boundaries;
 mod mcp_contract_gate;
 mod mcp_notifications;
 mod mcp_process;
@@ -205,6 +206,7 @@ fn run() -> Result<Option<Value>> {
         "module-api-fixtures" if !check => return module_api_fixtures::goldens().map(Some),
         "module-mapping-fixtures" if !check => return module_api_fixtures::mapping().map(Some),
         "mcp" => return mcp_schemas::generate(check).map(Some),
+        "mcp-boundaries" if check => return mcp_boundaries::verify(&std::env::current_dir()?).map(Some),
         "mcp-gate" if check => return mcp_contract_gate::verify(&std::env::current_dir()?).map(Some),
         "mcp-notifications" if check => return mcp_notifications::verify(&std::env::current_dir()?).map(Some),
         "mcp-stdio" if check => return mcp_stdio_gate::verify(&std::env::current_dir()?).map(Some),
