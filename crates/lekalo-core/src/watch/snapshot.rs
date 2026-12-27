@@ -18,6 +18,8 @@ pub struct FileRecord {
     pub sha256: String,
     pub len: u64,
     pub bytes: Option<Vec<u8>>,
+    /// Unix owner execute permission of an explicitly selected file.
+    pub owner_execute: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -134,6 +136,9 @@ impl InputSnapshot {
             digest.update(path.as_bytes());
             digest.update(b"\0");
             digest.update(record.sha256.as_bytes());
+            if record.owner_execute {
+                digest.update(b"\0owner-execute");
+            }
             digest.update(b"\n");
         }
         format!("sha256:{}", crate::digest::hex(&digest.finalize()))
@@ -166,6 +171,7 @@ impl InputSnapshot {
                             sha256: record.sha256.clone(),
                             len: record.len,
                             bytes: None,
+                            owner_execute: record.owner_execute,
                         },
                     )
                 })
@@ -189,6 +195,7 @@ impl InputSnapshot {
                         path == other_path
                             && record.sha256 == other_record.sha256
                             && record.len == other_record.len
+                            && record.owner_execute == other_record.owner_execute
                     })
         };
         self.directories == other.directories
@@ -351,12 +358,23 @@ fn walk(
         }
         EntryType::File => {
             let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-            let bytes = fs
-                .read_file_opt(dir, name, crate::loader::source::MAX_DOCUMENT_BYTES)
-                .map_err(|error| failure(path, error))?
-                .ok_or_else(|| CaptureError::Io {
-                    path: path.to_owned(),
-                })?;
+            let max = crate::loader::source::MAX_DOCUMENT_BYTES;
+            let read_bytes = || {
+                fs.read_file_opt(dir, name, max)?
+                    .map(|bytes| (bytes, false))
+                    .ok_or(FsErrorKind::NotFound)
+            };
+            // An adapter's lock entry is itself a selected root. There's
+            // no need to preserve execute bits for a recursively read tree.
+            #[cfg(unix)]
+            let captured = if depth == 0 && snapshot.selected_roots.contains(path) {
+                fs.read_file_with_owner_execute(dir, name, max)
+            } else {
+                read_bytes()
+            };
+            #[cfg(windows)]
+            let captured = read_bytes();
+            let (bytes, owner_execute) = captured.map_err(|error| failure(path, error))?;
             if snapshot.total_bytes() + bytes.len() as u64 > limits::MAX_CAPTURED_BYTES {
                 return Err(CaptureError::Limit {
                     limit: "capture-total-bytes",
@@ -380,6 +398,7 @@ fn walk(
                 sha256: hash(&bytes),
                 len: bytes.len() as u64,
                 bytes: with_bytes.then_some(bytes),
+                owner_execute,
             };
             let dest = if generated {
                 &mut snapshot.generated
@@ -474,7 +493,14 @@ pub fn materialize(snapshot: &InputSnapshot, dest: &Path) -> Result<(), CaptureE
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|_| CaptureError::Io { path: path.clone() })?;
         }
-        std::fs::write(target, bytes).map_err(|_| CaptureError::Io { path: path.clone() })?;
+        std::fs::write(&target, bytes).map_err(|_| CaptureError::Io { path: path.clone() })?;
+        #[cfg(unix)]
+        if record.owner_execute && snapshot.selected_roots.contains(path) {
+            use std::os::unix::fs::PermissionsExt;
+            // The private copy receives ordinary owner permissions only.
+            std::fs::set_permissions(target, std::fs::Permissions::from_mode(0o700))
+                .map_err(|_| CaptureError::Io { path: path.clone() })?;
+        }
     }
     Ok(())
 }

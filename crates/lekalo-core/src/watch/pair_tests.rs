@@ -12,6 +12,7 @@ fn records(prefix: &str, count: usize) -> BTreeMap<String, FileRecord> {
                     sha256: format!("sha256:{}", crate::digest::sha256_hex(&bytes)),
                     len: bytes.len() as u64,
                     bytes: Some(bytes),
+                    owner_execute: false,
                 },
             )
         })

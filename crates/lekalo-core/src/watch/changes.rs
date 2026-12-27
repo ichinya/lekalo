@@ -110,7 +110,7 @@ fn diff_class(
     for (path, old) in previous {
         match current.get(path) {
             Some(new) => {
-                if new.sha256 != old.sha256 {
+                if new.sha256 != old.sha256 || new.owner_execute != old.owner_execute {
                     rows.push(ChangeRow {
                         path: path.clone(),
                         kind: ChangeKind::Modified,
@@ -201,6 +201,7 @@ mod tests {
             sha256: format!("sha256:{digest}"),
             len: 1,
             bytes: None,
+            owner_execute: false,
         }
     }
 
