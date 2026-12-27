@@ -1,18 +1,13 @@
-use crate::{fixtures, schema_names};
-use lekalo_contract_gates::{read_json, repository, Contracts, Result};
+use crate::{canonical, fixtures, schema_names};
+use lekalo_contract_gates::{read_json, repository, unique_json, Contracts, Result};
 use serde_json::{json, Value};
 use std::fs;
 
 fn canonical_fixture(schemas: &Contracts, schema: &str, path: &str) -> Result<Value> {
     let source = fs::read_to_string(repository().join(path))?;
-    let mut document: Value = serde_json::from_str(&source)?;
+    let document = unique_json::parse(&source).map_err(|error| format!("{path}: {error}"))?;
     schemas.validate(schema, &document)?;
-    document.sort_all_objects();
-    assert_eq!(
-        document.to_string(),
-        source.trim(),
-        "noncanonical fixture: {path}"
-    );
+    assert_canonical(&source, &document, path);
     Ok(document)
 }
 
@@ -117,5 +112,225 @@ pub fn introspection() -> Result<Value> {
     Ok(json!({
         "ok": true, "validator": "boon", "driftPairs": drift_pairs.len(),
         "normalizedCatalogs": catalogs.len(), "invalidVectors": refusals.len(), "validGoldens": goldens.len(),
+    }))
+}
+
+fn assert_canonical(source: &str, document: &Value, path: &str) {
+    assert_eq!(
+        canonical(document),
+        source.trim(),
+        "noncanonical fixture: {path}"
+    );
+}
+
+pub fn engine() -> Result<Value> {
+    let schemas = schema_names(&[
+        ("engine", "storage-engine.schema.v0.4.0.json"),
+        ("observation", "storage-observation.schema.v0.4.0.json"),
+        ("plan", "storage-migration-plan.schema.v0.4.0.json"),
+    ])?;
+    let root = "tests/fixtures/storage-engine";
+    let goldens = fixtures(&format!("{root}/valid"))?;
+    assert!(!goldens.is_empty(), "missing engine goldens");
+    for name in &goldens {
+        canonical_fixture(&schemas, "engine", &format!("{root}/valid/{name}"))?;
+    }
+
+    let observations = ["observed.json", "observed-drifted.json"];
+    for name in observations {
+        canonical_fixture(
+            &schemas,
+            "observation",
+            &format!("{root}/introspection/{name}"),
+        )?;
+    }
+
+    let runtimes = repository().join(root).join("runtimes");
+    let runtime = fs::read_to_string(runtimes.join("node.json"))?;
+    for name in ["php.json", "go.json"] {
+        assert_eq!(
+            runtime,
+            fs::read_to_string(runtimes.join(name))?,
+            "{name} runtime golden differs"
+        );
+    }
+    assert_canonical(
+        &runtime,
+        &unique_json::parse(&runtime)?,
+        "storage-engine runtime",
+    );
+
+    let plans = fixtures(&format!("{root}/plans"))?
+        .into_iter()
+        .filter(|name| name.ends_with(".json"))
+        .collect::<Vec<_>>();
+    assert!(!plans.is_empty(), "missing engine plan goldens");
+    for name in &plans {
+        canonical_fixture(&schemas, "plan", &format!("{root}/plans/{name}"))?;
+    }
+
+    let invalid = format!("{root}/invalid");
+    let refusals = refusal_names(&invalid)?;
+    for name in &refusals {
+        let document = read_json(&format!("{invalid}/{name}"))?;
+        let expected = read_json(&format!(
+            "{invalid}/{}.expect.json",
+            name.strip_suffix(".json").unwrap()
+        ))?;
+        assert_eq!(expected["rule"], "schema", "{name}");
+        let schema = if name.starts_with("introspection-") {
+            "observation"
+        } else if name.starts_with("plan-") {
+            "plan"
+        } else {
+            "engine"
+        };
+        let details = schemas.rejection_details(schema, &document)?;
+        let has_signal = details["errors"].as_array().unwrap().iter().any(|error| {
+            let rule = error["keywordLocation"].as_str().unwrap_or_default();
+            let path = error["instanceLocation"].as_str().unwrap_or_default();
+            match expected["detail"].as_str() {
+                Some("unknown-field") => rule.ends_with("/additionalProperty"),
+                Some("mode-not-checked") => {
+                    (rule.ends_with("/const") || rule.ends_with("/enum")) && path.ends_with("/mode")
+                }
+                Some("unknown-step-kind") => rule.ends_with("/enum") && path.contains("/kind"),
+                _ => false,
+            }
+        });
+        assert!(
+            has_signal,
+            "incorrect rejection for {name}: expected {expected}, got {details}"
+        );
+    }
+
+    Ok(json!({
+        "ok": true, "validator": "boon", "validGoldens": goldens.len(),
+        "evidenceGoldens": observations.len(), "planGoldens": plans.len(), "invalidVectors": refusals.len(),
+    }))
+}
+
+// These refusals rely on the typed normalizer, which resolves domain references
+// and verifies aggregate, engine, and mapping rules.
+const PROJECTION_SEMANTIC_DETAILS: &[&str] = &[
+    "storage-type",
+    "type-params",
+    "decimal-scale-above-precision",
+    "default-sequence-unresolved",
+    "default-type-mismatch",
+    "mapping-unsupported",
+    "unknown-check-column",
+    "unknown-index-predicate-column",
+    "duplicate-entity-key",
+    "duplicate-field",
+    "duplicate-namespace",
+    "duplicate-relation-id",
+    "foreign-key-forbidden",
+    "aggregate-both",
+    "aggregate-child-delete-behavior",
+    "aggregate-child-ownership",
+    "aggregate-owner-missing",
+    "aggregate-owner-not-root",
+    "column-collision",
+    "coverage-missing",
+    "detach-minimum",
+    "duplicate-table-name",
+    "external-aggregate",
+    "external-mapped",
+    "external-target-required",
+    "external-delete-behavior",
+    "entity-absent",
+    "entity-unmapped",
+    "foreign-key-required",
+    "join-entity-unmapped",
+    "join-kind",
+    "join-materialization-missing",
+    "join-unknown-relation",
+    "migration-history-rejected",
+    "min-above-max",
+    "one-to-many-max",
+    "one-to-one-max",
+    "optional-reference-delete",
+    "optional-reference-min",
+    "polymorphic-kind",
+    "polymorphic-materialization-missing",
+    "polymorphic-owner-unmapped",
+    "unknown-index-column",
+    "unknown-primary-key",
+    "sequence-unsupported",
+    "prefix-required",
+    "prefix-on-non-textual",
+    "prefix-shape",
+    "descending-shape",
+    "descending-arity",
+    "fulltext-unique",
+    "fulltext-textual-only",
+    "collation-charset-mismatch",
+    "collation-without-charset",
+];
+
+pub fn projection() -> Result<Value> {
+    let schemas = schema_names(&[("projection", "storage-projection.schema.v0.4.0.json")])?;
+    let root = "tests/fixtures/storage-projection";
+    let goldens = fixtures(&format!("{root}/valid"))?;
+    assert!(!goldens.is_empty(), "missing projection goldens");
+    for name in &goldens {
+        canonical_fixture(&schemas, "projection", &format!("{root}/valid/{name}"))?;
+    }
+
+    let diffs = fixtures(&format!("{root}/diff"))?;
+    assert!(!diffs.is_empty(), "missing projection diff vectors");
+    for name in &diffs {
+        // The Rust suite tests how projection diff collapses array permutations.
+        let document = read_json(&format!("{root}/diff/{name}"))?;
+        schemas.validate("projection", &document)?;
+    }
+
+    let derived = fixtures(&format!("{root}/derived"))?;
+    assert_eq!(
+        derived.len(),
+        4,
+        "all four derived projection goldens are required"
+    );
+    for name in &derived {
+        let path = format!("{root}/derived/{name}");
+        let source = fs::read_to_string(repository().join(&path))?;
+        let document = unique_json::parse(&source)?;
+        assert_canonical(&source, &document, &path);
+    }
+
+    let invalid = format!("{root}/invalid");
+    let refusals = refusal_names(&invalid)?;
+    for name in &refusals {
+        let source = fs::read_to_string(repository().join(format!("{invalid}/{name}")))?;
+        let expected = read_json(&format!(
+            "{invalid}/{}.expect.json",
+            name.strip_suffix(".json").unwrap()
+        ))?;
+        let parsed = unique_json::parse(&source);
+        if expected["rule"] == "raw-duplicate-key" {
+            let error = parsed.expect_err("the invalid vector must contain a duplicate key");
+            assert!(
+                error.to_string().contains("duplicate object key"),
+                "{name}: {error}"
+            );
+            // Check that a duplicate key is the only parsing defect.
+            serde_json::from_str::<Value>(&source)?;
+            continue;
+        }
+        let document = parsed.map_err(|error| format!("{name}: {error}"))?;
+        let accepted = schemas.validate("projection", &document).is_ok();
+        assert!(
+            !accepted
+                || expected["detail"]
+                    .as_str()
+                    .is_some_and(|detail| PROJECTION_SEMANTIC_DETAILS.contains(&detail)),
+            "schema unexpectedly accepted {name}: {expected}"
+        );
+    }
+
+    Ok(json!({
+        "ok": true, "validator": "boon", "validGoldens": goldens.len(),
+        "derivedGoldens": derived.len(), "diffVectors": diffs.len(), "invalidVectors": refusals.len(),
     }))
 }

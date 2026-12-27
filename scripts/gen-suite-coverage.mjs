@@ -479,7 +479,7 @@ const testWitness = {
   "storage-engine.drift-invalid": [["crates/lekalo-core/tests", "invalid drift asserts the rule"]],
   "storage-engine.export-limit": [["crates/lekalo-core/tests", "over-limit export asserts the rule"]],
   "storage-engine.extension-unsupported": [["crates/lekalo-core/tests", "unsupported extension asserts the rule"]],
-  "storage-engine.input-invalid": [["scripts/test-storage-engine-contracts.mjs", "invalid input vectors"]],
+  "storage-engine.input-invalid": [["scripts/contracts/foundation_storage.rs", "invalid input vectors"]],
   "storage-engine.introspection-invalid": [["crates/lekalo-core/tests", "invalid introspection asserts the rule"]],
   "storage-engine.lifecycle-invalid": [["crates/lekalo-core/tests", "invalid lifecycle asserts the rule"]],
   "storage-engine.mapping-invalid": [["crates/lekalo-core/tests", "invalid mapping asserts the rule"]],

@@ -74,6 +74,8 @@ fn run() -> Result<Value> {
             "format-portability" => foundation_format::portability(),
             "model" => foundation_model::verify(),
             "scenario" => foundation_scenario::verify(),
+            "storage-engine" => foundation_storage::engine(),
+            "storage-projection" => foundation_storage::projection(),
             "storage-engine-profile" => foundation_storage::engine_profile(),
             "storage-introspection" => foundation_storage::introspection(),
             "discovery" => foundation_discovery::verify(),
@@ -91,7 +93,7 @@ fn run() -> Result<Value> {
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|error-contracts|",
             "format-contracts|format-cli|format-portability|model|scenario|storage-engine-profile|",
-            "storage-introspection|discovery|domain-workspace|",
+            "storage-introspection|storage-engine|storage-projection|discovery|domain-workspace|",
             "lock|lock-schema|discovery-schema [--check|--write]",
         )
         .into()),

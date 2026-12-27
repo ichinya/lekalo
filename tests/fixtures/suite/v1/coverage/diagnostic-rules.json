@@ -4602,7 +4602,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-storage-engine-contracts.mjs",
+          "gate": "scripts/contracts/foundation_storage.rs",
           "note": "invalid input vectors"
         }
       ]
