@@ -168,11 +168,11 @@ subprocess configurations require their own qualification.
 
 Provision dependencies explicitly before planning, in a dedicated tool store.
 Execution does not run npm or use workspace node_modules. Inspect the locked
-package list and complete installation first. From the matching Lekalo source
-snapshot, create a catalog of the already installed physical tool tree:
+package list and complete installation first. The pinned TypeScript package
+provides the catalog writer for the physical tool tree.
 
 ~~~sh
-node scripts/create-node-tool-catalog.mjs /physical/tool-store/node_modules > controls/native-tools.json
+cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- lekalo-typescript scripts/create-node-tool-catalog.mjs /physical/tool-store/node_modules > controls/native-tools.json
 ~~~
 
 The helper only reads bytes and emits JSON. The production host independently
