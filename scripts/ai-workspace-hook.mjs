@@ -80,7 +80,7 @@ const sha256Ref = (buffer) => `sha256:${sha256Hex(buffer)}`;
 // The canonical byte form of an envelope: every object serialized
 // with recursively lexicographically sorted member names (see the
 // contract description). Must stay in exact agreement with
-// scripts/test-ai-workspace-contracts.mjs.
+// the independent foundation-contract-gates ai-workspace-contracts check.
 const canonicalize = (value) => {
   if (Array.isArray(value)) return `[${value.map(canonicalize).join(",")}]`;
   if (value && typeof value === "object") {

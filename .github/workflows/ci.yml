@@ -209,22 +209,20 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- run-history-contracts
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- native-gate-contracts
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- search-contracts
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-workspace-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- ai-workspace-contracts
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- provider --require-binary
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-gate --check
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-boundaries --check
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-mcp-union.mjs
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- explain --schema-only
       - name: Run contract checkers and suites
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions -- --base HEAD^
           cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-registry-union
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions --test contract_versions
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-rust-tests
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contracts-cli --test contracts_handoff
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-workspace-hook.mjs
+          node scripts/test-ai-workspace-hook.mjs
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check
           cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check --test authority_cli
           ./target/debug/privacy-contract-check

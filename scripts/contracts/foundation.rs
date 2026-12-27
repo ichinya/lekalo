@@ -2,6 +2,7 @@ mod binding_assessment_fixture;
 mod explain_catalog;
 mod external_runtime_fixture;
 mod foundation_adapter;
+mod foundation_ai_workspace;
 mod foundation_artifacts;
 mod foundation_attachments;
 mod foundation_authorization;
@@ -122,6 +123,7 @@ fn canonical(value: &Value) -> String {
 fn run(args: &[String]) -> Result<Value> {
     match args {
         [gate] => match gate.as_str() {
+            "ai-workspace-contracts" => foundation_ai_workspace::verify(&env::current_dir()?),
             "context" => foundation_context::verify(),
             "context-budget" => foundation_context_budget::verify(&env::current_dir()?),
             "graph" => foundation_graph::verify(false),
@@ -222,7 +224,7 @@ fn run(args: &[String]) -> Result<Value> {
         }
         _ => Err(concat!(
             "Usage: foundation-contract-gates diagnostics|explain [--schema-only]|explain-catalog [--check|--write]|external-runtime [--windows-launch]|validation|cache|adapter-manifest|",
-            "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
+            "artifact-manifest|ai-workspace-contracts|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-atomic|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|openapi|orchestration|bindings|binding-assessment|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|ci-report-smoke REPORT_DIRECTORY|client-sdk|transport|classification|classification-cli|domain-workspace|",
             "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|task-links-contracts [--schema-only]|temporal-decisions|privacy-checker|privacy-documents|privacy-evidence|privacy-policy-matrices|privacy-evaluator-parity|privacy-runtime|privacy-leak-corpus|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",

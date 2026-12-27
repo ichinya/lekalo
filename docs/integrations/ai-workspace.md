@@ -255,7 +255,7 @@ seam with an opt-in adapter script:
   identity `dev.lekalo.ai-workspace-event@0.6.3`). Per
   [`docs/versioning.md`](../versioning.md) the contract takes the product
   version of this change; validated by
-  `node scripts/test-ai-workspace-contracts.mjs`.
+  `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- ai-workspace-contracts`.
 - A reviewed routing manifest (operator input; committed example:
   `tests/fixtures/ai-workspace/routing-manifest.json`) declaring the
   approved public artifacts, the role routes, and each role's
@@ -382,7 +382,7 @@ exactly the committed gates (no overstated test names):
 | B2 committed schemas win | Digest binding to public revision; DB bytes never a schema source | hook gate exact-byte read: the group-scoped read must equal the committed bytes by sha256 (a divergent share fails the gate); the DB itself is never read as a schema source |
 | B3 opt-in sharing | Config-before-init; sentinel files stay unshared | hook gate sentinel test (config-first registration; README/package/private sentinels invisible) |
 | B4 no project-wide access | Forced-off env flags; wrong-group and single-project denials; project-wide tools confined to shares | hook gate: wrong-group read denied, single-project read denied, tree/grep confined with positive controls, write tool refuses, hostile inherited flags refuse the send |
-| B5 no private identity out | Closed envelope schema; closed result; leak probes over every public channel, including failure paths | hook gate probes + `test-ai-workspace-contracts.mjs` |
+| B5 no private identity out | Closed envelope schema; closed result; leak probes over every public channel, including failure paths | hook gate probes and `foundation-contract-gates -- ai-workspace-contracts` |
 | B6 CodeGraph provenance | Provenance wrapper; stale/refused evidence states | benchmark protocol (asserted staleness + revocation gates) + doc rules |
 
 The leak-probe discipline follows the #118 pattern
@@ -441,7 +441,7 @@ Pass the pinned upstream executable and use a private output directory under ign
 
 - Envelope contract: `contracts/ai-workspace-event.schema.v0.6.3.json`
 - Hook: `scripts/ai-workspace-hook.mjs`; gates:
-  `scripts/test-ai-workspace-contracts.mjs` (CI),
+  `foundation-contract-gates -- ai-workspace-contracts` (CI),
   `scripts/test-ai-workspace-hook.mjs` (requires pinned upstream binary),
   `scripts/benchmark-ai-workspace-context.mjs` (manual, pinned)
 - Privacy runtime the exporter must eventually route through:

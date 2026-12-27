@@ -4,8 +4,8 @@
  * boundaries against the pinned upstream binary
  * (lee-to/ai-workspace@8fdf818fee757d24e723d657fc5d38614995e557,
  * package 1.5.0) over isolated temporary databases and synthetic
- * role-role fixtures. Dependency-free; requires the upstream binary
- * (AI_WORKSPACE_BIN or --upstream); run from the repo root.
+ * role-role fixtures. Run from the repo root with Cargo available.
+ * The full proof requires the upstream binary (AI_WORKSPACE_BIN or --upstream).
  *
  * The binary is intentionally NOT built or downloaded by this gate:
  * CI runs the dependency-free phases (AI_WORKSPACE_BIN unset and
@@ -14,7 +14,7 @@
  * checkout built (cargo build) runs the full proof locally.
  *
  * Phases:
- *   A. contracts gate re-run (dependency-free, always).
+ *   A. Rust contracts gate (always).
  *   B. optionality (dependency-free): the hook reports disabled /
  *      unavailable accurately with no upstream, no network, and no
  *      Lekalo state change; the binary probe with a fake executable
@@ -41,7 +41,6 @@ import assert from "node:assert/strict";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOOK = join(REPO_ROOT, "scripts", "ai-workspace-hook.mjs");
-const CONTRACTS_GATE = join(REPO_ROOT, "scripts", "test-ai-workspace-contracts.mjs");
 const MANIFEST = join(REPO_ROOT, "tests", "fixtures", "ai-workspace", "routing-manifest.json");
 const PROTOCOL_SCHEMA = "contracts/target-protocol.schema.v0.3.2.json";
 
@@ -197,11 +196,12 @@ const tempRoot = () => {
 
 try {
   // ------------------------------------------------------------------
-  // Phase A: contracts gate (dependency-free; always runs).
+  // Phase A: verify the event wire contract.
   // ------------------------------------------------------------------
-  const contracts = run(process.execPath, [CONTRACTS_GATE], {
-    env: { ...process.env, NODE_PATH: process.env.LEKALO_AJV_NODE_PATH ?? process.env.NODE_PATH ?? "" },
-  });
+  const contracts = run("cargo", [
+    "run", "--quiet", "--manifest-path", "scripts/contracts/Cargo.toml", "--locked",
+    "--bin", "foundation-contract-gates", "--", "ai-workspace-contracts",
+  ]);
   assert.equal(contracts.status, 0, `contracts gate failed: ${contracts.stderr.slice(0, 600)}`);
 
   // ------------------------------------------------------------------
