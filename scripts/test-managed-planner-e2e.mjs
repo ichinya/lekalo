@@ -15,8 +15,10 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { root, version } from './gen-managed-contracts.mjs';
+import { fileURLToPath } from 'node:url';
 
+const root = fileURLToPath(new URL('../', import.meta.url));
+const version = '0.8.0';
 const execFileAsync = promisify(execFile);
 const sha256 = (bytes) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 // The in-lane coverage pin is the canonical digest: key-sorted compact JSON.

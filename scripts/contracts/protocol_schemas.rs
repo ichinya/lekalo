@@ -14,6 +14,8 @@ mod framework_lift_schemas;
 mod framework_lift_tokens_gate;
 mod framework_lift_v11_gate;
 mod lint_schemas;
+mod managed_gate;
+mod managed_schemas;
 mod metrics_schemas;
 mod module_api_fixtures;
 mod protocol_native;
@@ -188,6 +190,10 @@ fn run() -> Result<Option<Value>> {
         "framework-lift-v11-gate" if check => return framework_lift_v11_gate::verify().map(Some),
         "framework-lift-gate" if check => {
             return framework_lift_gate::verify(&std::env::current_dir()?, "all").map(Some)
+        }
+        "managed" => return managed_schemas::generate(&std::env::current_dir()?, check).map(Some),
+        "managed-gate" if check => {
+            return managed_gate::verify(&std::env::current_dir()?).map(Some)
         }
         "module-api-fixtures" if !check => return module_api_fixtures::goldens().map(Some),
         "module-mapping-fixtures" if !check => return module_api_fixtures::mapping().map(Some),

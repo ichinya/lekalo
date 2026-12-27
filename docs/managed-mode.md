@@ -195,9 +195,17 @@ Missing evidence blocks a bound commit and cannot be bypassed by editing
 The lane adds seven closed families at `0.8.0` — `managed-ownership`,
 `managed-coverage`, `managed-generation-plan`, `managed-generation-record`,
 `managed-transaction`, `managed-rollback-plan`, `managed-equivalence` — and
-the `diagnostic-registry` union successor `0.8.0` (534 entries) with the
+the `diagnostic-registry` union successor `0.8.0` with the
 closed `managed.*` family `LEK-MGD-001..012`. Wire diagnostics remain
 `lekalo/diagnostic/v0.2.16`; predecessor producer pins are unchanged.
-Acceptance gates: `scripts/test-managed-contracts.mjs`,
-`scripts/test-managed-cli.mjs`, `scripts/test-managed-planner-e2e.mjs`, and
-the parity check `node scripts/gen-managed-contracts.mjs --check`.
+
+Check schema authoring and replay the managed admission vectors with the built
+CLI and pinned TypeScript renderer.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed --check
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed-gate --check
+```
+
+The custody and planner scenarios run through `scripts/test-managed-cli.mjs`
+and `scripts/test-managed-planner-e2e.mjs`.

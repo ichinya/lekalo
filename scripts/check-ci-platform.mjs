@@ -259,6 +259,13 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
     .replace('run: |\n          set -euo pipefail\n          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-provider-contracts.mjs',`run: ${command}`);
   }
+  if(gate.id==='build-test-043'){
+   const command=`${protocolSchemas} managed-gate --check`;
+   assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+   expected=expected
+    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/gen-managed-contracts.mjs --check',`${protocolSchemas} managed --check`)
+    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-managed-contracts.mjs',command);
+  }
   if(gate.id==='build-test-052'){
    const command=`${foundationContracts} classification-cli`;
    assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);

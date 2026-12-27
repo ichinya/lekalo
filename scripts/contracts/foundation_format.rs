@@ -1,5 +1,5 @@
 use crate::schema_names_at;
-use lekalo_contract_gates::diagnostic_registry::{entries, id, Registry};
+use lekalo_contract_gates::diagnostic_registry::{entries, id, verify_live_union, Registry};
 use lekalo_contract_gates::{
     capture_for, check_status, checkout_binary, read_json_at, repository, sha256, snapshot_files,
     Result,
@@ -7,7 +7,7 @@ use lekalo_contract_gates::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
@@ -129,42 +129,6 @@ pub fn portability() -> Result<Value> {
     )
 }
 
-fn live_registry(root: &Path) -> Result<()> {
-    let base = std::env::var("LEKALO_UNION_BASE").unwrap_or_default();
-    if base.starts_with('-') {
-        return Err(
-            "registry union guard: invalid LEKALO_UNION_BASE: expected a non-option ref".into(),
-        );
-    }
-    let mut command = if let Some(binary) =
-        std::env::var_os("LEKALO_REGISTRY_UNION_BIN").filter(|path| !path.is_empty())
-    {
-        Command::new(std::path::absolute(PathBuf::from(binary))?)
-    } else {
-        let mut cargo = Command::new("cargo");
-        cargo.args([
-            "run",
-            "--quiet",
-            "--locked",
-            "--manifest-path",
-            "scripts/ci/Cargo.toml",
-            "--bin",
-            "ci-registry-union",
-            "--",
-        ]);
-        cargo
-    };
-    if !base.is_empty() {
-        command.args(["--base", &base]);
-    }
-    let output = capture_for(
-        command.current_dir(root),
-        1024 * 1024,
-        Duration::from_secs(180),
-    )?;
-    check_status(&output, &["ci-registry-union"], 0)
-}
-
 const FORMAT_RULES: [(&str, &[&str]); 11] = [
     ("diff", &["denied"]),
     ("comments-loss", &["denied", "valid"]),
@@ -180,7 +144,7 @@ const FORMAT_RULES: [(&str, &[&str]); 11] = [
 ];
 
 pub fn contracts(root: &Path) -> Result<Value> {
-    live_registry(root)?;
+    verify_live_union(root)?;
     let schemas = schema_names_at(
         root,
         &[

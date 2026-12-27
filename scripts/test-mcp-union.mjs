@@ -14,7 +14,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const registryPath = "contracts/diagnostic-registry.v0.8.0.json";
 const registry = JSON.parse(readFileSync(join(root, registryPath), "utf8"));
 const scripts = ["test-mcp-contracts.mjs", "test-mcp-boundaries.mjs", "test-mcp-stdio.mjs", "test-mcp-host.mjs",
-  "test-adoption-contracts.mjs", "test-managed-contracts.mjs",
+  "test-adoption-contracts.mjs",
   "test-portability-contracts.mjs", "test-module-api-contracts.mjs", "test-task-links-contracts.mjs"];
 const families = ["format.", "adoption.", "managed.", "portability.", "tasklink.", "worklog-changelog.", "module-api.", "mcp."];
 const stage = mkdtempSync(join(tmpdir(), "lekalo-mcp-union-r7-"));
@@ -23,7 +23,7 @@ try {
   mkdirSync(join(stage, "scripts"));
   mkdirSync(join(stage, "scripts", "lib"), { recursive: true });
   mkdirSync(join(stage, "contracts"));
-  for (const script of [...scripts, "test-mcp-union.mjs", "registry-union.mjs", "gen-managed-contracts.mjs"]) {
+  for (const script of [...scripts, "test-mcp-union.mjs", "registry-union.mjs"]) {
     copyFileSync(join(root, "scripts", script), join(stage, "scripts", script));
   }
   copyFileSync(join(root, "scripts", "lib", "registry-union.mjs"), join(stage, "scripts", "lib", "registry-union.mjs"));
@@ -55,14 +55,18 @@ try {
   const target = resolve(root, process.env.CARGO_TARGET_DIR || "scripts/contracts/target");
   execFileSync("cargo", [
     "build", "--quiet", "--locked", "--manifest-path", "scripts/contracts/Cargo.toml",
-    "--bin", "foundation-contract-gates", "--target-dir", target,
+    "--bin", "foundation-contract-gates", "--bin", "protocol-schema-tool", "--target-dir", target,
   ], { cwd: root });
-  const foundation = join(target, "debug", process.platform === "win32" ? "foundation-contract-gates.exe" : "foundation-contract-gates");
+  const suffix = process.platform === "win32" ? ".exe" : "";
   const scriptGate = name => ({ name, command: process.execPath, args: [join(stage, "scripts", name)] });
   const gates = [...scripts.map(scriptGate), {
     name: "format-contracts",
-    command: foundation,
+    command: join(target, "debug", `foundation-contract-gates${suffix}`),
     args: ["format-contracts", "--root", stage],
+  }, {
+    name: "managed-contracts",
+    command: join(target, "debug", `protocol-schema-tool${suffix}`),
+    args: ["managed-gate", "--check"],
   }];
   const gateEnvironment = { ...process.env, LEKALO_REGISTRY_UNION_BIN: registryUnionBinary };
   checks += 1;

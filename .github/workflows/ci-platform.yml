@@ -423,8 +423,8 @@ jobs:
           LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/gen-managed-contracts.mjs --check
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-managed-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed-gate --check
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-managed-cli.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-managed-planner-e2e.mjs
       - name: Run the public metrics contract and live CLI gates (issue #102)

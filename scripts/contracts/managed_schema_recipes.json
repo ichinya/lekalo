@@ -1,0 +1,1582 @@
+{
+  "definitions": {
+    "adapter": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]*(/[A-Za-z0-9][A-Za-z0-9_.@-]*)*$",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "packageDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "protocol": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@-]+$",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "entry",
+        "packageDigest",
+        "protocol"
+      ],
+      "additionalProperties": false
+    },
+    "artifactRole": {
+      "enum": [
+        "custody",
+        "implementation",
+        "manifest",
+        "map",
+        "test"
+      ]
+    },
+    "assignment": {
+      "type": "object",
+      "properties": {
+        "module": {
+          "$ref": "#/$defs/moduleRef"
+        },
+        "mode": {
+          "enum": [
+            "observed",
+            "contracted",
+            "managed"
+          ]
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/targetAssignment"
+          },
+          "maxItems": 8,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "module",
+        "mode",
+        "targets"
+      ],
+      "additionalProperties": false
+    },
+    "deleteOp": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]*(/[A-Za-z0-9][A-Za-z0-9_.@-]*)*$",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "path",
+        "digest"
+      ],
+      "additionalProperties": false
+    },
+    "extension": {
+      "type": "object",
+      "properties": {
+        "symbol": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@-]+$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "binding": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@-]+$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "contractDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "symbol",
+        "binding",
+        "contractDigest"
+      ],
+      "additionalProperties": false
+    },
+    "extensionCheck": {
+      "type": "object",
+      "properties": {
+        "symbol": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@-]+$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "binding": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@-]+$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "contractDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "validated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "symbol",
+        "binding",
+        "contractDigest",
+        "validated"
+      ],
+      "additionalProperties": false
+    },
+    "moduleRef": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:/@-]+$",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "outputAction": {
+      "enum": [
+        "create",
+        "replace",
+        "delete",
+        "unchanged"
+      ]
+    },
+    "pendingOp": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]*(/[A-Za-z0-9][A-Za-z0-9_.@-]*)*$",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            {
+              "type": "string",
+              "const": ".lekalo/generated/manifests/ownership.json"
+            }
+          ]
+        },
+        "op": {
+          "enum": [
+            "publish",
+            "delete",
+            "restore"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "planOutput": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]*(/[A-Za-z0-9][A-Za-z0-9_.@-]*)*$",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "action": {
+          "$ref": "#/$defs/outputAction"
+        },
+        "role": {
+          "$ref": "#/$defs/artifactRole"
+        },
+        "ownerModule": {
+          "$ref": "#/$defs/moduleRef"
+        },
+        "ownerTarget": {
+          "$ref": "#/$defs/targetRef"
+        },
+        "beforeDigest": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "known"
+                },
+                "value": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "state",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "afterDigest": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "known"
+                },
+                "value": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "state",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "action",
+        "role",
+        "ownerModule",
+        "ownerTarget",
+        "beforeDigest",
+        "afterDigest"
+      ],
+      "additionalProperties": false
+    },
+    "recordOutput": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]*(/[A-Za-z0-9][A-Za-z0-9_.@-]*)*$",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "role": {
+          "$ref": "#/$defs/artifactRole"
+        },
+        "ownerModule": {
+          "$ref": "#/$defs/moduleRef"
+        },
+        "ownerTarget": {
+          "$ref": "#/$defs/targetRef"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "beforeRef": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "known"
+                },
+                "value": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "state",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "afterRef": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "known"
+                },
+                "value": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "state",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "role",
+        "ownerModule",
+        "ownerTarget",
+        "digest",
+        "beforeRef",
+        "afterRef"
+      ],
+      "additionalProperties": false
+    },
+    "reference": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@-]+$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@-]+$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "digest"
+      ],
+      "additionalProperties": false
+    },
+    "requirement": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@-]+$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "kind": {
+          "enum": [
+            "assertion",
+            "command",
+            "effect",
+            "entity",
+            "event",
+            "expression",
+            "invariant",
+            "job",
+            "policy",
+            "port",
+            "query",
+            "scenario",
+            "transaction"
+          ]
+        },
+        "support": {
+          "enum": [
+            "full",
+            "partial",
+            "unsupported",
+            "unknown"
+          ]
+        },
+        "witness": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "known"
+                },
+                "value": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "state",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+        },
+        "projection": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/@-]+$",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/@-]+$",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 64,
+          "minItems": 0
+        },
+        "sample": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "known"
+                },
+                "value": {
+                  "type": "object",
+                  "properties": {
+                    "input": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "maxProperties": 32
+                    },
+                    "output": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "maxProperties": 32
+                    }
+                  },
+                  "required": [
+                    "input",
+                    "output"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "state",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "absent"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "support",
+        "witness",
+        "projection",
+        "sample"
+      ],
+      "additionalProperties": false
+    },
+    "restoreOp": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]*(/[A-Za-z0-9][A-Za-z0-9_.@-]*)*$",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "path",
+        "digest",
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "scenarioExecution": {
+      "type": "object",
+      "properties": {
+        "scenario": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@-]+$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "observed": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "scenario",
+        "observed"
+      ],
+      "additionalProperties": false
+    },
+    "scenarioVerdict": {
+      "type": "object",
+      "properties": {
+        "scenario": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@-]+$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "verdict": {
+          "enum": [
+            "match",
+            "mismatch",
+            "unsupported"
+          ]
+        }
+      },
+      "required": [
+        "scenario",
+        "digest",
+        "verdict"
+      ],
+      "additionalProperties": false
+    },
+    "targetAssignment": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/targetRef"
+        },
+        "profileRef": {
+          "$ref": "#/$defs/reference"
+        },
+        "implementationRef": {
+          "$ref": "#/$defs/reference"
+        },
+        "generatedRoot": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]*(/[A-Za-z0-9][A-Za-z0-9_.@-]*)*$",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "extensions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/extension"
+          },
+          "maxItems": 64,
+          "minItems": 0
+        }
+      },
+      "required": [
+        "target",
+        "profileRef",
+        "implementationRef",
+        "generatedRoot",
+        "extensions"
+      ],
+      "additionalProperties": false
+    },
+    "targetRef": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:/@-]+$",
+      "minLength": 1,
+      "maxLength": 256
+    }
+  },
+  "shapes": {
+    "managed-ownership": {
+      "project": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.:/@-]+$",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "modules": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/assignment"
+        },
+        "maxItems": 64,
+        "minItems": 1
+      },
+      "inputs": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]*(/[A-Za-z0-9][A-Za-z0-9_.@-]*)*$",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "maxItems": 4095,
+        "minItems": 0,
+        "uniqueItems": true
+      }
+    },
+    "managed-coverage": {
+      "module": {
+        "$ref": "#/$defs/moduleRef"
+      },
+      "target": {
+        "$ref": "#/$defs/targetRef"
+      },
+      "recipe": {
+        "$ref": "#/$defs/reference"
+      },
+      "adapter": {
+        "$ref": "#/$defs/adapter"
+      },
+      "authority": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "known"
+              },
+              "value": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "pattern": "^sha256:[a-f0-9]{64}$"
+                  },
+                  "ir": {
+                    "type": "string",
+                    "pattern": "^sha256:[a-f0-9]{64}$"
+                  },
+                  "lock": {
+                    "type": "string",
+                    "pattern": "^sha256:[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "model",
+                  "ir",
+                  "lock"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "state",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "requirements": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/requirement"
+        },
+        "maxItems": 4096,
+        "minItems": 0
+      },
+      "extensions": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/extensionCheck"
+        },
+        "maxItems": 64,
+        "minItems": 0
+      },
+      "complete": {
+        "type": "boolean"
+      }
+    },
+    "managed-generation-plan": {
+      "action": {
+        "enum": [
+          "promotion",
+          "regeneration",
+          "upgrade"
+        ]
+      },
+      "modules": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/moduleRef"
+        },
+        "maxItems": 64,
+        "minItems": 1
+      },
+      "targets": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/targetRef"
+        },
+        "maxItems": 8,
+        "minItems": 1
+      },
+      "inputClosure": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]*(/[A-Za-z0-9][A-Za-z0-9_.@-]*)*$",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "path",
+            "digest"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 4096,
+        "minItems": 0
+      },
+      "beforeManifest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "known"
+              },
+              "value": {
+                "type": "object",
+                "properties": {
+                  "generationDigest": {
+                    "type": "string",
+                    "pattern": "^sha256:[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "generationDigest"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "state",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "coverageDigest": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      },
+      "extensions": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/extension"
+        },
+        "maxItems": 64,
+        "minItems": 0
+      },
+      "outputs": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/planOutput"
+        },
+        "maxItems": 8192,
+        "minItems": 1
+      },
+      "planDigest": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      }
+    },
+    "managed-generation-record": {
+      "planDigest": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      },
+      "generationDigest": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      },
+      "previousGeneration": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "known"
+              },
+              "value": {
+                "type": "object",
+                "properties": {
+                  "generationDigest": {
+                    "type": "string",
+                    "pattern": "^sha256:[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "generationDigest"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "state",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "inputClosure": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]*(/[A-Za-z0-9][A-Za-z0-9_.@-]*)*$",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    ".lekalo/managed-authority/model",
+                    ".lekalo/managed-authority/ir",
+                    ".lekalo/managed-authority/lock"
+                  ]
+                }
+              ]
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "path",
+            "digest"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 4096,
+        "minItems": 0
+      },
+      "outputs": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/recordOutput"
+        },
+        "maxItems": 8192,
+        "minItems": 1
+      },
+      "ownershipDigest": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      },
+      "lockPin": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "known"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "state",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "recordDigest": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      }
+    },
+    "managed-transaction": {
+      "transactionId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.:/@-]+$",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "state": {
+        "enum": [
+          "prepared",
+          "publishing",
+          "committed",
+          "restoring",
+          "recovered",
+          "abandoned"
+        ]
+      },
+      "action": {
+        "enum": [
+          "apply",
+          "rollback",
+          "resolve"
+        ]
+      },
+      "planDigest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "known"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "state",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "generationDigest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "known"
+              },
+              "value": {
+                "type": "object",
+                "properties": {
+                  "generationDigest": {
+                    "type": "string",
+                    "pattern": "^sha256:[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "generationDigest"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "state",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "beforeManifestDigest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "known"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "state",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "afterManifestDigest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "known"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "state",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "pending": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/pendingOp"
+        },
+        "maxItems": 8192,
+        "minItems": 0
+      },
+      "affectedFiles": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]*(/[A-Za-z0-9][A-Za-z0-9_.@-]*)*$",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "maxItems": 8192,
+        "minItems": 0
+      },
+      "conflict": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "known"
+              },
+              "value": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@-]*(/[A-Za-z0-9][A-Za-z0-9_.@-]*)*$",
+                        "minLength": 1,
+                        "maxLength": 512
+                      },
+                      {
+                        "type": "string",
+                        "const": ".lekalo/generated/manifests/ownership.json"
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.:/@-]+$",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "path",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "state",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "beforeDigest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "known"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "state",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "managed-rollback-plan": {
+      "currentGeneration": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "known"
+              },
+              "value": {
+                "type": "object",
+                "properties": {
+                  "generationDigest": {
+                    "type": "string",
+                    "pattern": "^sha256:[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "generationDigest"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "state",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "destinationGenerationDigest": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      },
+      "restore": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/restoreOp"
+        },
+        "maxItems": 8192,
+        "minItems": 0
+      },
+      "delete": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/deleteOp"
+        },
+        "maxItems": 8192,
+        "minItems": 0
+      },
+      "manifestDigest": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      },
+      "planDigest": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      }
+    },
+    "managed-equivalence": {
+      "module": {
+        "$ref": "#/$defs/moduleRef"
+      },
+      "target": {
+        "$ref": "#/$defs/targetRef"
+      },
+      "implementationDigest": {
+        "type": "string",
+        "pattern": "^sha256:[a-f0-9]{64}$"
+      },
+      "referenceDigest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "known"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^sha256:[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "state",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "scenarios": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/scenarioVerdict"
+        },
+        "maxItems": 4096,
+        "minItems": 1
+      },
+      "execution": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/scenarioExecution"
+        },
+        "maxItems": 4096,
+        "minItems": 1
+      },
+      "gaps": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@-]+$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "maxItems": 4096,
+        "minItems": 0
+      },
+      "verdict": {
+        "enum": [
+          "match",
+          "mismatch",
+          "incomplete"
+        ]
+      }
+    }
+  },
+  "rules": [
+    [
+      "input-invalid",
+      "invalid",
+      "The managed ownership, plan, history, or confirmation input is invalid."
+    ],
+    [
+      "version-unsupported",
+      "unsupported-version",
+      "The managed contract, recipe, or protocol version is not supported."
+    ],
+    [
+      "capability-gap",
+      "unsupported",
+      "A required generation or assertion semantic lacks qualified full support."
+    ],
+    [
+      "generated-drift",
+      "invalid",
+      "Recorded generated bytes were manually changed or are missing at apply preflight."
+    ],
+    [
+      "extension-unresolved",
+      "invalid",
+      "A required custom or foreign binding selection is missing, ambiguous, stale, or unvalidated."
+    ],
+    [
+      "plan-stale",
+      "invalid",
+      "A pinned input, lock, adapter, binding, or before-state differs from the reviewed plan."
+    ],
+    [
+      "artifact-coverage-incomplete",
+      "invalid",
+      "The output inventory is not a complete, owned, mapped manifest of the declared generated roots."
+    ],
+    [
+      "equivalence-failed",
+      "invalid",
+      "Qualified supported behavior differs on an independently checked assertion."
+    ],
+    [
+      "equivalence-incomplete",
+      "unsupported",
+      "Required oracle, scenario, or native equivalence evidence is missing, unsupported, or stale."
+    ],
+    [
+      "rollback-refused",
+      "invalid",
+      "The rollback destination is missing, forged, or incompatible with the current Model or generation."
+    ],
+    [
+      "recovery-required",
+      "invalid",
+      "An unresolved managed transaction must be reconciled before any further mutation."
+    ],
+    [
+      "ownership-denied",
+      "denied",
+      "The requested write is outside exact recorded generated ownership or protected bookkeeping."
+    ]
+  ]
+}

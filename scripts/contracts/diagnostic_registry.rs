@@ -1,7 +1,45 @@
-use crate::{read_json_at, repository, Result};
+use crate::{capture_for, check_status, read_json_at, repository, Result};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+pub fn verify_live_union(root: &Path) -> Result<()> {
+    let base = std::env::var("LEKALO_UNION_BASE").unwrap_or_default();
+    if base.starts_with('-') {
+        return Err(
+            "registry union guard: invalid LEKALO_UNION_BASE: expected a non-option ref".into(),
+        );
+    }
+    let mut command = if let Some(binary) =
+        std::env::var_os("LEKALO_REGISTRY_UNION_BIN").filter(|path| !path.is_empty())
+    {
+        Command::new(std::path::absolute(PathBuf::from(binary))?)
+    } else {
+        let mut cargo = Command::new("cargo");
+        cargo.args([
+            "run",
+            "--quiet",
+            "--locked",
+            "--manifest-path",
+            "scripts/ci/Cargo.toml",
+            "--bin",
+            "ci-registry-union",
+            "--",
+        ]);
+        cargo
+    };
+    if !base.is_empty() {
+        command.args(["--base", &base]);
+    }
+    let output = capture_for(
+        command.current_dir(root),
+        1024 * 1024,
+        Duration::from_secs(180),
+    )?;
+    check_status(&output, &["ci-registry-union"], 0)
+}
 
 pub struct Registry {
     pub predecessor: Value,

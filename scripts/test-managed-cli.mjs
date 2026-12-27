@@ -14,8 +14,10 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
-import { root, version } from './gen-managed-contracts.mjs';
+import { fileURLToPath } from 'node:url';
 
+const root = fileURLToPath(new URL('../', import.meta.url));
+const version = '0.8.0';
 const execFileAsync = promisify(execFile);
 const read = (path) => readFileSync(join(root, path), 'utf8');
 const wire = 'tests/fixtures/managed';
