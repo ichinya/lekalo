@@ -13,6 +13,7 @@ mod foundation_format_cli;
 mod foundation_lock;
 mod foundation_model;
 mod foundation_scenario;
+mod foundation_storage;
 
 use lekalo_contract_gates::{repository, Contracts, Result, SchemaResource};
 use serde_json::Value;
@@ -73,6 +74,8 @@ fn run() -> Result<Value> {
             "format-portability" => foundation_format::portability(),
             "model" => foundation_model::verify(),
             "scenario" => foundation_scenario::verify(),
+            "storage-engine-profile" => foundation_storage::engine_profile(),
+            "storage-introspection" => foundation_storage::introspection(),
             "discovery" => foundation_discovery::verify(),
             "domain-workspace" => foundation_domain::verify(),
             "lock" => foundation_lock::verify(),
@@ -87,7 +90,8 @@ fn run() -> Result<Value> {
         _ => Err(concat!(
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|error-contracts|",
-            "format-contracts|format-cli|format-portability|model|scenario|discovery|domain-workspace|",
+            "format-contracts|format-cli|format-portability|model|scenario|storage-engine-profile|",
+            "storage-introspection|discovery|domain-workspace|",
             "lock|lock-schema|discovery-schema [--check|--write]",
         )
         .into()),

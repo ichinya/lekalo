@@ -4674,7 +4674,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-storage-engine-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_storage.rs",
           "note": "invalid profile vectors"
         }
       ]
@@ -5250,7 +5250,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-target-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_attachments.rs",
           "note": "unsatisfied capability vectors"
         }
       ]
@@ -5262,7 +5262,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-target-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_attachments.rs",
           "note": "incompatible combination vectors"
         }
       ]
@@ -5274,7 +5274,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-target-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_attachments.rs",
           "note": "unknown component vectors"
         }
       ]
@@ -5286,7 +5286,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-target-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_attachments.rs",
           "note": "invalid document vectors"
         }
       ]
@@ -5298,7 +5298,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-target-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_attachments.rs",
           "note": "weakening inheritance vectors"
         }
       ]
@@ -5310,7 +5310,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-target-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_attachments.rs",
           "note": "invalid reference vectors"
         }
       ]
