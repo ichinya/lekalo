@@ -89,7 +89,7 @@ fn refuse(schemas: &Contracts, schema: &str, baseline: &Value, pointer: &str, va
 }
 
 fn test_port(schemas: &Contracts) -> Result<usize> {
-    let port = read_json("tests/fixtures/orchestration/project/lekalo/test-port.json")?;
+    let port = read_json(&format!("{ROOT}/test-port.json"))?;
     schemas.validate("port", &port)?;
     let controls = [
         ("/extra", json!(1)),

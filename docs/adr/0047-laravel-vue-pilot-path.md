@@ -23,15 +23,14 @@ Laravel-shaped?
    storage bindings (contracted mode) → HTTP/OpenAPI projection →
    generated/checked TypeScript client → maintained Vue screen →
    Mago/Laratesto/native gates. The roadmap states this; the tutorial
-   walks it; `scripts/test-pilot-laravel-vue.mjs` proves the whole
-   path in one command over the existing harnesses.
+   walks it. The Laravel package runs the pilot checks on its pinned
+   Lekalo host. [Pilot gate](https://github.com/ichinya/lekalo-php-laravel/blob/main/host-tests/scripts/test-pilot-laravel-vue.mjs)
 2. **The Node implementation stays, as the observed baseline.** Its
    event envelope, integration protocol (`lekalo.target/v1@0.3.2`),
    OpenAPI documents, and behavior rows are digest-pinned under
    `tests/fixtures/pilot/observed-baseline/` and re-verified against
-   live bytes by `scripts/test-observed-baseline.mjs`. It remains the
-   control implementation for equivalence; it defines no new backend's
-   architecture.
+   live bytes by the Laravel pilot's observed-baseline check. The
+   pinned Node implementation is the control for equivalence.
 3. **Model neutrality is a gate, not prose.** The planner model
    surfaces are scanned against a closed forbidden vocabulary
    (frameworks, languages, runtimes, package managers, storage
