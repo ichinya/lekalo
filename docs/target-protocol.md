@@ -331,8 +331,12 @@ first use with Cargo in offline mode. The fixture lockfile pins dependencies
 already used by the root workspace. Keep both lockfiles in sync when updating
 those crates.
 
-The filesystem boundary suite runs without Node.js. The separate Unix
-interpreter test exercises Node startup and loading a copied module.
+The filesystem boundary, containment and Unix transport suites run without
+Node.js. The containment tests package the native probe with its own manifest.
+The Unix transport tests build their probe before starting the watchdog and
+check that a surviving descendant would leave a detectable marker.
+The separate Unix interpreter test exercises Node startup, loading a copied
+scanner module and returning the request ID over stdin/stdout.
 The PHP adapter and native tutorial have separate checks and explicit
 execution limits.
 

@@ -1567,7 +1567,7 @@ mod tests {
         let command = transport::AdapterCommand {
             program: "node".into(),
             args: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../tests/fixtures/adapter-security/adapter.mjs")
+                .join("../../tests/fixtures/bindings/ts-scanner.mjs")
                 .to_string_lossy()
                 .into_owned()],
         };
@@ -1589,6 +1589,9 @@ mod tests {
         );
         let response: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
         assert_eq!(response["operation"], "describe");
+        let request: serde_json::Value = serde_json::from_slice(request).unwrap();
+        assert_eq!(response["request_id"], request["request_id"]);
+        assert_eq!(response["status"], "ok");
     }
 
     #[cfg(unix)]
