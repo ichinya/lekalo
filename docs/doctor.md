@@ -191,7 +191,8 @@ lekalo readiness --phase generate
 # readiness generate blocked : 13 checks (10 ok, 2 degraded, 1 blocked)
 ```
 
-The wire is pinned by the golden fixtures under
-`tests/fixtures/doctor/` and validated by
-`scripts/test-doctor-contracts.mjs` (schema, closed invariants,
-preserved-registry-id cross-check) on Node 18 and 24 in CI.
+The golden fixtures under `tests/fixtures/doctor/` pin the wire contract.
+The independent CI gate checks schemas with Boon, verifies semantic
+invariants, and checks preserved diagnostic IDs against their registry.
+Run it with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- doctor`.

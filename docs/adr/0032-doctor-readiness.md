@@ -142,8 +142,9 @@ Windows/Linux/macOS path and tool diagnostics.
   description. The load pipeline owns home creation.
 - The doctor document is a new independent contract family; it is
   validated by the Rust suite, the pinned golden fixtures under
-  `tests/fixtures/doctor/`, and the `scripts/test-doctor-contracts.mjs`
-  Node gate (schema, closed invariants, preserved-registry-id
-  cross-check) on Node 18 and 24 in CI.
+  `tests/fixtures/doctor/`, and the independent Boon gate in CI.
+  The gate checks schemas, semantic invariants, and preserved
+  diagnostic IDs against their registry. Run it with
+  `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- doctor`.
 - The check vocabulary, reasons, recipes, and notes are closed; adding
   one is a doctor contract version change, not a free-form extension.
