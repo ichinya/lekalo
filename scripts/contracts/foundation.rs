@@ -14,6 +14,7 @@ mod foundation_effects;
 mod foundation_errors;
 mod foundation_format;
 mod foundation_format_cli;
+mod foundation_graph;
 mod foundation_impact;
 mod foundation_lock;
 mod foundation_model;
@@ -73,6 +74,7 @@ fn run() -> Result<Value> {
     match args.as_slice() {
         [gate] => match gate.as_str() {
             "context" => foundation_context::verify(),
+            "graph" => foundation_graph::verify(false),
             "impact" => foundation_impact::verify(),
             "diagnostics" => foundation_diagnostics::diagnostics(),
             "validation" => foundation_diagnostics::validation(),
@@ -106,6 +108,7 @@ fn run() -> Result<Value> {
             "lock-schema" => foundation_lock::schema_vectors(),
             _ => Err(format!("Unknown foundation contract gate: {gate}").into()),
         },
+        [gate, flag] if gate == "graph" && flag == "--require-binary" => foundation_graph::verify(true),
         [gate, flag]
             if gate == "discovery-schema" && matches!(flag.as_str(), "--check" | "--write") =>
         {
@@ -116,7 +119,7 @@ fn run() -> Result<Value> {
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|error-contracts|",
             "format-contracts|format-cli|format-portability|model|scenario|observed|bindings|nfr|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-engine|storage-projection|discovery|doctor|ci-report|classification|domain-workspace|",
-            "lock|lock-schema|discovery-schema [--check|--write]",
+            "lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),
     }

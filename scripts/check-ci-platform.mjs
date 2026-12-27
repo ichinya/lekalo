@@ -200,6 +200,10 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-evidence-contracts.mjs',`${traceContracts} evidence`)
    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-assessment-contracts.mjs',`${traceContracts} assessment`);
+  if(gate.id==='build-test-023')expected=expected
+   .replace(/        # The Ajv job[\s\S]*?        run:/,
+    '        # Re-export the owning fixtures twice and compare canonical bytes\n        # with their checked-in goldens.\n        run:')
+   .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-graph-contracts.mjs --require-binary',`${foundationContracts} graph --require-binary`);
   if(gate.id==='build-test-033')expected=expected
    .replace('node scripts/gen-framework-lift-v11.mjs --check',`${protocolSchemas} framework-lift-v11 --check`);
   if(gate.id==='build-test-038'){
@@ -345,7 +349,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${foundationContracts} error-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-error-contracts.mjs')
      .replace(`${foundationContracts} lock-schema`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-lockfile-ajv.mjs')
      .replace(`${foundationContracts} lock\n`,'node scripts/test-lockfile-contracts.mjs\n');
-    for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache','authorization','target-profile','implementation','scenario','storage-engine-profile','storage-introspection','storage-engine','storage-projection','context','impact','requirements','doctor','ci-report','nfr','observed','bindings','classification']){
+    for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache','authorization','target-profile','implementation','scenario','storage-engine-profile','storage-introspection','storage-engine','storage-projection','context','impact','requirements','doctor','ci-report','nfr','observed','bindings','classification','graph']){
      const script=gate==='diagnostics'?'diagnostic':gate;
      raw=raw.replace(`${foundationContracts} ${gate}`,`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${script}-contracts.mjs`);
     }

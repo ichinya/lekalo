@@ -269,14 +269,9 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- evidence
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- assessment --require-binary
       - name: Run the graph contract gate against the live binary (issue #52)
-        # The Ajv job validates golden self-consistency without a build;
-        # here the built CLI re-exports every pinned golden's owning
-        # fixture and byte-compares the canonical rendering against the
-        # pinned bytes, so a stale-but-schema-valid golden fails the Node
-        # gate at the same commit the Rust golden tests would catch it.
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
-        run: NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-graph-contracts.mjs --require-binary
+        # Re-export the owning fixtures twice and compare canonical bytes
+        # with their checked-in goldens.
+        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- graph --require-binary
       - name: Run the CI report smoke and gate (issue #103)
         # Dogfood the closed report surface on every OS: validate over a
         # fixture with all four report formats, the blocked readiness

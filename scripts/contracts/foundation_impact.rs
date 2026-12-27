@@ -1,36 +1,12 @@
-use crate::{fixtures, schema_names};
+use crate::{
+    fixtures,
+    foundation_graph::{NODE_KINDS, RELATIONS},
+    schema_names,
+};
 use lekalo_contract_gates::{read_json, sha256, Result};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
-const NODE_KINDS: &[&str] = &[
-    "project",
-    "module",
-    "type",
-    "entity",
-    "operation",
-    "policy",
-    "event",
-    "effect",
-    "endpoint",
-    "scenario",
-    "target-binding",
-    "requirement",
-];
-const RELATION_KINDS: &[&str] = &[
-    "requires",
-    "references",
-    "accepts",
-    "returns",
-    "reads",
-    "writes",
-    "emits",
-    "authorizes",
-    "exposes",
-    "implements",
-    "verifies",
-    "derived_from",
-];
 const RISK_DIMENSIONS: &[&str] = &[
     "public_contract",
     "migration_data",
@@ -240,7 +216,7 @@ fn verify_golden(name: &str, impact: &Value) -> Result<usize> {
         assert!(
             relations
                 .iter()
-                .all(|relation| RELATION_KINDS.contains(&text(relation))),
+                .all(|relation| RELATIONS.contains(&text(relation))),
             "{name}: unknown path relation"
         );
         assert!(
