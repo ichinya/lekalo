@@ -5,6 +5,7 @@ mod foundation_diagnostics;
 mod foundation_discovery;
 mod foundation_domain;
 mod foundation_effects;
+mod foundation_format;
 mod foundation_lock;
 mod foundation_model;
 
@@ -58,6 +59,8 @@ fn run() -> Result<Value> {
             "adapter-manifest" => foundation_adapter::verify(),
             "artifact-manifest" => foundation_artifacts::verify(),
             "effect-graph" => foundation_effects::verify(),
+            "format-contracts" => foundation_format::contracts(),
+            "format-portability" => foundation_format::portability(),
             "model" => foundation_model::verify(),
             "discovery" => foundation_discovery::verify(),
             "domain-workspace" => foundation_domain::verify(),
@@ -68,7 +71,7 @@ fn run() -> Result<Value> {
         [gate, flag] if gate == "discovery-schema" && matches!(flag.as_str(), "--check" | "--write") => {
             foundation_discovery::schema_files(flag == "--write")
         }
-        _ => Err("Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|artifact-manifest|effect-graph|model|discovery|domain-workspace|lock|lock-schema|discovery-schema [--check|--write]".into()),
+        _ => Err("Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|artifact-manifest|effect-graph|format-contracts|format-portability|model|discovery|domain-workspace|lock|lock-schema|discovery-schema [--check|--write]".into()),
     }
 }
 

@@ -216,6 +216,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${gate}.mjs`,`${changeContracts} ${gate}`);
    }
   }
+  if(gate.id==='build-test-042')expected=expected
+   .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-format-contracts.mjs',`${foundationContracts} format-contracts`)
+   .replace('node scripts/test-format-portability.mjs',`${foundationContracts} format-portability`);
   // The original test set is now partitioned between two mandatory jobs;
   // selectGroups/checkCoverage prove the union, and both commands are pinned above.
   if(gate.id==='build-test-056')expected=expected.replace('run: node scripts/ci-rust-tests.mjs',`run: ${rustTests} --lane=core`);
@@ -334,6 +337,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${docsMaintenance} -- --static`,'node scripts/test-docs-ownership.mjs --static')
      .replace(`${docsMaintenance} -- examples --static`,'node scripts/test-docs-examples.mjs --static')
      .replace(`${foundationContracts} model`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-model-ajv.mjs')
+     .replace(`${foundationContracts} format-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-format-contracts.mjs')
      .replace(`${foundationContracts} lock-schema`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-lockfile-ajv.mjs')
      .replace(`${foundationContracts} lock\n`,'node scripts/test-lockfile-contracts.mjs\n');
     for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache']){
