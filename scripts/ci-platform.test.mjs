@@ -3,7 +3,7 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {root,jobs,assertRuntimeGate,assertContractsGate,platformGraph,expandSetupSteps} from './lib/ci-workflow.mjs';
+import {root,jobs,assertRuntimeCommand,assertRuntimeGate,assertContractsGate,platformGraph,expandSetupSteps} from './lib/ci-workflow.mjs';
 import {checkPlatform} from './check-ci-platform.mjs';
 const caller=readFileSync(join(root,'.github/workflows/ci.yml'),'utf8').replaceAll('\r\n','\n');
 const callee=readFileSync(join(root,'.github/workflows/ci-platform.yml'),'utf8').replaceAll('\r\n','\n');
@@ -62,9 +62,9 @@ test('release policy keeps source custody and grants the token after compilation
 test('live structural guards resolve the called workflow and pinned handoff',()=>{
  for(const script of ['test-privacy-evaluator-parity.mjs','test-privacy-runtime-cli.mjs','test-privacy-leak-corpus.mjs'])assertRuntimeGate(script);
  assertContractsGate('test-mcp-contracts.mjs');assertContractsGate('test-mcp-boundaries.mjs');
- for(const script of ['test-coupling-contracts.mjs','test-framework-lift-contracts.mjs','test-mcp-stdio.mjs'])assertRuntimeGate(script,{ajv:true});
+ for(const script of ['test-framework-lift-contracts.mjs','test-mcp-stdio.mjs'])assertRuntimeGate(script,{ajv:true});
  const graph=platformGraph();graph['cli-core'].steps.find(s=>s.run?.includes('ci-runtime-artifacts -- verify')).condition='false';
- assert.throws(()=>assertRuntimeGate('test-coupling-contracts.mjs',{graph}),/Conditional handoff/);
+ assert.throws(()=>assertRuntimeCommand('cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- coupling-gate --check',{graph}),/Conditional handoff/);
 });
 test('unsupported aliases, duplicate anchors and overrides fail closed',()=>{
  assert.throws(()=>expandSetupSteps('      - *ci-unknown'),/Unknown/);

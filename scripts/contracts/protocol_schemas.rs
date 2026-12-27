@@ -4,6 +4,7 @@ mod ai_lint_gate;
 mod architecture_profile_gate;
 mod architecture_profile_schema;
 mod coupling_fixtures;
+mod coupling_gate;
 mod coupling_schemas;
 mod framework_lift_fixtures;
 mod framework_lift_schemas;
@@ -171,6 +172,9 @@ fn run() -> Result<Option<Value>> {
         "ai-lint-contracts" => lint_schemas::ai_lint(check)?,
         "coupling" => return coupling_schemas::generate(check).map(Some),
         "coupling-fixtures" if !check => return coupling_fixtures::generate().map(Some),
+        "coupling-gate" if check => {
+            return coupling_gate::verify(&std::env::current_dir()?).map(Some)
+        }
         "framework-lift" => framework_lift_schemas::base(check)?,
         "framework-lift-v11" => return framework_lift_schemas::successor(check).map(Some),
         "framework-lift-v11-gate" if check => return framework_lift_v11_gate::verify().map(Some),

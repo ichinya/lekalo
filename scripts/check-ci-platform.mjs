@@ -225,6 +225,13 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${script}-contracts.mjs`,command);
    }
   }
+  if(gate.id==='build-test-031'){
+   const command=`${protocolSchemas} coupling-gate --check`;
+   assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+   expected=expected
+    .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
+    .replace('run: |\n          set -euo pipefail\n          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-coupling-contracts.mjs',`run: ${command}`);
+  }
   if(gate.id==='build-test-033')expected=expected
    .replace('node scripts/gen-framework-lift-v11.mjs --check',`${protocolSchemas} framework-lift-v11 --check`)
    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-framework-lift-v11.mjs',`${protocolSchemas} framework-lift-v11-gate --check`);

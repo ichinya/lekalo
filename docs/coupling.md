@@ -107,7 +107,9 @@ cannot pass on incomplete evidence.
 
 Five own contracts use product generation 0.6.4. The diagnostic registry,
 validation profiles, validation receipts and provider discovery take successors to keep exact pins
-consistent. The provider's ten-operation vocabulary is unchanged. The mandatory
-[`test-coupling-contracts.mjs`](../scripts/test-coupling-contracts.mjs) gate uses
-the built CLI and Ajv **8.20.0** through `LEKALO_AJV_NODE_PATH`, with no extra
-dependencies. It is wired after `cargo build` in `build-test`.
+consistent. After building the CLI, run the five contract families and the
+live coupling probes through the Rust contract tool.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- coupling-gate --check
+```
