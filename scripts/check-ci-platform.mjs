@@ -55,7 +55,12 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   const build=p.steps.findIndex(s=>s.run?.includes('cargo build'));
   assert.equal(p.steps[build].run,profile==='debug'?'cargo build -p lekalo-cli --bin lekalo --locked':'cargo build --release -p lekalo-cli --bin lekalo --locked');
   const pack=p.steps.findIndex(s=>s.run===`node scripts/ci-runtime-artifacts.mjs prepare "$RUNNER_TEMP/runtime-${profile}"`);
-  const watchBuild=p.steps.findIndex(s=>s.run==='cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --target-dir target/watch-fixtures --locked');
+  const watchManifest='tests/fixtures/target-protocol/fake-adapter/Cargo.toml';
+  const watchTarget='--target-dir target/watch-fixtures --locked';
+  const watchBuild=p.steps.findIndex(s=>s.run===[
+   `cargo test --manifest-path ${watchManifest} --bin watch-cli-probe ${watchTarget}`,
+   `cargo build --manifest-path ${watchManifest} --bin watch-adapter --bin watch-selective-adapter --bin watch-cli-probe ${watchTarget}`,
+  ].join('\n'));
   if(profile==='debug')assert(build<watchBuild&&watchBuild<pack,'Watch fixtures must be built and packaged with the debug CLI');
   else assert.equal(watchBuild,-1,'Release artifact must exclude watch fixtures');
   const upload=p.steps.findIndex(s=>s.uses==='actions/upload-artifact@v7');
@@ -118,6 +123,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   // The original test set is now partitioned between two mandatory jobs;
   // selectGroups/checkCoverage prove the union, and both commands are pinned above.
   if(gate.id==='build-test-056')expected=expected.replace('run: node scripts/ci-rust-tests.mjs','run: node scripts/ci-rust-tests.mjs --lane=core');
+  if(gate.id==='build-test-014')expected=expected
+    .replace('node scripts/test-watch-faults.mjs','./target/watch-fixtures/debug/watch-cli-probe faults')
+    .replace('node scripts/test-watch-successor.mjs','./target/watch-fixtures/debug/watch-cli-probe successor');
   const matches=Object.values(graph).flatMap(job=>job.steps.filter(s=>s.name===gate.name).map(s=>({job,s})));
   assert.equal(matches.length,1,`${gate.id}: one owner`);assert.equal(matches[0].job.id,gate.owner,`${gate.id}: wrong owner`);
   assert.equal(matches[0].s.raw,expected,`${gate.id}: gate arguments/env/conditions/timeout changed`);

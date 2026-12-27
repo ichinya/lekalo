@@ -1,0 +1,218 @@
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::io::{self, BufRead, BufReader, Read};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+use std::time::{Duration, Instant};
+
+pub const OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
+const POLL: Duration = Duration::from_millis(10);
+
+enum ReadEvent {
+    Line(Vec<u8>),
+    StdoutEnd,
+    StderrEnd(Vec<u8>),
+    Error(io::Error),
+}
+
+/// Keep reading both pipes while the main thread applies edits at stream barriers.
+/// One deadline covers output collection and wait, even when a pipe stays open.
+struct Process {
+    child: Child,
+    messages: Receiver<ReadEvent>,
+    deadline: Instant,
+    stderr: Option<Vec<u8>>,
+    stdout_ended: bool,
+}
+
+impl Process {
+    fn start(command: &mut Command, deadline: Instant, stderr_limit: usize) -> io::Result<Self> {
+        remaining(deadline)?;
+        let mut child = command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let stdout = child.stdout.take().expect("piped stdout");
+        let stderr = child.stderr.take().expect("piped stderr");
+        let (sender, messages) = mpsc::sync_channel(4);
+        let stdout_sender = sender.clone();
+        thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            loop {
+                let mut line = Vec::new();
+                let next = match (&mut reader)
+                    .take((OUTPUT_LIMIT + 1) as u64)
+                    .read_until(b'\n', &mut line)
+                {
+                    Ok(0) => ReadEvent::StdoutEnd,
+                    Ok(n) if n <= OUTPUT_LIMIT => {
+                        if stdout_sender.send(ReadEvent::Line(line)).is_err() {
+                            return;
+                        }
+                        continue;
+                    }
+                    Ok(_) => ReadEvent::Error(io::Error::other("stdout line limit")),
+                    Err(error) => ReadEvent::Error(error),
+                };
+                let _ = stdout_sender.send(next);
+                break;
+            }
+        });
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let result = match stderr
+                .take((stderr_limit + 1) as u64)
+                .read_to_end(&mut bytes)
+            {
+                Ok(n) if n <= stderr_limit => ReadEvent::StderrEnd(bytes),
+                Ok(_) => ReadEvent::Error(io::Error::other("stderr limit")),
+                Err(error) => ReadEvent::Error(error),
+            };
+            let _ = sender.send(result);
+        });
+        Ok(Self {
+            child,
+            messages,
+            deadline,
+            stderr: None,
+            stdout_ended: false,
+        })
+    }
+
+    fn next_line(&mut self) -> io::Result<Option<Vec<u8>>> {
+        while !self.stdout_ended || self.stderr.is_none() {
+            let event = self
+                .messages
+                .recv_timeout(remaining(self.deadline)?)
+                .map_err(|error| io::Error::other(format!("CLI output: {error}")))?;
+            match event {
+                ReadEvent::Line(line) => return Ok(Some(line)),
+                ReadEvent::StdoutEnd => self.stdout_ended = true,
+                ReadEvent::StderrEnd(bytes) => self.stderr = Some(bytes),
+                ReadEvent::Error(error) => return Err(error),
+            }
+        }
+        Ok(None)
+    }
+
+    fn finish(mut self) -> io::Result<(ExitStatus, Vec<u8>)> {
+        while self.child.try_wait()?.is_none() {
+            thread::sleep(remaining(self.deadline)?.min(POLL));
+        }
+        Ok((self.child.wait()?, self.stderr.take().unwrap()))
+    }
+}
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        // The CLI owns its adapter process groups. Reap the direct child on
+        // every assertion, error, and timeout in this driver.
+        if !matches!(self.child.try_wait(), Ok(Some(_))) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+fn remaining(deadline: Instant) -> io::Result<Duration> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .filter(|left| !left.is_zero())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "watch CLI deadline elapsed"))
+}
+
+pub struct Output {
+    pub status: ExitStatus,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+}
+
+impl Output {
+    pub fn assert_success(&self) {
+        assert!(
+            self.status.success(),
+            "CLI {}\n{}\n{}",
+            self.status,
+            String::from_utf8_lossy(&self.stdout),
+            String::from_utf8_lossy(&self.stderr)
+        );
+    }
+
+    pub fn completed(&self) -> serde_json::Result<Option<Value>> {
+        let mut completed = None;
+        for line in self
+            .stdout
+            .split(|byte| *byte == b'\n')
+            .filter(|line| !line.is_empty())
+        {
+            let event: Value = serde_json::from_slice(line)?;
+            if event["event"] == "run-completed" && completed.is_none() {
+                completed = Some(event);
+            }
+        }
+        Ok(completed)
+    }
+}
+
+pub fn capture(command: &mut Command, deadline: Instant) -> io::Result<Output> {
+    let mut process = Process::start(command, deadline, OUTPUT_LIMIT)?;
+    let mut stdout = Vec::new();
+    while let Some(line) = process.next_line()? {
+        if stdout.len() + line.len() > OUTPUT_LIMIT {
+            return Err(io::Error::other("stdout limit"));
+        }
+        stdout.extend(line);
+    }
+    let (status, stderr) = process.finish()?;
+    Ok(Output {
+        status,
+        stdout,
+        stderr,
+    })
+}
+
+pub fn stream(
+    command: &mut Command,
+    deadline: Instant,
+    stderr_limit: usize,
+    mut on_event: impl FnMut(&Value) -> io::Result<()>,
+) -> io::Result<usize> {
+    let mut process = Process::start(command, deadline, stderr_limit)?;
+    let mut sequence = 0;
+    let mut runs = BTreeMap::new();
+    let mut cancelled = 0;
+    while let Some(line) = process.next_line()? {
+        assert!(line.ends_with(b"\n"), "unterminated watch event");
+        let event: Value = serde_json::from_slice(&line)?;
+        sequence += 1;
+        assert_eq!(event["sequence"], sequence);
+        match event["event"].as_str() {
+            Some("run-started") => assert!(runs
+                .insert(event["runId"].as_u64().unwrap(), false)
+                .is_none()),
+            Some("run-completed" | "run-cancelled") => {
+                let run = runs
+                    .get_mut(&event["runId"].as_u64().unwrap())
+                    .expect("run started");
+                assert!(!*run, "repeated terminal event");
+                *run = true;
+                cancelled += usize::from(event["event"] == "run-cancelled");
+            }
+            _ => {}
+        }
+        on_event(&event)?;
+    }
+    let (status, stderr) = process.finish()?;
+    assert!(
+        status.success(),
+        "watch {status}: {}",
+        String::from_utf8_lossy(&stderr)
+    );
+    assert!(
+        runs.values().all(|ended| *ended),
+        "runs without a terminal event: {runs:?}"
+    );
+    Ok(cancelled)
+}

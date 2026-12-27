@@ -20,7 +20,7 @@ function fixture(t,platform='linux',profile='debug'){
  writeFileSync(join(source,profile,'lekalo'+suffix),'fixture-cli');
  if(profile==='debug'){
   mkdirSync(join(source,'watch-fixtures/debug'),{recursive:true});
-  for(const name of ['watch-adapter','watch-selective-adapter'])
+  for(const name of ['watch-adapter','watch-selective-adapter','watch-cli-probe'])
    writeFileSync(join(source,'watch-fixtures/debug',name+suffix),name);
  }
  const r=prepare({source,destination:directory,...c});
@@ -34,7 +34,7 @@ for(const platform of ['linux','win32','darwin'])for(const profile of ['debug','
  const dirs=[profile,'external-services'];
  if(profile==='debug'){
   dirs.push('watch-fixtures');
-  for(const name of ['watch-adapter','watch-selective-adapter']){
+  for(const name of ['watch-adapter','watch-selective-adapter','watch-cli-probe']){
    assert.equal(readFileSync(join(f.destination,'watch-fixtures/debug',name+f.suffix),'utf8'),name);
   }
  }

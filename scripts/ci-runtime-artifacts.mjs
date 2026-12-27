@@ -27,7 +27,7 @@ function context(c){
  else assert(new RegExp(c.platform==='win32'?'^win[0-9]+(?:[._-].*)?$':'^macos[0-9]+(?:[._-].*)?$').test(c.imageOS),'Image family/platform mismatch');
  assert(['debug','release'].includes(c.profile),'Invalid profile');
 }
-const watchFixtures=['watch-adapter','watch-selective-adapter'];
+const watchFixtures=['watch-adapter','watch-selective-adapter','watch-cli-probe'];
 const names=c=>['lekalo',...serviceBinaries,...(c.profile==='debug'?watchFixtures:[])];
 const filename=(name,c)=>name+(c.platform==='win32'?'.exe':'');
 const outputPath=(name,c)=>name==='lekalo'?join(c.profile,filename(name,c)):

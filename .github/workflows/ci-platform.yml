@@ -71,7 +71,9 @@ jobs:
         run: |
           cargo build -p lekalo-cli --bin lekalo --locked
       - name: Build native watch fixtures
-        run: cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --target-dir target/watch-fixtures --locked
+        run: |
+          cargo test --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --target-dir target/watch-fixtures --locked
+          cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin watch-cli-probe --target-dir target/watch-fixtures --locked
       - name: "Package the runtime and bind its source"
         id: package
         run: |
@@ -227,7 +229,7 @@ jobs:
           rg --version
       - name: "Check platform CI ownership and artifact guards"
         run: |
-          node --test scripts/ci-runtime-artifacts.test.mjs scripts/ci-platform.test.mjs scripts/ci-select-lanes.test.mjs scripts/ci-rust-tests.test.mjs scripts/ci-contracts-cli.test.mjs scripts/privacy-runtime-helpers.test.mjs scripts/lib/watch-target-probe.test.mjs
+          node --test scripts/ci-runtime-artifacts.test.mjs scripts/ci-platform.test.mjs scripts/ci-select-lanes.test.mjs scripts/ci-rust-tests.test.mjs scripts/ci-contracts-cli.test.mjs scripts/privacy-runtime-helpers.test.mjs
           node scripts/check-ci-platform.mjs
       - name: Reject provenance pipe stalls and unsafe Git custody
         timeout-minutes: 3
@@ -246,8 +248,8 @@ jobs:
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-platform.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-boundaries.mjs
           node scripts/test-watch-equivalence.mjs
-          node scripts/test-watch-faults.mjs
-          node scripts/test-watch-successor.mjs
+          ./target/watch-fixtures/debug/watch-cli-probe faults
+          ./target/watch-fixtures/debug/watch-cli-probe successor
           node scripts/test-watch-consumers.mjs
       - uses: dtolnay/rust-toolchain@stable
         if: failure() && steps.watch.outcome == 'failure' && runner.os != 'Windows'
