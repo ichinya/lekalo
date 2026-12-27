@@ -190,7 +190,7 @@ pub fn capture(command: &mut Command, limit: u64) -> Result<Output> {
 }
 
 pub fn capture_for(command: &mut Command, limit: u64, timeout: Duration) -> Result<Output> {
-    capture_stdio(command, Stdio::null(), limit, timeout)
+    capture_stdio(command, Stdio::null(), None, limit, timeout)
 }
 
 pub fn capture_with_input(
@@ -202,12 +202,22 @@ pub fn capture_with_input(
     let mut file = tempfile::tempfile()?;
     file.write_all(input)?;
     file.rewind()?;
-    capture_stdio(command, Stdio::from(file), limit, timeout)
+    capture_stdio(command, Stdio::from(file), None, limit, timeout)
+}
+
+pub fn capture_with_pipe(
+    command: &mut Command,
+    input: &[u8],
+    limit: u64,
+    timeout: Duration,
+) -> Result<Output> {
+    capture_stdio(command, Stdio::piped(), Some(input), limit, timeout)
 }
 
 fn capture_stdio(
     command: &mut Command,
     stdin: Stdio,
+    input: Option<&[u8]>,
     limit: u64,
     timeout: Duration,
 ) -> Result<Output> {
@@ -218,9 +228,13 @@ fn capture_stdio(
         .spawn()?;
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
-    let (status, stdout, stderr) = thread::scope(|scope| {
+    let (status, stdout, stderr, written) = thread::scope(|scope| {
         let stdout = scope.spawn(|| capture_pipe(stdout, limit));
         let stderr = scope.spawn(|| capture_pipe(stderr, limit));
+        let input = input.map(|bytes| {
+            let mut pipe = child.stdin.take().expect("CLI stdin writer");
+            scope.spawn(move || pipe.write_all(bytes))
+        });
         let status = child.wait_timeout(timeout);
         if !matches!(status, Ok(Some(_))) {
             let _ = child.kill();
@@ -230,9 +244,13 @@ fn capture_stdio(
             status,
             stdout.join().expect("CLI stdout reader"),
             stderr.join().expect("CLI stderr reader"),
+            input.map(|writer| writer.join().expect("CLI stdin writer")),
         )
     });
     let status = status?.ok_or_else(|| format!("CLI timed out: {command:?}"))?;
+    if let Some(written) = written {
+        written?;
+    }
     Ok(Output {
         status,
         stdout: stdout?,

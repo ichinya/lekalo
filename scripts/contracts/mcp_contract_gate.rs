@@ -33,7 +33,7 @@ fn schema_file(name: &str) -> String {
     format!("{name}.schema.v{VERSION}.json")
 }
 
-fn load(root: &Path) -> Result<Contracts> {
+pub(super) fn load(root: &Path) -> Result<Contracts> {
     let contract_root = root.join("contracts");
     let names = fs::read_dir(&contract_root)?.collect::<std::io::Result<Vec<_>>>()?;
     let mut documents = BTreeMap::new();

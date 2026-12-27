@@ -291,7 +291,7 @@ diagnostics and never rename them.
 ```text
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-gate --check
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp --check
-node scripts/test-mcp-stdio.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-stdio --check
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-notifications --check
 node scripts/test-mcp-boundaries.mjs
 node scripts/test-mcp-host.mjs
@@ -312,7 +312,7 @@ The MCP schema writer bundles the pinned upstream contracts from
 `protocol-schema-tool` to regenerate the published schemas.
 
 The stdio gate drives the real binary over a real pipe and validates
-every `structuredContent` with pinned Ajv against the closed output
+tool `structuredContent` with Boon against the closed output
 schemas, then proves the served root byte-identical, Ajv-validates a
 live resource envelope per family, and exercises the launch-group
 ceiling. The review gate (`mcp_review`) drives the closed review-round

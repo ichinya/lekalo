@@ -21,6 +21,8 @@ mod mcp_contract_gate;
 mod mcp_notifications;
 mod mcp_process;
 mod mcp_schemas;
+mod mcp_stdio_gate;
+mod mcp_stdio_policy;
 mod metrics_schemas;
 mod module_api_fixtures;
 mod protocol_native;
@@ -205,6 +207,7 @@ fn run() -> Result<Option<Value>> {
         "mcp" => return mcp_schemas::generate(check).map(Some),
         "mcp-gate" if check => return mcp_contract_gate::verify(&std::env::current_dir()?).map(Some),
         "mcp-notifications" if check => return mcp_notifications::verify(&std::env::current_dir()?).map(Some),
+        "mcp-stdio" if check => return mcp_stdio_gate::verify(&std::env::current_dir()?).map(Some),
         "metrics-export" => return metrics_schemas::generate(check).map(Some),
         "waiver-contracts" => lint_schemas::waivers(check)?,
         "transport-fixtures" => transport_fixtures::generate(check)?,

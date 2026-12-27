@@ -270,9 +270,13 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     .replace('node scripts/bench-search.mjs',benchmark);
   }
   if(gate.id==='build-test-016'){
-   const command=`${protocolSchemas} mcp-notifications --check`;
-   assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
-   expected=expected.replace('node scripts/test-mcp-notifications.mjs',command);
+   const stdio=`${protocolSchemas} mcp-stdio --check`;
+   const notifications=`${protocolSchemas} mcp-notifications --check`;
+   for(const command of [stdio,notifications])assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+   expected=expected
+    .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
+    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-mcp-stdio.mjs',stdio)
+    .replace('node scripts/test-mcp-notifications.mjs',notifications);
   }
   if(gate.id==='build-test-045'){
    const command=`${foundationContracts} provider --require-binary`;

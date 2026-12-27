@@ -572,11 +572,9 @@ jobs:
           cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-runtime-artifacts -- verify "$RUNNER_TEMP/runtime-debug"
       - *ci-setup-8
       - name: Run the read-only MCP stdio gate (issue #33)
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-mcp-stdio.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-stdio --check
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-notifications --check
       - name: Provision the qualified MCP host SDK outside the checkout
         run: npm install --prefix "$RUNNER_TEMP/lekalo-mcp-sdk" --ignore-scripts --no-audit --no-fund --no-save @modelcontextprotocol/sdk@1.32.1

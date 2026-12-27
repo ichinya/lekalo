@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import {assertRuntimeGate,assertContractsGate,assertContractsCommand} from './lib/ci-workflow.mjs';
+import {assertRuntimeCommand,assertContractsGate,assertContractsCommand} from './lib/ci-workflow.mjs';
 // Issue #33 boundary gate: source-level dependency and read-only checks
 // that keep the MCP surface pure and the ordinary CLI independent. The
 // transport module must stay network-free, write-free, and adapter-free;
@@ -186,7 +186,7 @@ const contractFiles = readdirSync(join(root, "contracts")).filter(
 );
 check(contractFiles.length === 18, "contract-family-size", contractFiles.length);
 assertContractsCommand("cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-gate --check");
-assertRuntimeGate("test-mcp-stdio.mjs", {ajv: true});
+assertRuntimeCommand("cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-stdio --check");
 assertContractsGate("test-mcp-boundaries.mjs");
 
 // ---- The docs and the extension example exist. -----------------------------
