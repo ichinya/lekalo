@@ -389,6 +389,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(registryUnion,'node scripts/check-registry-union.mjs')
      .replace(fixtureProvenance,'node scripts/test-fixture-provenance.mjs')
      .replace(fixtureGitTest,'node scripts/test-fixture-git.mjs')
+     .replace(`${traceContracts} manifest`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-contracts.mjs')
      .replace(`${traceContracts} evidence`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-evidence-contracts.mjs')
      .replace(`${traceContracts} assessment`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-assessment-contracts.mjs')
      .replace(`${protocolSchemas} watch-gate --check`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-contracts.mjs')

@@ -98,8 +98,10 @@ Canonical bytes are compact UTF-8 JSON with fixed key order and
 canonical array sorts; the manifest digest is `sha256:` over exactly
 those bytes. The pinned golden
 (`tests/fixtures/trace/golden/planner.trace.json` plus `.sha256`)
-is re-derived byte-identically from permuted input, and the
-`scripts/test-trace-contracts.mjs` gate recomputes canonical bytes,
-digest, and relation identities with a second independent
-implementation under exact Ajv 8.20.0 strict on Node 18 and 24,
-alongside the 37-fixture invalid matrix.
+is re-derived byte-identically from permuted input. The contract gate
+independently checks canonical bytes, the digest, relation identities and
+the 37-fixture refusal matrix.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- manifest
+```

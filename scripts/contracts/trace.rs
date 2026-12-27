@@ -1,4 +1,6 @@
 mod trace_fixtures;
+mod trace_manifest_gate;
+mod trace_manifest_semantics;
 
 use lekalo_contract_gates::{
     capture, check_status, checkout_binary, read_json, repository, sha256, snapshot_files,
@@ -423,12 +425,14 @@ fn run() -> Result<Value> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
         [gate] if gate == "evidence" => evidence(),
+        [gate] if gate == "manifest" => trace_manifest_gate::verify(&env::current_dir()?),
         [gate] if gate == "assessment" => assessment(false),
         [gate, flag] if gate == "assessment" && flag == "--require-binary" => assessment(true),
         [gate] if gate == "--write" => trace_fixtures::write(),
-        _ => {
-            Err("Usage: trace-contract-gates evidence|assessment [--require-binary]|--write".into())
-        }
+        _ => Err(
+            "Usage: trace-contract-gates manifest|evidence|assessment [--require-binary]|--write"
+                .into(),
+        ),
     }
 }
 

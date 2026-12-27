@@ -171,7 +171,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- graph
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- scenario
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- effect-graph
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- manifest
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- evidence
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- assessment
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- inspect
