@@ -102,17 +102,14 @@ mod tests {
         let scopes = vec!["src/**".to_owned()];
         let sandbox = Sandbox::new(root.path(), &scopes, &scopes, true, policy).unwrap();
         let command = AdapterCommand {
-            program: "node".into(),
-            args: vec!["-e".to_owned(), r#"
-const fs = require('node:fs');
-const cp = require('node:child_process');
-fs.writeFileSync('src/before', process.execPath);
-const childCode = 'let blocked=false;try{require("node:fs").writeFileSync(process.argv[1],"escaped")}catch{blocked=true}if(!blocked)process.exit(9);process.stdout.write("CHILD-OK")';
-const child = cp.spawnSync(process.execPath, ['-e', childCode, process.argv[1]], {stdio:'inherit', timeout:2000});
-fs.writeFileSync('src/result', JSON.stringify({status:child.status,stdout:child.stdout,stderr:child.stderr,error:child.error?.message}));
-if (child.status !== 0) process.exit(1);
-process.stdout.write('VERIFIER-OK');
-"#.to_owned(), root.path().join("outside-marker").to_string_lossy().into_owned()],
+            program: super::super::fake_adapter::binary("native-verifier").to_owned(),
+            args: vec![
+                "--verify".into(),
+                root.path()
+                    .join("outside-marker")
+                    .to_string_lossy()
+                    .into_owned(),
+            ],
         };
         let limits = TransportLimits {
             timeout_ms: 6000,
@@ -129,6 +126,9 @@ process.stdout.write('VERIFIER-OK');
                 .is_ok_and(|value| value.exit_code == 0 && value.stdout == b"CHILD-OKVERIFIER-OK"),
             "result={result:?}; before={before:?}; child={child_result:?}"
         );
+        assert!(before.is_ok() && child_result.is_ok());
+        assert!(!root.path().join("src/before").exists());
+        assert!(!root.path().join("src/result").exists());
         assert!(
             !root.path().join("outside-marker").exists(),
             "the child cannot write the original root"

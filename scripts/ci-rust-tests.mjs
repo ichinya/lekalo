@@ -61,7 +61,7 @@ export function buildGroups(metadata, platform = process.platform) {
   if (unix(platform)) {
     add('unix-confinement', ['test', '-p', kernel.name, '--lib', 'unix_confined_', '--locked', '--', '--nocapture'], ['kernel/lib/unix_confined_'], true);
   }
-  // These tests launch deadline-bound Node fixtures. Keep Windows process
+  // These tests launch deadline-bound fixtures. Keep Windows process
   // startup out of contention with the rest of the parallel library suite.
   // Bound their own concurrency without serializing all deadline probes;
   // preserve their real deadlines and run each case exactly once.

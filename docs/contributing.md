@@ -206,8 +206,8 @@ or conditional targets fail instead of silently losing coverage.
 On Windows, `rust-process` runs the CLI suite followed by three groups that
 start child processes. The watch and boundary groups use two test threads.
 The native verifier runs by its exact test name in a separate invocation, so
-the parallel kernel library suite cannot delay its Node startup on the same
-runner. All three groups keep their existing deadlines and assertions.
+the parallel kernel library suite cannot delay the verifier and its child on
+the same runner. All three groups keep their existing deadlines and assertions.
 The coverage check requires the verifier to select exactly one case and
 compares the combined groups with the complete workspace test listing.
 
