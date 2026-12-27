@@ -32,8 +32,9 @@ fn workflow_checks(root: &Path, gate: &mut Gate) -> Result<()> {
     let dir = root.join(".github/workflows");
     let mut workflows = fs::read_dir(&dir)?.collect::<std::io::Result<Vec<_>>>()?;
     workflows.sort_by_key(fs::DirEntry::file_name);
-    let native_writer =
-        Regex::new(r"golden-fixture-gates\s+--\s+(?:update|run-manifest|checksums)(?:\s|$)")?;
+    let native_writer = Regex::new(
+        r"golden-fixture-gates\s+--\s+(?:update(?:\s|$)|(?:run-manifest|checksums|coverage-index|diagnostic-pairs)\s+--write(?:\s|$))",
+    )?;
     for entry in workflows {
         let file = entry.file_name();
         let text = fs::read_to_string(entry.path())?;

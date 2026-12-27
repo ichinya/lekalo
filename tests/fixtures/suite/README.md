@@ -60,8 +60,9 @@ suite/
   review the semantic summary and candidate files, then use
   `apply --plan <file> --accept-plan-sha256 <digest>`. Metadata artifacts
   (catalog, coverage index, run manifest, checksums, pair projects)
-  have reviewed regenerators. Use `scripts/gen-suite-coverage.mjs` and
-  `scripts/gen-suite-diagnostic-pairs.mjs` for coverage and pair projects.
+  have reviewed regenerators. Use `golden-fixture-gates coverage-index --write`
+  for coverage and the catalog. Use `scripts/gen-suite-diagnostic-pairs.mjs`
+  for pair projects.
   Use `golden-fixture-gates run-manifest --write` and
   `golden-fixture-gates checksums --write` for the manifest and sidecars.
   CI verifies their outputs against the registries and tracked bytes.

@@ -3,11 +3,13 @@ mod golden_apply;
 mod golden_catalog;
 mod golden_catalog_gate;
 mod golden_checksums;
+mod golden_coverage_author;
 mod golden_determinism;
 mod golden_diagnostic_coverage;
 mod golden_hygiene;
 mod golden_normalization;
 mod golden_planner;
+mod golden_publication;
 mod golden_run;
 mod golden_update;
 mod golden_update_policy;
@@ -128,13 +130,16 @@ fn run(args: &[String]) -> Result<(bool, Value)> {
         [gate] if gate == "determinism" => golden_determinism::verify(&root, false),
         [gate] if gate == "planner-e2e" => golden_planner::verify(&root),
         [gate] if gate == "update-policy" => golden_update_policy::verify(&root),
+        [gate, mode] if gate == "coverage-index" && matches!(mode.as_str(), "--check" | "--write") => {
+            golden_coverage_author::generate(&root, mode == "--check").map(|report| (true, report))
+        }
         [gate, mode] if gate == "checksums" && mode == "--write" => golden_checksums::write(&root),
         [gate, mode] if gate == "run-manifest" && mode == "--write" => golden_determinism::verify(&root, true),
         [gate, args @ ..] if gate == "run" => {
             golden_run::run(&root, golden_run::Options::parse(args)?)
         }
         _ => {
-            Err("Usage: golden-fixture-gates catalog|normalization|adapter-shared|hygiene|run|diagnostic-coverage|determinism|planner-e2e|update-policy|run-manifest --write|checksums --write|update <plan|apply>".into())
+            Err("Usage: golden-fixture-gates catalog|normalization|adapter-shared|hygiene|run|diagnostic-coverage|determinism|planner-e2e|update-policy|coverage-index --check|--write|run-manifest --write|checksums --write|update <plan|apply>".into())
         }
     }
 }

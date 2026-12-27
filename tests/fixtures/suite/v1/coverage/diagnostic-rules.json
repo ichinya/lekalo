@@ -4,7 +4,7 @@
   "registryIdentity": "dev.lekalo.diagnostic-registry@0.6.4",
   "registryDigest": "sha256:323d4614eef262b5d4a3a0afaab9e07a4921a7c409bb3f64d16c93060ff71e9f",
   "generatedBy": {
-    "script": "scripts/gen-suite-coverage.mjs",
+    "script": "scripts/contracts/golden_coverage_author.rs",
     "reviewed": true
   },
   "rules": [
