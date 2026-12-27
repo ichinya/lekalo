@@ -1,3 +1,4 @@
+mod adoption_schemas;
 mod ai_lint_evidence_gate;
 mod ai_lint_fixture;
 mod ai_lint_gate;
@@ -181,6 +182,14 @@ fn run() -> Result<Option<Value>> {
         _ => return Err(format!("Unknown schema mode: {mode}").into()),
     };
     match family.as_str() {
+        "adoption" => {
+            let report = adoption_schemas::generate(&std::env::current_dir()?, check)?;
+            if check {
+                return Ok(Some(report));
+            }
+            println!("{}", serde_json::to_string_pretty(&report)?);
+            return Ok(None);
+        }
         "architecture-profile" => {
             let artifacts =
                 architecture_profile_schema::generate(&std::env::current_dir()?, check)?;

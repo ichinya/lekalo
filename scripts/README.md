@@ -68,6 +68,9 @@ Regenerate Module API goldens with the built CLI and
 `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- module-api-fixtures --write`.
 Seal the two independently authored mapping examples with
 `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- module-mapping-fixtures --write`.
+Verify the ten Adoption schemas with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- adoption --check`.
+The same command with `--write` publishes the reviewed shapes in [the Adoption schema declarations](contracts/adoption_schema_shapes.json).
 
 Scripts here are maintained repository tools. Use [contributing](../docs/contributing.md) for setup and check selection. This page inventories script roles. A fixture writer may be required even when CI invokes only its verifier.
 

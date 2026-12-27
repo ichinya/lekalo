@@ -150,7 +150,10 @@ if (Buffer.compare(frozen64, readFileSync(resolve(root, "contracts/diagnostic-re
 // 3. The generator's --check mode: committed schema bytes are exactly the
 //    deterministic authoring output.
 // ---------------------------------------------------------------------------
-const genCheck = spawnSync(process.execPath, [join(root, "scripts/gen-adoption-contracts.mjs"), "--check"], {
+const genCheck = spawnSync("cargo", [
+  "run", "--quiet", "--manifest-path", "scripts/contracts/Cargo.toml", "--locked",
+  "--bin", "protocol-schema-tool", "--", "adoption", "--check",
+], {
   cwd: root,
   encoding: "utf8",
 });
