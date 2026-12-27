@@ -300,9 +300,9 @@ conflict reconciliation was requalified on the merged tree.
 The committed planner fixture (`tests/fixtures/requirements/planner`)
 covers the fresh gate, the report and trace goldens
 (`tests/fixtures/requirements/golden`, with pinned `sha256:` sidecars), and
-the invalid vector matrix; `scripts/test-requirements-contracts.mjs`
-re-validates everything under exact Ajv 8.20.0 on Node 18 and 24, and the
-Rust suite proves resolution semantics, archive symmetry, rename and
+the invalid vector matrix. The independent Boon gate runs with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- requirements`.
+The Rust suite proves resolution semantics, archive symmetry, rename and
 removal impact, the conflict gate, and the no-write boundary.
 
 NFR constraints ([docs/nfr.md](nfr.md), issue #85) reference these
