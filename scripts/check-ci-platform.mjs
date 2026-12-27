@@ -244,6 +244,13 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
     .replace('run: |\n          set -euo pipefail\n          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-run-history-cli.mjs',`run: ${command}`);
   }
+  if(gate.id==='build-test-045'){
+   const command=`${foundationContracts} provider --require-binary`;
+   assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+   expected=expected
+    .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
+    .replace('run: |\n          set -euo pipefail\n          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-provider-contracts.mjs',`run: ${command}`);
+  }
   if(gate.id==='build-test-038'){
    for(const scenario of ['contracts','cli','transactions','extended','defaults','enum-wire','command-results','bindings','errors','symbols','query-inputs','emissions','ownership']){
     expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-${scenario}.mjs`,`${changeContracts} ${scenario}`);
@@ -404,6 +411,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${foundationContracts} storage-mysql-binding`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-storage-mysql-binding.mjs')
      .replace(`${foundationContracts} run-history-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-run-history-contracts.mjs')
      .replace(`${foundationContracts} inspect`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-inspect-contracts.mjs')
+     .replace(`${foundationContracts} provider --require-binary`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-provider-contracts.mjs')
      .replace('        # The catalog and custody checks run without the product binary. The','        # Catalog/hygiene/adapter-shared are Node-only. The')
      .replace(`${goldenFixtures} hygiene`,'node scripts/test-golden-hygiene.mjs')
      .replace(`${goldenFixtures} adapter-shared`,'node scripts/test-golden-adapter-shared.mjs')

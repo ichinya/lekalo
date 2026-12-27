@@ -442,11 +442,7 @@ jobs:
             NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-metrics-export-contracts.mjs --family "$family"
           done
       - name: Run the workflow-provider discovery boundary gate (issue #34)
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
-        run: |
-          set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-provider-contracts.mjs
+        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- provider --require-binary
       - name: Run the privacy evaluator parity gate (issue #119)
         run: node scripts/test-privacy-evaluator-parity.mjs
       - name: Run the privacy runtime CLI gate (issue #119)

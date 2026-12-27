@@ -27,6 +27,7 @@ mod foundation_native_gate;
 mod foundation_nfr;
 mod foundation_observed;
 mod foundation_orchestration;
+mod foundation_provider;
 mod foundation_query_model;
 mod foundation_reference_evaluation;
 mod foundation_requirements;
@@ -125,6 +126,7 @@ fn run() -> Result<Value> {
             "model" => foundation_model::verify(),
             "observed" => foundation_observed::observed(),
             "orchestration" => foundation_orchestration::verify(&env::current_dir()?),
+            "provider" => foundation_provider::verify(&env::current_dir()?, false),
             "bindings" => foundation_observed::bindings(),
             "nfr" => foundation_nfr::verify(),
             "reference-evaluation" => foundation_reference_evaluation::verify(),
@@ -154,6 +156,9 @@ fn run() -> Result<Value> {
             foundation_format::contracts(&std::path::absolute(root)?)
         }
         [gate, flag] if gate == "graph" && flag == "--require-binary" => foundation_graph::verify(true),
+        [gate, flag] if gate == "provider" && flag == "--require-binary" => {
+            foundation_provider::verify(&env::current_dir()?, true)
+        }
         [gate, flag]
             if gate == "discovery-schema" && matches!(flag.as_str(), "--check" | "--write") =>
         {
@@ -164,7 +169,7 @@ fn run() -> Result<Value> {
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|client-sdk|transport|classification|domain-workspace|",
-            "inspect|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
+            "inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),
     }

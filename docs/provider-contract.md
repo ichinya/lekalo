@@ -256,11 +256,11 @@ anonymization.
   fixture, digest domain, closed vocabulary, no-side-effect
   discovery, prescribed-argv side-effect tests for `validate` and
   `drift`).
-- Node boundary gate: `node scripts/test-provider-contracts.mjs`
-  (schema + golden + live binary + digest recomputation + live
-  `validate`/`drift` receipts against their describing schemas, Ajv
-  8.20.0).
-- Schemas: `contracts/provider-capabilities.schema.v0.6.4.json`
+- Discovery boundary gate
+  `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- provider --require-binary`.
+  It validates both discovery goldens, recomputes the manifest digest, and
+  checks the live `validate` and `drift` receipts against their schemas.
+- Schemas: `contracts/provider-capabilities.schema.v0.8.0.json`
   (closed, `additionalProperties:false`, per-operation const tuples
   and exact pin tuples),
   `contracts/validation-report.schema.v0.6.4.json`, and
