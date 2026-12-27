@@ -432,6 +432,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${foundationContracts} run-history-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-run-history-contracts.mjs')
      .replace(`${foundationContracts} inspect`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-inspect-contracts.mjs')
      .replace(`${foundationContracts} provider --require-binary`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-provider-contracts.mjs')
+     .replace(`${foundationContracts} search-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-search-contracts.mjs')
      .replace('        # The catalog and custody checks run without the product binary. The','        # Catalog/hygiene/adapter-shared are Node-only. The')
      .replace(`${goldenFixtures} hygiene`,'node scripts/test-golden-hygiene.mjs')
      .replace(`${goldenFixtures} adapter-shared`,'node scripts/test-golden-adapter-shared.mjs')
