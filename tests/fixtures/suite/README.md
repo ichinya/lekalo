@@ -61,8 +61,8 @@ suite/
   `apply --plan <file> --accept-plan-sha256 <digest>`. Metadata artifacts
   (catalog, coverage index, run manifest, checksums, pair projects)
   have reviewed regenerators. Use `golden-fixture-gates coverage-index --write`
-  for coverage and the catalog. Use `scripts/gen-suite-diagnostic-pairs.mjs`
-  for pair projects.
+  for coverage and the catalog. Use `golden-fixture-gates diagnostic-pairs --write`
+  to create missing pair projects. Append `--force` to rebuild existing pairs.
   Use `golden-fixture-gates run-manifest --write` and
   `golden-fixture-gates checksums --write` for the manifest and sidecars.
   CI verifies their outputs against the registries and tracked bytes.

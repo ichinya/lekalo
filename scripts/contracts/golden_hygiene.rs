@@ -61,7 +61,9 @@ fn sources(root: &Path) -> Result<BTreeSet<PathBuf>> {
             }
         }
     }
-    paths.insert(root.join("scripts/contracts/golden_coverage_evidence.json"));
+    for file in ["golden_coverage_evidence.json", "golden_pair_recipes.json"] {
+        paths.insert(root.join("scripts/contracts").join(file));
+    }
     Ok(paths)
 }
 
