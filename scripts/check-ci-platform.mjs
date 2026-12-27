@@ -205,6 +205,13 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    .replace(/        # The Ajv job[\s\S]*?        run:/,
     '        # Re-export the owning fixtures twice and compare canonical bytes\n        # with their checked-in goldens.\n        run:')
    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-graph-contracts.mjs --require-binary',`${foundationContracts} graph --require-binary`);
+  if(gate.id==='build-test-024'){
+   const command=`${foundationContracts} ci-report-smoke "$REPORTS"`;
+   assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+   expected=expected
+    .replace(/        # Dogfood the closed report surface[\s\S]*?        timeout-minutes:/,'        timeout-minutes:')
+    .replace(/          mkdir -p "\$REPORTS"[\s\S]*?          cd \.\.\/\.\.\n/,`          ${command}\n`);
+  }
   if(gate.id==='build-test-041')expected=expected
    .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
    .replace('run: |\n          set -euo pipefail\n          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-architecture-profile-contracts.mjs',
@@ -253,9 +260,13 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     .replace('run: |\n          set -euo pipefail\n          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-run-history-cli.mjs',`run: ${command}`);
   }
   if(gate.id==='build-test-037'){
-   const command=`${foundationContracts} search-benchmark`;
-   assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
-   expected=expected.replace('node scripts/bench-search.mjs',command);
+   const live=`${foundationContracts} search-cli`;
+   const benchmark=`${foundationContracts} search-benchmark`;
+   for(const command of [live,benchmark])assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+   expected=expected
+    .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
+    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-search-cli.mjs',live)
+    .replace('node scripts/bench-search.mjs',benchmark);
   }
   if(gate.id==='build-test-045'){
    const command=`${foundationContracts} provider --require-binary`;

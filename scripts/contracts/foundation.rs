@@ -5,6 +5,7 @@ mod foundation_authorization;
 mod foundation_behavior_attachments;
 mod foundation_cache;
 mod foundation_ci_report;
+mod foundation_ci_report_smoke;
 mod foundation_classification;
 mod foundation_classification_cli;
 mod foundation_client_sdk;
@@ -39,6 +40,7 @@ mod foundation_run_history_cli;
 mod foundation_scenario;
 mod foundation_search;
 mod foundation_search_bench;
+mod foundation_search_live;
 mod foundation_search_scoring;
 mod foundation_semantic_diff;
 mod foundation_storage;
@@ -145,6 +147,7 @@ fn run() -> Result<Value> {
             "scenario" => foundation_scenario::verify(),
             "search-contracts" => foundation_search::verify(&env::current_dir()?),
             "search-benchmark" => foundation_search_bench::verify(&env::current_dir()?),
+            "search-cli" => foundation_search_live::verify(&env::current_dir()?),
             "storage-mysql-binding" => foundation_storage_binding::verify(&env::current_dir()?),
             "storage-engine" => foundation_storage::engine(),
             "storage-projection" => foundation_storage::projection(),
@@ -165,6 +168,9 @@ fn run() -> Result<Value> {
         [gate, flag, root] if gate == "format-contracts" && flag == "--root" => {
             foundation_format::contracts(&std::path::absolute(root)?)
         }
+        [gate, directory] if gate == "ci-report-smoke" => {
+            foundation_ci_report_smoke::verify(&env::current_dir()?, &std::path::absolute(directory)?)
+        }
         [gate, flag] if gate == "graph" && flag == "--require-binary" => foundation_graph::verify(true),
         [gate, flag] if gate == "provider" && flag == "--require-binary" => {
             foundation_provider::verify(&env::current_dir()?, true)
@@ -178,8 +184,8 @@ fn run() -> Result<Value> {
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
-            "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|client-sdk|transport|classification|classification-cli|domain-workspace|",
-            "search-contracts|search-benchmark|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
+            "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|ci-report-smoke REPORT_DIRECTORY|client-sdk|transport|classification|classification-cli|domain-workspace|",
+            "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),
     }
