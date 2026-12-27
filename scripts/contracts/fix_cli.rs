@@ -1,11 +1,10 @@
 use crate::{
     fix_contracts::{golden, FIX_SCHEMAS},
-    harness::{check_status, repository, sha256, Project, Result},
+    harness::{check_status, repository, sha256, snapshot_files as snapshot, Project, Result},
 };
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const FIXTURE: &str = "tests/fixtures/fix/project";
 const SOURCE: &str = "lekalo";
@@ -31,24 +30,6 @@ fn valid(project: &mut Project, args: &[&str]) -> Result<Value> {
     let result = run(project, args, 0)?;
     project.contracts.validate("fix-result", &result)?;
     Ok(result)
-}
-
-fn snapshot(path: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>> {
-    fn collect(root: &Path, path: &Path, files: &mut BTreeMap<PathBuf, Vec<u8>>) -> Result<()> {
-        for entry in path.read_dir()? {
-            let entry = entry?;
-            let path = entry.path();
-            if entry.file_type()?.is_dir() {
-                collect(root, &path, files)?;
-            } else {
-                files.insert(path.strip_prefix(root)?.to_owned(), fs::read(&path)?);
-            }
-        }
-        Ok(())
-    }
-    let mut files = BTreeMap::new();
-    collect(path, path, &mut files)?;
-    Ok(files)
 }
 
 fn reason(response: &Value, id: &str) {

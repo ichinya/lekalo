@@ -425,7 +425,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- emissions
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- query-input-bindings
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- query-transport-bindings
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-transactions.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- transactions
       - name: Run the versioned fix recipe contract and live CLI gates (issue #74)
         run: |
           set -euo pipefail

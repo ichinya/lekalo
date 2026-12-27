@@ -110,6 +110,15 @@ impl Contracts {
             "{name}: accepted invalid value"
         );
     }
+
+    pub fn rejection_details(&self, name: &str, doc: &Value) -> Result<Value> {
+        let index = self.indices.get(name).expect("configured contract");
+        let error = self
+            .schemas
+            .validate(doc, *index)
+            .expect_err("invalid contract document");
+        Ok(serde_json::to_value(error.basic_output())?)
+    }
 }
 
 pub struct Project {
@@ -120,7 +129,7 @@ pub struct Project {
     no_cache: bool,
 }
 
-fn copy_source(from: &Path, to: &Path) -> io::Result<()> {
+pub fn copy_source(from: &Path, to: &Path) -> io::Result<()> {
     for entry in fs::read_dir(from)? {
         let entry = entry?;
         if entry.file_name() == ".lekalo" {
@@ -135,6 +144,24 @@ fn copy_source(from: &Path, to: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+pub fn snapshot_files(path: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>> {
+    fn collect(root: &Path, path: &Path, files: &mut BTreeMap<PathBuf, Vec<u8>>) -> Result<()> {
+        for entry in path.read_dir()? {
+            let entry = entry?;
+            let path = entry.path();
+            if entry.file_type()?.is_dir() {
+                collect(root, &path, files)?;
+            } else {
+                files.insert(path.strip_prefix(root)?.to_owned(), fs::read(&path)?);
+            }
+        }
+        Ok(())
+    }
+    let mut files = BTreeMap::new();
+    collect(path, path, &mut files)?;
+    Ok(files)
 }
 
 fn capture_pipe(reader: impl Read, limit: u64) -> io::Result<Vec<u8>> {
@@ -160,7 +187,16 @@ impl Project {
     pub fn checkout_fixture(fixture: &str, names: &[&str], prefix: &str) -> Result<Self> {
         let target = repository().join("target");
         fs::create_dir_all(&target)?;
-        let home = tempfile::Builder::new().prefix(prefix).tempdir_in(target)?;
+        Self::fixture_under(fixture, names, prefix, &target)
+    }
+
+    pub fn fixture_under(
+        fixture: &str,
+        names: &[&str],
+        prefix: &str,
+        parent: &Path,
+    ) -> Result<Self> {
+        let home = tempfile::Builder::new().prefix(prefix).tempdir_in(parent)?;
         Self::with_fixture(fixture, names, false, home)
     }
 
@@ -294,7 +330,7 @@ impl Project {
         command
             .args(args)
             .current_dir(cwd)
-            .env("LEKALO_PROJECT", "");
+            .env_remove("LEKALO_PROJECT");
         let mut child = command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

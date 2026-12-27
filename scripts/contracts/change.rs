@@ -10,6 +10,7 @@ mod change_extended;
 mod change_ownership;
 mod change_query_inputs;
 mod change_symbols;
+mod change_transactions;
 mod diagnostic_registry;
 mod fix_cli;
 mod fix_contracts;
@@ -63,6 +64,7 @@ fn run() -> Result<Value> {
             "ownership-contracts" => ownership_contracts::verify(),
             "contracts" => change_contracts::run(),
             "cli" => change_cli::verify(),
+            "transactions" => change_transactions::verify(),
             "fix-contracts" => fix_contracts::run(),
             "fix-cli" => fix_cli::verify(),
             _ => Err(format!("Unknown Change contract gate: {gate}").into()),
@@ -71,7 +73,7 @@ fn run() -> Result<Value> {
             ownership_contracts::write()?;
             Ok(Value::Null)
         }
-        _ => Err("Usage: change-contract-gates <gate>\nGates: contracts, cli, extended, defaults, enum-wire, command-results, bindings, errors, symbols, query-inputs, emissions, query-input-bindings, query-transport-bindings, ownership, ownership-contracts [--write], fix-contracts, fix-cli".into()),
+        _ => Err("Usage: change-contract-gates <gate>\nGates: contracts, cli, transactions, extended, defaults, enum-wire, command-results, bindings, errors, symbols, query-inputs, emissions, query-input-bindings, query-transport-bindings, ownership, ownership-contracts [--write], fix-contracts, fix-cli".into()),
     }
 }
 
