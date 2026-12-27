@@ -92,7 +92,7 @@ try {
     }
   };
   const mkdirAll = (dir) => mkdirSync(dir, { recursive: true });
-  for (const relative of [SUITE_ROOT, "scripts/lib", "scripts/update-golden-case.mjs", "scripts/run-golden.mjs", "package.json"]) {
+  for (const relative of [SUITE_ROOT, "scripts/lib", "scripts/update-golden-case.mjs", "package.json"]) {
     if (existsSync(join(REPO_ROOT, relative))) copyTree(relative);
   }
 

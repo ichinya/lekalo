@@ -72,7 +72,7 @@ Scripts here are maintained repository tools. Use [contributing](../docs/contrib
 
 | Family | Purpose and entry points |
 | --- | --- |
-| Verifiers | `test-*.mjs`, `check-*.mjs` and [run-golden.mjs](run-golden.mjs); required invocations and prerequisites are in [CI](../.github/workflows/ci.yml) and their owning reference pages. |
+| Verifiers | `test-*.mjs`, `check-*.mjs` and [golden-fixture-gates](contracts/golden_fixture_gates.rs); required invocations and prerequisites are in [CI](../.github/workflows/ci.yml) and their owning reference pages. |
 | Documentation | [docs-maintenance](contracts/docs_maintenance.rs) verifies ownership and replays examples. Both modes accept `--static` for prose maintenance. Runtime replay needs the matching built CLI and lane dependencies. |
 | Documentation writer | [docs-maintenance](contracts/docs_maintenance.rs) with `--write` refreshes the ownership inventory and CLI index from the matching built CLI. See [the contributor commands](../docs/contributing.md#documentation-changes). |
 | Fixture and contract writers | `gen-*.mjs`, `regen-*.mjs`, [gen-trace-fixtures.cjs](gen-trace-fixtures.cjs) and `update-golden-*.mjs`; inspect each script's accepted arguments and output paths before use. Some write immediately; others require `--write`. Review exact versions, hashes and provenance. |

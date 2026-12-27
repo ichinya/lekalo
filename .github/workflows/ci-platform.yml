@@ -476,10 +476,10 @@ jobs:
           LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         timeout-minutes: 20
         run: |
-          node scripts/run-golden.mjs --verify
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- run --verify
           node scripts/test-golden-normalization.mjs
           node scripts/test-golden-determinism.mjs
-          node scripts/test-golden-diagnostic-coverage.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- diagnostic-coverage
           node scripts/test-golden-planner-e2e.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-golden-update-policy.mjs
       - name: Run the issue-136 adoption gates against the real binary

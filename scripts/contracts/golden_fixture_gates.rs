@@ -1,5 +1,8 @@
 mod golden_adapter_shared;
+mod golden_catalog;
+mod golden_diagnostic_coverage;
 mod golden_hygiene;
+mod golden_run;
 
 use lekalo_contract_gates::Result;
 use serde_json::{json, Value};
@@ -71,18 +74,34 @@ fn logical(root: &Path, file: &Path) -> Result<String> {
     Ok(path.replace('\\', "/"))
 }
 
-fn run() -> Result<(bool, Value)> {
+fn run(args: &[String]) -> Result<(bool, Value)> {
     let root = env::current_dir()?;
-    let args: Vec<_> = env::args().skip(1).collect();
-    match args.as_slice() {
+    match args {
         [gate] if gate == "adapter-shared" => golden_adapter_shared::verify(&root),
         [gate] if gate == "hygiene" => golden_hygiene::verify(&root),
-        _ => Err("Usage: golden-fixture-gates adapter-shared|hygiene".into()),
+        [gate] if gate == "diagnostic-coverage" => golden_diagnostic_coverage::verify(&root),
+        [gate, args @ ..] if gate == "run" => {
+            golden_run::run(&root, golden_run::Options::parse(args)?)
+        }
+        _ => {
+            Err("Usage: golden-fixture-gates adapter-shared|hygiene|run|diagnostic-coverage".into())
+        }
     }
 }
 
 fn main() -> ExitCode {
-    match run() {
+    let args: Vec<_> = env::args().skip(1).collect();
+    if let [command, rest @ ..] = args.as_slice() {
+        if command == "run"
+            && rest
+                .iter()
+                .any(|arg| matches!(arg.as_str(), "--help" | "-h"))
+        {
+            println!("{}", golden_run::USAGE);
+            return ExitCode::SUCCESS;
+        }
+    }
+    match run(&args) {
         Ok((true, report)) => {
             println!("{}", serde_json::to_string_pretty(&report).unwrap());
             ExitCode::SUCCESS
