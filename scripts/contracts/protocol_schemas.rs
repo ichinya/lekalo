@@ -19,6 +19,7 @@ mod module_api_fixtures;
 mod protocol_native;
 mod protocol_predecessors;
 mod protocol_scans;
+mod target_protocol_gate;
 mod transport_fixtures;
 mod waiver_gate;
 mod waiver_producer_gate;
@@ -196,6 +197,9 @@ fn run() -> Result<Option<Value>> {
         "watch" => protocol_predecessors::watch(check)?,
         "watch-contracts" => watch_schemas::generate(check)?,
         "watch-gate" if check => return watch_contract_gate::verify().map(Some),
+        "target-protocol-gate" if check => {
+            return target_protocol_gate::verify(&std::env::current_dir()?).map(Some)
+        }
         "public-scan" => protocol_scans::public_scan(check)?,
         "native-protocol" => protocol_native::protocol(check)?,
         "native-contracts" => protocol_native::contracts(check)?,

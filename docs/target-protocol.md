@@ -472,6 +472,16 @@ The host sends the selected family digests to the adapter using
 
 ## Failure classification and integration
 
+The contract gate checks the canonical wire fixtures, logical path and scope
+boundaries, and lint evidence compatibility across the negotiated schemas.
+The kernel conformance tests execute contextual refusal vectors and check their
+registered diagnostics.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- target-protocol-gate --check
+cargo test -p lekalo-kernel --lib target_protocol_conformance --locked
+```
+
 | Failure | Public status / exit / stream |
 | --- | --- |
 | Invalid local request or plan mismatch | invalid / 1 / stderr |

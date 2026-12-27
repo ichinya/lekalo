@@ -392,6 +392,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${traceContracts} evidence`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-evidence-contracts.mjs')
      .replace(`${traceContracts} assessment`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-assessment-contracts.mjs')
      .replace(`${protocolSchemas} watch-gate --check`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-contracts.mjs')
+     .replace(`${protocolSchemas} target-protocol-gate --check`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-target-protocol-contracts.mjs')
      .replace(`${docsMaintenance} -- --static`,'node scripts/test-docs-ownership.mjs --static')
      .replace(`${docsMaintenance} -- examples --static`,'node scripts/test-docs-examples.mjs --static')
      .replace(`${foundationContracts} model`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-model-ajv.mjs')
