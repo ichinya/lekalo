@@ -13,6 +13,8 @@ const laneRun=`cargo run ${laneManifest} --`;
 const rustTests=`cargo run ${laneManifest} --bin ci-rust-tests --`;
 const releaseTest=`${ciTests} --bin lekalo-release --test release_version`;
 const releaseVersion=`cargo run ${laneManifest} --bin lekalo-release -- check-version`;
+const contractVersions=`cargo run ${laneManifest} --bin ci-contract-versions --`;
+const contractVersionsTest=`${ciTests} --bin ci-contract-versions --test contract_versions`;
 const externalTool=`cargo run ${laneManifest} --bin lekalo-external-tool --`;
 const provisionCommand=`${externalTool} --provision`;
 const serviceBuild=`${externalTool} --build-services`;
@@ -281,6 +283,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     const rustPolicy=`${ciTests} --bin ci-rust-tests`;
     assert(job.steps.some(step=>step.run?.split('\n').includes(rustPolicy)&&!step.condition),'Contracts must test Rust suite ownership');
     raw=raw.replace(rustPolicy,'node --test scripts/ci-rust-tests.test.mjs');
+    raw=raw.replace(`${contractVersions} --base HEAD^`,'node scripts/check-contract-versions.mjs --base HEAD^')
+     .replace(contractVersionsTest,'node scripts/test-contract-versions.mjs')
+     .replace(`${contractVersions} --registry`,'node scripts/test-versioning-contracts.mjs');
    }
   }
   if(id==='runtime-packages'){

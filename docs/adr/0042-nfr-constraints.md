@@ -85,7 +85,7 @@ here as the single deviation from the plan's diagnostic table.
 The `nfr.*` contract family and the registry successor ship at contract
 version `0.4.0` while the workspace product version remains `0.3.2`
 until milestone integration reserves the release. This is deliberate:
-`check-contract-versions.mjs --base <milestone-start>` is expected to
+`ci-contract-versions --base <milestone-start>` is expected to
 report the reserve gap on this branch, and the per-push invocation
 (`--base HEAD^`, as CI runs it) stays green. The product bump lands on
 the milestone branch at integration, not inside this issue.

@@ -223,9 +223,9 @@ jobs:
         env:
           LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
-          node scripts/check-contract-versions.mjs --base HEAD^
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions -- --base HEAD^
           node scripts/check-registry-union.mjs
-          node scripts/test-contract-versions.mjs
+          cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions --test contract_versions
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-rust-tests
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contracts-cli --test contracts_handoff
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-workspace-hook.mjs
@@ -266,7 +266,7 @@ jobs:
           node scripts/test-structure-contracts.mjs
           node scripts/check-model.mjs
           node scripts/test-model-contracts.mjs
-          node scripts/test-versioning-contracts.mjs
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions -- --registry
           node scripts/test-lockfile-contracts.mjs
 
   fmt:
