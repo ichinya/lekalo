@@ -154,8 +154,12 @@ committed successor schemas from the repository root.
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-v11 --check
 ```
 
-`scripts/test-framework-lift-v11.mjs` checks live admission, arithmetic,
-unavailable state closure and privacy boundaries.
+Run the successor gate after building the CLI to check live admission,
+arithmetic, unavailable state closure and privacy boundaries.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-v11-gate --check
+```
 
 Sampling numbers and pricing may retain `unknown/withheld/unsupported` states.
 Each resource limit is either a bounded integer, `{ "state": "unbounded" }` or

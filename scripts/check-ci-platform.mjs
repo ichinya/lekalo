@@ -225,7 +225,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    }
   }
   if(gate.id==='build-test-033')expected=expected
-   .replace('node scripts/gen-framework-lift-v11.mjs --check',`${protocolSchemas} framework-lift-v11 --check`);
+   .replace('node scripts/gen-framework-lift-v11.mjs --check',`${protocolSchemas} framework-lift-v11 --check`)
+   .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-framework-lift-v11.mjs',`${protocolSchemas} framework-lift-v11-gate --check`);
   if(gate.id==='build-test-038'){
    for(const scenario of ['contracts','cli','transactions','extended','defaults','enum-wire','command-results','bindings','errors','symbols','query-inputs','emissions','ownership']){
     expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-${scenario}.mjs`,`${changeContracts} ${scenario}`);

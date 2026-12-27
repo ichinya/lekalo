@@ -3,7 +3,7 @@ use lekalo_contract_gates::Result;
 use serde_json::{json, Map, Value};
 
 pub const BASE: &str = "0.6.4";
-const SUCCESSOR: &str = "1.1.0";
+pub(super) const SUCCESSOR: &str = "1.1.0";
 const SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 pub const FAMILIES: [&str; 5] = ["baseline", "task", "campaign", "arm", "result"];
 pub const METRICS: [&str; 25] = [

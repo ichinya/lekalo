@@ -7,6 +7,7 @@ mod coupling_fixtures;
 mod coupling_schemas;
 mod framework_lift_fixtures;
 mod framework_lift_schemas;
+mod framework_lift_v11_gate;
 mod lint_schemas;
 mod metrics_schemas;
 mod module_api_fixtures;
@@ -171,6 +172,7 @@ fn run() -> Result<Option<Value>> {
         "coupling-fixtures" if !check => return coupling_fixtures::generate().map(Some),
         "framework-lift" => framework_lift_schemas::base(check)?,
         "framework-lift-v11" => return framework_lift_schemas::successor(check).map(Some),
+        "framework-lift-v11-gate" if check => return framework_lift_v11_gate::verify().map(Some),
         "module-api-fixtures" if !check => return module_api_fixtures::goldens().map(Some),
         "module-mapping-fixtures" if !check => return module_api_fixtures::mapping().map(Some),
         "metrics-export" => return metrics_schemas::generate(check).map(Some),

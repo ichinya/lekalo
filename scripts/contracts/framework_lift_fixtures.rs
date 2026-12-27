@@ -7,17 +7,17 @@ use std::process::Command;
 
 const ARMS: [&str; 4] = ["a-provider", "a-retry", "b-hard-fail", "b-neutral"];
 
-fn canonical(value: &Value) -> String {
+pub(super) fn canonical(value: &Value) -> String {
     let mut value = value.clone();
     value.sort_all_objects();
     value.to_string() + "\n"
 }
 
-fn digest(value: &Value) -> String {
+pub(super) fn digest(value: &Value) -> String {
     sha256(canonical(value))
 }
 
-fn content(value: &Value) -> String {
+pub(super) fn content(value: &Value) -> String {
     let mut body = value.clone();
     body.as_object_mut().unwrap().shift_remove("approval");
     digest(&body)
@@ -40,7 +40,7 @@ fn family_dir(family: &str) -> String {
     format!("tests/fixtures/framework-lift-{family}")
 }
 
-fn golden(family: &str, name: &str) -> String {
+pub(super) fn golden(family: &str, name: &str) -> String {
     format!("{}/golden/{name}.json", family_dir(family))
 }
 
