@@ -132,6 +132,10 @@
       {
         "before": "          set -euo pipefail\n          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/gen-managed-contracts.mjs --check\n          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-managed-contracts.mjs\n          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-managed-cli.mjs\n",
         "after": "          set -euo pipefail\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed --check\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed-gate --check\n          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-managed-cli.mjs\n"
+      },
+      {
+        "before": "          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-managed-planner-e2e.mjs",
+        "after": "          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed-planner --check"
       }
     ],
     "build-test-044": [

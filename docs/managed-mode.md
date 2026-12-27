@@ -207,5 +207,7 @@ cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-s
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed-gate --check
 ```
 
-The custody and planner scenarios run through `scripts/test-managed-cli.mjs`
-and `scripts/test-managed-planner-e2e.mjs`.
+The custody scenarios run through `scripts/test-managed-cli.mjs`.
+Run `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed-planner --check`
+to verify two clean rebuilds against the pinned TypeScript owner fixtures
+and execute the generated tests.

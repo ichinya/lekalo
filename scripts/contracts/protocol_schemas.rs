@@ -19,6 +19,7 @@ mod framework_lift_v11_gate;
 mod golden_publication;
 mod lint_schemas;
 mod managed_gate;
+mod managed_planner_gate;
 mod managed_schemas;
 mod mcp_boundaries;
 mod mcp_contract_gate;
@@ -216,6 +217,9 @@ fn run() -> Result<Option<Value>> {
         "managed" => return managed_schemas::generate(&std::env::current_dir()?, check).map(Some),
         "managed-gate" if check => {
             return managed_gate::verify(&std::env::current_dir()?).map(Some)
+        }
+        "managed-planner" if check => {
+            return managed_planner_gate::verify(&std::env::current_dir()?).map(Some)
         }
         "context-successor" if check => {
             return context_successor::verify(&std::env::current_dir()?).map(Some)

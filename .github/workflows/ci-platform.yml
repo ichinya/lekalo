@@ -384,7 +384,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed --check
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed-gate --check
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-managed-cli.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-managed-planner-e2e.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed-planner --check
       - name: Run the public metrics contract and live CLI gates (issue #102)
         run: |
           set -euo pipefail
