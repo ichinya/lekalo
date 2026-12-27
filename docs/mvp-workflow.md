@@ -6,11 +6,9 @@ It uses the ordinary production CLI and untouched manifested adapter.
 
 ## Prerequisites
 
-Use the binary and source snapshot from the same release tag. The
-[platform archive](releases.md) contains the executable; the matching GitHub
-source archive supplies the self-contained adapters/node-typescript package,
-the helper scripts and public fixtures. Its committed adapter.mjs needs no
-contributor installation. Native execution additionally requires Windows x64,
+Use the binary from the [platform archive](releases.md) and the
+[TypeScript package's staged host checkout](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/.github/workflows/host.yml).
+The package provides the adapter, driver and public fixtures. Native execution additionally requires Windows x64,
 an explicitly pinned Node 24 runtime and the declared tool store described in
 [native gates](native-gates.md#declared-vitest-typescript-and-vite-tools).
 
@@ -21,7 +19,7 @@ verify reports.
 
 ## Reproduce with an extracted release binary
 
-Run from the matching source snapshot. In PowerShell, set LEKALO_BIN to the
+Run from the staged host checkout. In PowerShell, set LEKALO_BIN to the
 actual extracted executable and create dedicated temporary stores:
 
 ```powershell

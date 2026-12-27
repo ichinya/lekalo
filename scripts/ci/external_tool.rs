@@ -235,6 +235,7 @@ fn provision(cache: &Cache, host: &Path) -> Result<()> {
                     cache.services(),
                     &target(host),
                     &host.join("tests/external"),
+                    false,
                 )?
                 .to_string(),
             ),
@@ -378,7 +379,7 @@ fn run() -> Result<i32> {
         [arg] if arg == "--build-services" => build_services(&cache, &host)?,
         [arg] if arg == "--service-environment" => println!(
             "{}",
-            service_commands(cache.services(), &target(&host), &host.join("tests/external"))?
+            service_commands(cache.services(), &target(&host), &host.join("tests/external"), true)?
         ),
         [name] => println!("{}", cache.source(entry_text(name)?)?.display()),
         [name, script, extra @ ..] => return execute(&cache, &host, entry_text(name)?, entry_text(script)?, extra),

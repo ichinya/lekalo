@@ -38,9 +38,9 @@ The host checks loading, validation, projections, semantic changes and canonical
 
 ## Laravel and Vue target evidence
 
-Prerequisites: PHP >=8.3 with the CI-listed extensions, Composer, the committed `tests/fixtures/php-laravel/planner/composer.lock`, Node 24, externally provisioned Ajv `8.20.0`, TypeScript `5.9.3` and `@vue/compiler-sfc@3.4.38` via `NODE_PATH`. The lock pins Laravel `13.33.0`, Testo `0.10.53` and Laratesto `v0.7.3`. Provisioning occurs before verification, never inside an adapter. Use the explicit setup steps in [CI](../.github/workflows/ci.yml); do not update the lock during an example run.
+Prerequisites: PHP >=8.3 with the CI-listed extensions, Composer, the committed `tests/fixtures/php-laravel/planner/composer.lock`, Node 24, externally provisioned Ajv `8.20.0`, TypeScript `5.9.3` and `@vue/compiler-sfc@3.4.38` via `NODE_PATH`. The lock pins Laravel `13.33.0`, Testo `0.10.53` and Laratesto `v0.7.3`. Follow the setup in the [Laravel package's host workflow](https://github.com/ichinya/lekalo-php-laravel/blob/5a66710aa67c3a0b6676b8d4ba21e6c1a5f5bc63/.github/workflows/host.yml).
 
-**Implemented** after those prerequisites, from the repository root:
+Run from the staged host checkout after provisioning.
 
 ```sh docs-example=laravel-vue-native
 node scripts/test-pilot-laravel-vue.mjs
@@ -50,7 +50,7 @@ Expected: exit 0 and all nine baseline legs pass: Model neutrality, observed bas
 
 The maintained screen is `tests/fixtures/php-laravel/routes/ui/src/PlannerBoard.vue`. UI evidence checks client/OpenAPI agreement, SFC compilation/typechecking and scenario/E2E-binding schemas. It does **not** execute a browser or generate the screen from Model. [Client SDK](client-sdk.md), [PHP operations](php-laravel-operations.md), [target protocol](target-protocol.md), [security](security.md).
 
-To replay exactly these displayed commands and assertions, run the documentation gate's `--lane planner` after setup. The gate requires this lane in CI; a portable-only run is not native tutorial acceptance. See [roadmap](roadmap.md) for release/version pins.
+The Laravel package owns the tutorial replay and native results. See [roadmap](roadmap.md) for release and version pins.
 
 ## Backend comparison and removal boundary
 

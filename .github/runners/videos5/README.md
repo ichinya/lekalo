@@ -23,9 +23,7 @@ overflow checks, tests and Clippy warnings remain enabled. Release profiles
 keep their existing settings. See the
 [Cargo profile documentation](https://doc.rust-lang.org/cargo/reference/profiles.html#debug).
 Each worker retains its own Actions tool cache and Cargo registry beneath
-`worker-NN/_work/.cache` across executor recreation. Node 24 is seeded into
-the Actions cache from the identical Node binary/npm shipped in the image;
-`setup-node` still selects and verifies the requested version normally.
+`worker-NN/_work/.cache` across executor recreation.
 The Mago installer may reuse an archive from the checksum-keyed tool cache;
 the committed SHA-256 is always verified before extraction and the real-toolchain
 gates always execute. Logs rotate at 10 MB with three files retained.
@@ -53,7 +51,7 @@ ordinary stable build/test and Clippy lanes still update normally. Hosted
 producers retain `dtolnay/rust-toolchain@stable`. No worker restart or image
 deployment is needed for this workflow change.
 
-Only this producer compiles Contracts Rust code. The Node 18/24 matrix downloads
+Only this producer compiles Contracts Rust code. The Contracts job downloads
 its CLI artifact and verifies checkout SHA, size, digest and Linux/x64 runtime
 before executing it. Trusted producer and consumers use the same Ubuntu 24.04
 runner image; fork jobs all use the hosted Ubuntu image. Preparation strips

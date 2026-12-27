@@ -53,7 +53,8 @@ through planning, application, replay and refusal cases. Boon validates checked-
 schemas independently of the CLI. Run a gate against the debug artifact or set
 `LEKALO_BIN` to an absolute executable path. The `bindings` gate uses the
 pinned TypeScript sources installed by the external fixture provisioner.
-The `ownership` gate uses the pinned TypeScript renderer from `LEKALO_SERVICES`.
+The `ownership` gate uses a read-only Rust fixture for managed admission.
+The TypeScript package runs the renderer and generated-test acceptance gate.
 The `query-transport-bindings` gate uses the CI-built `orchestration-adapter`
 fixture. Set `LEKALO_ORCHESTRATION_FIXTURE` to use an alternate build.
 
@@ -80,11 +81,11 @@ Scripts here are maintained repository tools. Use [contributing](../docs/contrib
 
 | Family | Purpose and entry points |
 | --- | --- |
-| Verifiers | `test-*.mjs`, `check-*.mjs` and [golden-fixture-gates](contracts/golden_fixture_gates.rs); required invocations and prerequisites are in [CI](../.github/workflows/ci.yml) and their owning reference pages. |
+| Verifiers | [Contract gates](contracts/Cargo.toml) and [CI tools](ci/Cargo.toml). See [CI](../.github/workflows/ci.yml) and the reference pages for invocations and prerequisites. |
 | Documentation | [docs-maintenance](contracts/docs_maintenance.rs) verifies ownership and replays examples. Both modes accept `--static` for prose maintenance. Runtime replay needs the matching built CLI and lane dependencies. |
 | Documentation writer | [docs-maintenance](contracts/docs_maintenance.rs) with `--write` refreshes the ownership inventory and CLI index from the matching built CLI. See [the contributor commands](../docs/contributing.md#documentation-changes). |
-| Fixture and contract writers | `gen-*.mjs`, `regen-*.mjs`, and [golden-fixture-gates](contracts/golden_fixture_gates.rs). Check each tool's arguments, versions, output paths and provenance before writing. |
-| Shared helpers | `lib/`, [registry-union.mjs](registry-union.mjs) and [model fixture manifest](model-fixture-manifest.json). |
+| Fixture and contract writers | [protocol-schema-tool](contracts/protocol_schemas.rs) and [golden-fixture-gates](contracts/golden_fixture_gates.rs). Check each tool's arguments, versions, output paths and provenance before writing. |
+| Shared helpers | [Registry union guard](ci/registry_union.rs) and [model fixture manifest](model-fixture-manifest.json). |
 | Benchmarks and integrations | [Search benchmark](contracts/foundation_search_bench.rs), [ci-perf-benchmark](ci/perf_benchmark.rs), [ci-parallel-benchmark](ci/parallel_benchmark.rs), [ci-perf-report](ci/perf_report.rs), [benchmark-ai-workspace-context](contracts/benchmark_ai_workspace_context.rs) and [lekalo-ai-workspace-hook](contracts/ai_workspace_hook.rs). |
 | Release tooling | [Rust release helper](ci/release.rs), [release tests](ci/release_test.rs) and [release maintainer guide](../docs/releasing.md). |
 | CI artifact handoff | [ci-contracts-cli](ci/contracts_cli.rs) packages and verifies the Contracts Linux CLI, privacy checker and services against the checkout SHA and content digests. `prepare <directory> --strip` strips the staged copies before hashing. The [handoff tests](ci/contracts_cli_test.rs) exercise matching and invalid artifacts, including real Linux executables. |

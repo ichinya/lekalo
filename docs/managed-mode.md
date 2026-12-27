@@ -200,14 +200,14 @@ closed `managed.*` family `LEK-MGD-001..012`. Wire diagnostics remain
 `lekalo/diagnostic/v0.2.16`; predecessor producer pins are unchanged.
 
 Check schema authoring and replay the managed admission vectors with the built
-CLI and pinned TypeScript renderer.
+CLI and a Rust inspection fixture.
 
 ```sh
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed --check
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed-gate --check
 ```
 
-The custody scenarios run through `scripts/test-managed-cli.mjs`.
-Run `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed-planner --check`
-to verify two clean rebuilds against the pinned TypeScript owner fixtures
-and execute the generated tests.
+The [TypeScript package's managed gate](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/host-tests/scripts/test-managed-cli.mjs)
+checks custody and clean rebuilds against the pinned target fixtures. It uses
+the TypeScript renderer and executes the generated tests.

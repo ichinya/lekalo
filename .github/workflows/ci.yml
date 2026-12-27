@@ -121,14 +121,10 @@ jobs:
           retention-days: 1
 
   contracts:
-    name: Contracts (Node ${{ matrix.node-version }})
+    name: Contracts
     needs: [changes, contracts-rust]
     if: needs.changes.outputs.contracts == 'true'
     runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || 'ubuntu-latest' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: [18.x, 24.x]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -137,10 +133,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ matrix.node-version }}
-          package-manager-cache: false
       - name: Receive the checkout CLI from the Rust producer
         uses: actions/download-artifact@v8
         with:
@@ -148,14 +140,7 @@ jobs:
           path: target/debug
       - name: Verify CLI provenance before any contract probe executes
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contracts-cli -- verify target/debug
-      - name: Provision exact Ajv 8.20.0 outside the checkout
-        run: |
-          set -euo pipefail
-          npm install --prefix "$RUNNER_TEMP/lekalo-ajv-8.20.0" --ignore-scripts --no-audit --no-fund --no-save ajv@8.20.0
-          test "$(node -p "require('$RUNNER_TEMP/lekalo-ajv-8.20.0/node_modules/ajv/package.json').version")" = "8.20.0"
-      - name: Run pinned Ajv schema release gate
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
+      - name: Run Rust schema release gates
         run: |
           set -euo pipefail
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- model
@@ -213,7 +198,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- provider --require-binary
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-gate --check
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-boundaries --check
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-union --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-union --check
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- explain --schema-only
       - name: Run contract checkers and suites
         run: |
@@ -242,8 +227,6 @@ jobs:
         # normalization gate's newline/separator vectors execute the
         # cargo-built CLI, so it runs in build-test with the other
         # binary-dependent gates (the update-policy rehearsal too).
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           set -euo pipefail
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- catalog
@@ -338,17 +321,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Check that Python and TypeScript sources belong to external packages
+      - name: Check that Python and JavaScript-family sources belong to external packages
         run: |
-          files=$(git ls-files -- '*.py' '*.pyi' '*.ts' '*.tsx' '*.cts' '*.mts')
+          files=$(git ls-files -- package.json package-lock.json '*.py' '*.pyi' '*.js' '*.jsx' '*.cjs' '*.mjs' '*.ts' '*.tsx' '*.cts' '*.mts')
           if [[ -n "$files" ]]; then
             printf 'Move language sources to their owning packages.\n%s\n' "$files" >&2
             exit 1
           fi
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v8
         with:

@@ -198,6 +198,8 @@ feature rows asserted individually.
 
 ## Gates
 
+Run these commands from the [SDK checkout](https://github.com/ichinya/lekalo-adapter-sdk/tree/1d9cfe4439407fa7298c3739ecd8e5c20294e5d9).
+
 ```sh
 node scripts/test-adapter-sdk-contracts.mjs      # schemas + digests + matrix + determinism
 node scripts/test-adapter-sdk-vectors.mjs --language all   # corpus-derived shared vectors x 4 codecs
@@ -213,8 +215,6 @@ response bytes unchanged. This qualifies base-session echo, identity,
 negotiation and describe semantics, not filesystem apply authorization;
 the confined host battery remains the authority for planning/publication.
 
-CI runs the schema/generator gate in the contracts job, builds the
-templates in the same job that runs the conformance wrappers, and
-provisions pinned Ajv 8.20.0 externally through `NODE_PATH` /
-`LEKALO_AJV_NODE_PATH`. Missing required runtimes are failed setups,
-never skipped acceptance.
+The SDK package's CI provisions pinned dependencies and builds the templates
+for the conformance wrappers. Follow its [host workflow](https://github.com/ichinya/lekalo-adapter-sdk/blob/1d9cfe4439407fa7298c3739ecd8e5c20294e5d9/.github/workflows/host.yml)
+for the toolchain and fixture setup.

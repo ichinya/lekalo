@@ -2,7 +2,7 @@
 
 Status: **Implemented** selective adoption, verified refactoring, and hybrid mode. Owner: bootstrap/evidence maintainers. [Issue #136](https://github.com/ichinya/lekalo/issues/136), [adoption reference](adoption.md).
 
-This tutorial walks one existing project from a read-only analysis through one selective confirmation, one contracted legacy command, one verified behavior-preserving refactor, and one new contracted feature — the exact incremental path the [adoption modes](adoption.md) page describes. Every command below runs verbatim in a POSIX shell with a built `lekalo` binary on `PATH`; [CI replays the same lines](../scripts/test-adoption-tutorial.mjs) against the [synthetic adoption fixture](../tests/fixtures/adoption/app/package.json). No real consumer repository is needed and no private code is read.
+This tutorial walks one existing project from a read-only analysis through one selective confirmation, one contracted legacy command, one verified behavior-preserving refactor, and one new contracted feature. This follows the path described in [adoption modes](adoption.md). Run the commands in a POSIX shell with a built `lekalo` binary on `PATH`. The [TypeScript package's replay](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/host-tests/scripts/test-adoption-tutorial.mjs) uses the [synthetic adoption fixture](../tests/fixtures/adoption/app/package.json).
 
 Working copy: the fixture staged into `.adoption-tutorial/app` (all commands run from `.adoption-tutorial/` with `--project app`, so the derived documents land beside the project, never inside the tree a verified plan pins).
 
@@ -10,12 +10,13 @@ Build the scanner first with `cargo build --manifest-path tests/fixtures/target-
 
 On Windows the replay gate needs native Git Bash. If `bash` on `PATH` selects
 the WSL launcher, set `LEKALO_TUTORIAL_BASH` to the Git Bash executable before
-running `node scripts/test-adoption-tutorial.mjs`; script paths use forward
-slashes. The walkthrough itself keeps the same POSIX commands.
+running `node scripts/test-adoption-tutorial.mjs` in the TypeScript package's
+staged host checkout. Script paths use forward slashes.
 
 ## 0. Stage the walkthrough (repository root)
 
 ```sh
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
 rm -rf .adoption-tutorial
 mkdir .adoption-tutorial
 cp -r tests/fixtures/adoption/app .adoption-tutorial/app

@@ -84,19 +84,21 @@ OS's `build-debug`; `native-execution` needs only `build-release`.
 
 | Owner | Gates and prerequisites |
 | --- | --- |
-| `cli-core` | Domain/governance, watch/search, privacy, goldens and CI reports; Node, PHP/Composer, planner vendor, compiler bundle and confinement |
-| `node-typescript` | Adapters, scanner, framework bindings, generation, TypeScript native example and brownfield pilot; Node, PHP, compiler bundle and confinement |
-| `php-laravel` | PHP, Laravel, task-links, planner and Node/PHP scenario parity; Node, PHP/Composer, planner vendor, compiler bundle and confinement |
-| `python` | Standalone Rust adapter build/test, protocol, observed/public scan and FastAPI; Rust, Node, Python, compiler bundle and confinement |
-| `sdk` | Client/adapter SDK, vectors, Go smoke, conformance and extracted packages; Rust, Go, Node, PHP, compiler bundle and confinement |
-| `docs` | Portable and Laravel/Vue replay; Node, PHP/Composer, Go/gofmt, planner vendor, pinned Vue/TypeScript, compiler bundle and confinement |
-| `mcp` | Stdio, real host SDK and installed extension; Node and pinned host/extension packages |
-| `rust` | Core Rust groups and existing qualifications; Rust, Node, PHP, Go, planner vendor, compiler bundle and confinement |
+| `cli-core` | Domain and governance, watch and search, privacy, goldens and CI reports |
+| `docs` | Portable documentation replay against the checkout CLI |
+| `mcp` | Stdio, notification and context lifecycle against the checkout CLI |
+| `rust` | Core Rust groups, adapter containment and Unix process qualification |
 | `rust-process` | CLI tests and Windows watch/boundary process fixtures, run sequentially by group; same test prerequisites as `rust`, on an independent runner |
-| `native-execution` | Native plans, Node workspace tools and MVP workflow; release CLI, Node, compiler bundle and confinement |
+| `native-execution` | Native execution schemas and protocol, with the verified release artifact |
+
+Language integration runs in the owning packages. The [TypeScript package's host tests](https://github.com/ichinya/lekalo-typescript/tree/8f0dddd551a80695e75c599bf6025a5af74d19eb/host-tests)
+cover the MCP SDK and AI Factory extension, generated TypeScript, adoption,
+ownership transitions, the research workspace reader and native execution.
+Core fixtures can be materialized as data with `lekalo-external-tool --provision`.
 
 The frozen [gate inventory](../.github/ci/platform-gates.json) retains the exact
-baseline arguments, env, conditions, budgets and artifact settings.
+baseline arguments, env, conditions, budgets and artifact settings. The guard
+records which baseline steps transferred to the TypeScript package.
 `cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform` checks that each gate has one owner and
 that event/fork, lane routing, `ci-gate`, unrelated jobs and release policies
 remain intact. Common setup steps use YAML anchors; each job still provisions
@@ -117,15 +119,13 @@ empty diff, unsafe path, or unclassified path fails closed to a full run.
 | `examples-reference` | `examples/compose.yaml`, `examples/extraction.compose.yaml`, `examples/planner-shared/**`, `examples/reference-projects.lock.json` | `platform` (`build-debug` + `docs`) |
 | `examples-mcp` | `examples/mcp/**` | `contracts-rust`, `contracts`, `platform` (`build-debug` + `mcp`) |
 | `self-runtime` | `lekalo.yaml`, `lekalo/**` | `contracts-rust`, `runtime-packages` |
-| `npm-deps` | `package.json`, `package-lock.json` | `contracts-rust`, `contracts` |
 | `crates`, `contracts`, `external-tools`, `scripts`, `tests`, `ci`, `repo-config` | `crates/**`, `Cargo.toml`, `Cargo.lock`, `contracts/**`, `external-tools.lock.json`, `scripts/**`, `tests/**`, `.github/**`, `.gitattributes`, `.gitignore`, `.gitguardian.yaml` | Full matrix (all lanes) |
 | `unclassified` (default) | Any other or unknown path | Full matrix (fail-closed) |
 
 Multiple touched areas take the union of their selected lanes. Extracted
 language adapters (`lekalo-typescript`, `lekalo-php-laravel`, `lekalo-python`,
 `lekalo-adapter-sdk`) maintain their own Dependabot and adapter CI workflows in
-their satellite repositories; root npm Dependabot PRs (`package.json`,
-`package-lock.json`) run only `contracts-rust` and `contracts`.
+their own repositories.
 
 The final `CI gate` (`ci-gate`) job depends on every other job in
 [ci.yml](../.github/workflows/ci.yml) with `if: always()` and invokes
@@ -318,18 +318,15 @@ Runtime and integration source ownership and snapshot updates are documented in
 [External implementation ownership](external-packages.md). Edit the owning
 package repository, then update the pinned dependency; do not edit snapshot files.
 
-Provision dependencies before gates. The root `package-lock.json` pins Ajv for checks needing only that package:
+Provision pinned fixture data before running core integration gates.
 
 ```sh
-npm ci --ignore-scripts --no-audit --no-fund
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
 ```
 
-[`npm ci`](https://docs.npmjs.com/cli/commands/npm-ci) requires a matching
-lockfile, recreates `node_modules` and does not update package manifests or
-the lock. This setup suppresses install scripts; later explicit test/build
-commands are separate operations.
-
-Adapter and native fixture locks have separate dependency sets; follow their owner and CI setup. Before scanner/lint or workspace integration tests, provision the [TypeScript 7 runtime bundle](https://github.com/ichinya/lekalo-typescript/blob/main/docs/typescript-native-runtime.md#provisioning-and-distribution). Root dependencies do not satisfy every fixture. If dependencies are provisioned externally, set `NODE_PATH` to the absolute installed `node_modules` directory: `export NODE_PATH=/absolute/path/node_modules` in Bash, or `$env:NODE_PATH = 'C:\absolute\path\node_modules'` in PowerShell. Do not copy Bash assignment syntax into PowerShell.
+Adapter-specific dependencies are managed by the owning packages. The
+[TypeScript runtime instructions](https://github.com/ichinya/lekalo-typescript/blob/main/docs/typescript-native-runtime.md#provisioning-and-distribution)
+cover the compiler bundle used by that package's host tests.
 
 Keep build output, installed dependencies and temporary execution material under ignored homes such as `target/` and `node_modules/`. Published contracts, reviewed goldens and provenance manifests remain tracked inputs. Run generators as explicit authoring operations and review their bytes, hashes and controls.
 

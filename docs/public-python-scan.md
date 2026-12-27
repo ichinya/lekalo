@@ -33,7 +33,8 @@ For automatic language discovery in adoption, also build/select the pinned
 scanner lives in [lekalo-python](https://github.com/ichinya/lekalo-python); the
 `tests/external` location is an ignored integration link.
 
-After provisioning, both builds and the example can run offline:
+After provisioning, run the builds and example offline in the
+[Python package's staged host checkout](https://github.com/ichinya/lekalo-python/blob/a9f4684d187df97f16238aa56607d3f3f1971a0d/.github/workflows/host.yml).
 
 ```sh
 cargo build -p lekalo-cli --locked --offline

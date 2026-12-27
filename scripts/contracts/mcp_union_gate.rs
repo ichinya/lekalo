@@ -22,7 +22,6 @@ const FAMILIES: &[&str] = &[
     "module-api.",
     "mcp.",
 ];
-const NODE_GATES: &[&str] = &["test-mcp-host.mjs"];
 const GUARD: &str = "LEKALO_REGISTRY_UNION_BIN";
 const PIN: &str = "LEKALO_UNION_BASE";
 const LIMIT: u64 = 8 * 1024 * 1024;
@@ -39,14 +38,6 @@ impl Gate {
             name,
             program: program.into(),
             args: args.iter().map(OsString::from).collect(),
-        }
-    }
-
-    fn node(name: &'static str, stage: &Path) -> Self {
-        Self {
-            name,
-            program: PathBuf::from("node"),
-            args: vec![stage.join("scripts").join(name).into()],
         }
     }
 
@@ -110,14 +101,7 @@ impl Fixture {
             .prefix("lekalo-mcp-union-rust-")
             .tempdir()?;
         let stage = physical_project_path(temp.path())?;
-        fs::create_dir_all(stage.join("scripts/lib"))?;
         fs::create_dir(stage.join("contracts"))?;
-        for path in NODE_GATES.iter().copied().chain(["registry-union.mjs"]) {
-            fs::copy(
-                root.join("scripts").join(path),
-                stage.join("scripts").join(path),
-            )?;
-        }
         // Sibling schemas are available even if a gate compiles its wire types
         // before reporting a missing registry family.
         for entry in fs::read_dir(root.join("contracts"))? {
@@ -202,10 +186,7 @@ fn gates(root: &Path, stage: &Path, current: &Path) -> Result<Vec<Gate>> {
         "foundation-contract-gates",
         &target,
     )?;
-    let mut gates = NODE_GATES
-        .iter()
-        .map(|name| Gate::node(name, stage))
-        .collect::<Vec<_>>();
+    let mut gates = Vec::new();
     for (name, args) in [
         ("portability-contracts", ["portability-gate", "--check"]),
         ("module-api-contracts", ["module-api-gate", "--check"]),
@@ -251,13 +232,11 @@ pub(super) fn verify(root: &Path) -> Result<Value> {
     let fixture = Fixture::new(root, &registry, guard)?;
     let current = env::current_exe()?;
     let gates = gates(root, &fixture.stage, &current)?;
-    let additional = [
-        Gate::new("mcp-union", &current, &["mcp-union", "--check"]),
-        Gate::node("registry-union.mjs", &fixture.stage),
-    ];
+    let additional = Gate::new("mcp-union", &current, &["mcp-union", "--check"]);
+    let native_guard = Gate::new("ci-registry-union", &fixture.guard, &[]);
     let mut checks = 1;
     for pin in ["--selftest", "-bad-ref"] {
-        for gate in gates.iter().chain(&additional) {
+        for gate in gates.iter().chain([&additional]) {
             refused(
                 gate.run(&fixture, Some(pin), 30)?,
                 gate.name,
@@ -293,7 +272,7 @@ pub(super) fn verify(root: &Path) -> Result<Value> {
         fixture.write(&missing)?;
         fixture.commit(&format!("drop {family}"))?;
         let reason = format!("dropped landed families ({family})");
-        for gate in &gates {
+        for gate in gates.iter().chain([&native_guard]) {
             let output = gate.run(&fixture, None, 120)?;
             if !String::from_utf8_lossy(&output.stderr).contains("registry union guard:") {
                 return Err(format!(

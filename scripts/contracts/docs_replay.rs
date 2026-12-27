@@ -237,7 +237,7 @@ impl Replay {
         let program = argv.next().unwrap();
         let executable = match program {
             "lekalo" => self.binary.as_os_str(),
-            "node" | "cargo" => std::ffi::OsStr::new(program),
+            "cargo" => std::ffi::OsStr::new(program),
             _ => return Err(format!("unknown replay program: {program}").into()),
         };
         let mut command = self.command(executable, cwd);

@@ -1,5 +1,8 @@
 # Framework Lift research helpers (#167)
 
+Run the Node.js research commands below in the [TypeScript package's staged host checkout](https://github.com/ichinya/lekalo-typescript/tree/8f0dddd551a80695e75c599bf6025a5af74d19eb/host-tests/scripts/research).
+The core checkout still provides the Rust report and admission commands.
+
 ## Public-fixture research recipe
 
 `public-fixture-research/1` is a separate descriptive research format. Its

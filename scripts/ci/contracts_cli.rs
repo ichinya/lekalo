@@ -191,7 +191,7 @@ fn service_environment(artifact: &Path) -> Result<Value> {
         .nth(2)
         .expect("repository root");
     let checkouts = root.join("tests/external");
-    service_commands(&service_specs()?, artifact, &checkouts)
+    service_commands(&service_specs()?, artifact, &checkouts, false)
 }
 
 fn run() -> Result<()> {

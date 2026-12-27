@@ -1,4 +1,3 @@
-FROM node:24-bookworm-slim AS node
 FROM docker:29-cli AS dockercli
 FROM composer:2 AS composer
 FROM ubuntu:24.04
@@ -14,13 +13,9 @@ RUN apt-get update \
         rsync iproute2 procps libicu74 locales python3 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
-COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
-RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-    && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
-    && groupadd --gid 991 ci-runner \
+RUN groupadd --gid 991 ci-runner \
     && useradd --uid 994 --gid 991 --create-home --shell /bin/bash ci-runner \
     && printf 'ci-runner ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/ci-runner \
     && chmod 0440 /etc/sudoers.d/ci-runner \

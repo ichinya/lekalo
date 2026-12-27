@@ -19,7 +19,6 @@ mod framework_lift_v11_gate;
 mod golden_publication;
 mod lint_schemas;
 mod managed_gate;
-mod managed_planner_gate;
 mod managed_schemas;
 mod mcp_boundaries;
 mod mcp_contract_gate;
@@ -44,7 +43,7 @@ mod waiver_producer_gate;
 mod watch_contract_gate;
 mod watch_schemas;
 
-use lekalo_contract_gates::Result;
+use lekalo_contract_gates::{managed_fixture, Result};
 use serde_json::{json, Map, Value};
 use std::fs;
 use std::path::Path;
@@ -154,6 +153,9 @@ fn object(properties: Value) -> Value {
 
 fn run() -> Result<Option<Value>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args == [managed_fixture::ARG] {
+        return managed_fixture::inspect().map(Some);
+    }
     if let [command, family, mode] = args.as_slice() {
         let write = mode == "--write-goldens";
         if write || mode == "--check" {
@@ -189,7 +191,9 @@ fn run() -> Result<Option<Value>> {
         _ => return Err(format!("Unknown schema mode: {mode}").into()),
     };
     match family.as_str() {
-        "adoption-gate" if check => return adoption_gate::verify(&std::env::current_dir()?).map(Some),
+        "adoption-gate" if check => {
+            return adoption_gate::verify(&std::env::current_dir()?).map(Some)
+        }
         "adoption" => {
             let report = adoption_schemas::generate(&std::env::current_dir()?, check)?;
             if check {
@@ -220,9 +224,6 @@ fn run() -> Result<Option<Value>> {
         "managed-gate" if check => {
             return managed_gate::verify(&std::env::current_dir()?).map(Some)
         }
-        "managed-planner" if check => {
-            return managed_planner_gate::verify(&std::env::current_dir()?).map(Some)
-        }
         "context-successor" if check => {
             return context_successor::verify(&std::env::current_dir()?).map(Some)
         }
@@ -232,9 +233,15 @@ fn run() -> Result<Option<Value>> {
         }
         "module-mapping-fixtures" if !check => return module_api_fixtures::mapping().map(Some),
         "mcp" => return mcp_schemas::generate(check).map(Some),
-        "mcp-boundaries" if check => return mcp_boundaries::verify(&std::env::current_dir()?).map(Some),
-        "mcp-gate" if check => return mcp_contract_gate::verify(&std::env::current_dir()?).map(Some),
-        "mcp-notifications" if check => return mcp_notifications::verify(&std::env::current_dir()?).map(Some),
+        "mcp-boundaries" if check => {
+            return mcp_boundaries::verify(&std::env::current_dir()?).map(Some)
+        }
+        "mcp-gate" if check => {
+            return mcp_contract_gate::verify(&std::env::current_dir()?).map(Some)
+        }
+        "mcp-notifications" if check => {
+            return mcp_notifications::verify(&std::env::current_dir()?).map(Some)
+        }
         "mcp-stdio" if check => return mcp_stdio_gate::verify(&std::env::current_dir()?).map(Some),
         "mcp-union" if check => return mcp_union_gate::verify(&std::env::current_dir()?).map(Some),
         "metrics-export" => return metrics_schemas::generate(check).map(Some),

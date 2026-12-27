@@ -41,6 +41,7 @@ pub struct Project {
     pub contracts: Contracts,
     pub calls: usize,
     no_cache: bool,
+    services: Option<String>,
 }
 
 pub fn copy_source(from: &Path, to: &Path) -> io::Result<()> {
@@ -98,7 +99,15 @@ impl Project {
             contracts: load_contracts(root, names)?,
             calls: 0,
             no_cache,
+            services: None,
         })
+    }
+
+    pub fn use_managed_fixture(
+        &mut self,
+        provider: &lekalo_contract_gates::managed_fixture::Provider,
+    ) {
+        self.services = Some(provider.services().to_owned());
     }
 
     pub fn path(&self, relative: &str) -> PathBuf {
@@ -211,6 +220,9 @@ impl Project {
             .args(args)
             .current_dir(cwd)
             .env_remove("LEKALO_PROJECT");
+        if let Some(services) = &self.services {
+            command.env("LEKALO_SERVICES", services);
+        }
         capture(&mut command, limit)
     }
 

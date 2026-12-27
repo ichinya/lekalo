@@ -3,7 +3,8 @@ use lekalo_contract_gates::diagnostic_registry::{
     entries, entries_mut, id, verify_live_union, Registry,
 };
 use lekalo_contract_gates::{
-    capture_for, check_status, checkout_binary, read_json_at, Contracts, Result, SchemaResource,
+    capture_for, check_status, checkout_binary, managed_fixture, read_json_at, Contracts, Result,
+    SchemaResource,
 };
 use serde_json::{json, Value};
 use std::fs;
@@ -178,6 +179,7 @@ fn copy_fixture(source: &Path, target: &Path) -> Result<()> {
 struct Live<'a> {
     binary: &'a Path,
     registry: &'a Registry,
+    services: &'a str,
 }
 
 impl Live<'_> {
@@ -188,6 +190,7 @@ impl Live<'_> {
                 .args(command)
                 .arg("--project")
                 .arg(project)
+                .env("LEKALO_SERVICES", self.services)
                 .current_dir(project),
             32 * 1024 * 1024,
             Duration::from_secs(60),
@@ -398,9 +401,11 @@ pub(super) fn verify(root: &Path) -> Result<Value> {
     wire_checks(root, &schemas)?;
     let binary = checkout_binary()?;
     require(binary.is_file(), "binary-missing: build the debug CLI")?;
+    let provider = managed_fixture::Provider::new()?;
     let live = Live {
         binary: &binary,
         registry: &registry,
+        services: provider.services(),
     };
     let scratch = tempfile::Builder::new()
         .prefix("lekalo-managed-contracts-")

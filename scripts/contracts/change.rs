@@ -49,6 +49,7 @@ fn run() -> Result<Value> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [gate] => match gate.as_str() {
+            lekalo_contract_gates::managed_fixture::ARG => lekalo_contract_gates::managed_fixture::inspect(),
             "extended" => change_extended::run(),
             "defaults" => change_defaults::run(),
             "enum-wire" => change_enum_wire::run(),

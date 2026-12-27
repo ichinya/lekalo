@@ -111,6 +111,9 @@ bypasses project selection/lock. Production projects should use `lekalo.yaml` an
 its lock. CI provisions exact commits, builds separate executables with debug
 information and incremental compilation disabled, then includes them in the
 existing digest-checked runtime artifact. Consumer jobs reuse that artifact.
+Automatic CI service maps contain the native executables. The explicit
+`--service-environment` command also lists script-backed services for
+integration tests in the owning packages.
 Core's Cargo graph contains none of these six packages. Their library tests run
 in the owner repositories; host process and confinement tests remain here.
 

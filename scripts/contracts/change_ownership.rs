@@ -57,7 +57,9 @@ fn sugar<'a>(mode: &'a str, evidence: &'a str) -> [&'a str; 9] {
 }
 
 pub fn run() -> Result<Value> {
+    let provider = lekalo_contract_gates::managed_fixture::Provider::new()?;
     let mut project = Project::fixture("tests/fixtures/managed/planner", CHANGE_WIRE, false)?;
+    project.use_managed_fixture(&provider);
     let model_payload = load(&mut project, false)?;
     let ir_payload = load(&mut project, true)?;
     let ir: Value = serde_json::from_str(&ir_payload)?;

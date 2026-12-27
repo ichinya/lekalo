@@ -118,7 +118,7 @@ impl Registry {
             }
             if !matches!(
                 row.lane.as_str(),
-                "portable" | "planner" | "observed" | "mysql"
+                "portable" | "planner" | "observed" | "mysql" | "typescript"
             ) {
                 return Err("unknown lane".into());
             }
@@ -131,6 +131,9 @@ impl Registry {
                 return Err("missing replay commands".into());
             }
             for step in &row.commands {
+                if row.lane == "portable" && step.line.starts_with("node ") {
+                    return Err("portable documentation cannot require Node.js".into());
+                }
                 if !matches!(
                     (step.exit, step.stream),
                     (0, Stream::Stdout) | (1, Stream::Stderr)

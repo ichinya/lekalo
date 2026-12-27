@@ -143,8 +143,8 @@ execution. The issue #48 fixture harness and frozen v0.4.0 documents retain thei
 historical meaning. A raw v0.4.0 `native run PLAN` still returns plan-only refusal.
 Production execution requires the selected policy and approved v0.9.1 outer plan.
 
-Acceptance uses `cargo build --release -p lekalo-cli --locked` then
-`node scripts/test-native-execution.mjs` with pinned Ajv. The public release CLI
+The [TypeScript package's acceptance gate](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/host-tests/scripts/test-native-execution.mjs)
+runs in its staged host checkout with a release CLI and pinned Ajv. The public release CLI
 executes `tests/fixtures/native-execution/project`; no test-only switch exists.
 Windows must pass real execution/refusal, original-byte, descendant and cleanup
 lanes. Other OS results report unsupported and do not qualify execution.

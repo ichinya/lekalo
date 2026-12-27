@@ -210,17 +210,13 @@ fn provisions_fixtures_and_builds_independent_native_service_files() {
         .find_map(|line| line.strip_prefix("LEKALO_SERVICES="))
         .unwrap();
     let services: Value = serde_json::from_str(services).unwrap();
-    assert_eq!(services["fixture/script"]["command"][0], "node");
-    assert_eq!(
-        services,
-        serde_json::from_str::<Value>(&stdout(
-            &fixture
-                .command(&["--service-environment"])
-                .output()
-                .unwrap()
-        ))
-        .unwrap()
-    );
+    let mut explicit: Value = serde_json::from_str(&stdout(
+        &fixture.command(&["--service-environment"]).output().unwrap(),
+    ))
+    .unwrap();
+    let script = explicit.as_object_mut().unwrap().remove("fixture/script").unwrap();
+    assert_eq!(script["command"][0], "node");
+    assert_eq!(services, explicit);
 
     stdout(&fixture.command(&["--build-services"]).output().unwrap());
     let bin = fixture

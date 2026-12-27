@@ -136,7 +136,8 @@ checks current postconditions and does not execute or write the handoff again.
 
 ## Reproduce the bounded consumer example
 
-Build the matching checkout CLI first. Set `LEKALO_BIN` to its absolute path
+Use the [TypeScript package's staged host checkout](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/README.md#инструменты-node-и-архивный-скан-taskhub)
+for the materializer and acceptance gate. Build the matching checkout CLI first. Set `LEKALO_BIN` to its absolute path
 when using an external Cargo target directory; the Windows filename is
 `lekalo.exe`. The materializer refuses an existing output directory.
 
@@ -159,9 +160,11 @@ rollback. The executable acceptance gate performs the same lifecycle plus
 negative and partial-scope checks in private temporary projects:
 
 ```sh
-cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- ownership-contracts
 node scripts/test-ownership-transitions.mjs
 ```
+
+Run the schema gate from the core checkout with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- ownership-contracts`.
 
 The baseline uses the existing ownership claim or the confirmed native symbol
 for the exact source revision. For declaration-only requests without that evidence,

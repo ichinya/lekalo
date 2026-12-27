@@ -68,7 +68,7 @@
       "id": "contract-planner",
       "document": "docs/adoption.md",
       "fixture": "tests/fixtures/docs/contracted-module",
-      "lane": "portable",
+      "lane": "typescript",
       "write": true,
       "commands": [
         {

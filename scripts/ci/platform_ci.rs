@@ -30,7 +30,15 @@ const CONTRACT: &str = "cargo run --manifest-path scripts/contracts/Cargo.toml -
 const PROVISION: &str = "cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision";
 const BUILD_SERVICES: &str = "cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services";
 const OPT_IN: &str = "vars.LEKALO_USE_SELF_HOSTED == 'true' && ";
-const NODE_SETUP: &str = "actions/setup-node@v7";
+// Package-specific qualification now belongs to lekalo-typescript host tests.
+const TYPESCRIPT_GATES: &[&str] = &[
+    "build-test-017",
+    "build-test-018",
+    "build-test-019",
+    "build-test-020",
+    "build-test-080",
+];
+const TYPESCRIPT_SETUP: &[usize] = &[3, 8, 26];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -104,6 +112,8 @@ impl Workflows {
     fn verify(&self) -> Result<Value> {
         let parent = workflow::jobs(&self.caller)?;
         let graph = workflow::platform(&parent, &self.callee)?;
+        require_no_node(&parent)?;
+        require_no_node(&graph)?;
         validate_platform_header(&parent, &self.callee)?;
         validate_platform_jobs(&graph)?;
         validate_inventory(&graph, &self.inventory, &self.transitions)?;
@@ -114,9 +124,34 @@ impl Workflows {
             &self.transitions.release,
         )?;
         Ok(
-            json!({"ok":true,"gates":self.inventory.gates.len(),"platforms":3,"jobsPerPlatform":graph.len()}),
+            json!({"ok":true,"gates":self.inventory.gates.len() - TYPESCRIPT_GATES.len(),
+                "externalGates":TYPESCRIPT_GATES.len(),"platforms":3,"jobsPerPlatform":graph.len()}),
         )
     }
+}
+
+fn require_no_node(jobs: &Jobs) -> Result<()> {
+    for (name, job) in jobs {
+        for step in &job.steps {
+            let setup = step
+                .uses
+                .as_deref()
+                .is_some_and(|action| action.starts_with("actions/setup-node@"));
+            let runtime = step.run.as_deref().is_some_and(|script| {
+                script.split_ascii_whitespace().any(|token| {
+                    matches!(
+                        token,
+                        "node" | "node.exe" | "npm" | "npm.cmd" | "npx" | "npx.cmd"
+                    )
+                })
+            });
+            require(
+                !setup && !runtime,
+                format!("{name}: Node.js checks belong in the TypeScript package"),
+            )?;
+        }
+    }
+    Ok(())
 }
 
 fn job<'a>(jobs: &'a Jobs, id: &str) -> Result<&'a Job> {
@@ -246,12 +281,6 @@ fn validate_platform_jobs(graph: &Jobs) -> Result<()> {
                 .first()
                 .is_some_and(|step| step.uses.as_deref() == Some("actions/checkout@v7")),
             format!("{id}: checkout must be first"),
-        )?;
-        require(
-            job.steps
-                .iter()
-                .any(|step| step.uses.as_deref() == Some(NODE_SETUP)),
-            format!("{id}: missing runtime provision"),
         )?;
         require(
             job.steps
@@ -640,7 +669,11 @@ fn validate_inventory(
     for (owner, prerequisites) in &inventory.prerequisites {
         let lane = job(graph, owner)?;
         let mut positions = Vec::new();
-        for gate in inventory.gates.iter().filter(|gate| gate.owner == *owner) {
+        for gate in inventory
+            .gates
+            .iter()
+            .filter(|gate| gate.owner == *owner && !TYPESCRIPT_GATES.contains(&gate.id.as_str()))
+        {
             positions.push(position(
                 lane,
                 |step| step.name.as_deref() == Some(&gate.name),
@@ -655,6 +688,9 @@ fn validate_inventory(
             )?);
         }
         for index in prerequisites {
+            if TYPESCRIPT_SETUP.contains(index) {
+                continue;
+            }
             let setup = inventory
                 .setup
                 .iter()
@@ -708,6 +744,13 @@ fn validate_inventory(
                     .map(move |(index, step)| (id, job, index, step))
             })
             .filter(|(_, _, _, step)| step.name.as_deref() == Some(&gate.name));
+        if TYPESCRIPT_GATES.contains(&gate.id.as_str()) {
+            require(
+                matches.next().is_none(),
+                format!("{}: owned by lekalo-typescript", gate.id),
+            )?;
+            continue;
+        }
         let (owner, job, index, step) = matches
             .next()
             .ok_or_else(|| format!("{}: Missing gate", gate.id))?;

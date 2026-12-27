@@ -110,11 +110,6 @@ fn narrow_areas_each_select_the_required_lanes() {
             &["contracts_rust", "runtime_packages"][..],
         ),
         (
-            &["package.json", "package-lock.json"][..],
-            &["npm-deps"][..],
-            &["contracts_rust", "contracts"][..],
-        ),
-        (
             &[
                 "docs/mcp.md",
                 "examples/mcp/ai-factory-extension.json",

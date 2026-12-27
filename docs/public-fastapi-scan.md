@@ -101,6 +101,9 @@ generation, factories and executing Python remain outside this provider.
 
 ## Acceptance
 
+Run the Node.js acceptance commands in the [FastAPI package's staged host checkout](https://github.com/ichinya/lekalo-python-fastapi/blob/a6f77776b9299d0637848e73445ad6db29ece97a/.github/workflows/host.yml).
+The core checkout supplies `http-scan --check`.
+
 ```text
 node --test tests/external/lekalo-python/tests/fastapi.test.mjs
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- http-scan --check

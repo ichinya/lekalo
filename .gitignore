@@ -64,11 +64,15 @@ sdk/go/bin/
 /examples/planner-laravel/
 
 # TypeScript package fixtures materialized by lekalo-external-tool.
+/tests/fixtures/adoption/app/**/*.mjs
 /tests/fixtures/ai-lint/model/src/
 /tests/fixtures/bindings/app/src/
 /tests/fixtures/contracted/planner-slice/src/
 /tests/fixtures/docs/contracted-module/src/
+/tests/fixtures/docs/contracted-module/test/native.test.mjs
+/tests/fixtures/managed/planner/adapters/managed.mjs
 /tests/fixtures/managed/planner/expected/
+/tests/fixtures/native-execution/project/src/gate.mjs
 /tests/fixtures/node-native-gates/npm-standalone/
 /tests/fixtures/node-native-gates/pnpm-monorepo/
 /tests/fixtures/observed/task-domain/src/

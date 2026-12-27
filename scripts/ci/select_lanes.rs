@@ -47,7 +47,6 @@ fn area(raw: &str) -> &'static str {
         path if path.starts_with("examples/mcp/") => "examples-mcp",
         "lekalo.yaml" => "self-runtime",
         path if path.starts_with("lekalo/") => "self-runtime",
-        "package.json" | "package-lock.json" => "npm-deps",
         "Cargo.toml" | "Cargo.lock" => "crates",
         path if path.starts_with("crates/") => "crates",
         path if path.starts_with("contracts/") => "contracts",
@@ -82,9 +81,6 @@ fn select_lanes(contract: &Contract, event: &str, reference: &str, files: &[Stri
             "examples-mcp" => enabled.extend(["run_mcp", "contracts"]),
             "self-runtime" => {
                 enabled.insert("runtime_packages");
-            }
-            "npm-deps" => {
-                enabled.insert("contracts");
             }
             "unclassified" => full_reason = Some(format!("unclassified-path:{path}")),
             _ => {

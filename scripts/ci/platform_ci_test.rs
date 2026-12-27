@@ -22,7 +22,7 @@ fn mutate(source: &str, from: &str, to: &str, all: bool) -> String {
 fn gates_keep_one_owner_and_their_arguments() {
     assert_eq!(
         inputs().verify().expect("platform guard"),
-        json!({"ok":true,"gates":46,"platforms":3,"jobsPerPlatform":8}),
+        json!({"ok":true,"gates":41,"externalGates":5,"platforms":3,"jobsPerPlatform":8}),
     );
 }
 
@@ -87,7 +87,14 @@ rejects! {
     ),
     different_gate_arguments => ("golden-fixture-gates -- run --verify","golden-fixture-gates -- run --update"),
     missing_gate => (CLASSIFICATION,"echo skipped"),
-    missing_runtime_provision => ("uses: actions/setup-node@v7","uses: actions/checkout@v7",true),
+    node_runtime_provision => (
+        "      - uses: actions/checkout@v7\n",
+        "      - uses: actions/checkout@v7\n      - uses: actions/setup-node@v7\n",
+    ),
+    node_runtime_invocation => (
+        "      - uses: actions/checkout@v7\n",
+        "      - uses: actions/checkout@v7\n      - run: node scripts/test-host.mjs\n",
+    ),
     weaker_timeout => ("timeout-minutes: 3","timeout-minutes: 30"),
     disabled_assertions => ("CARGO_PROFILE_DEV_DEBUG_ASSERTIONS: \"true\"","CARGO_PROFILE_DEV_DEBUG_ASSERTIONS: \"false\""),
     missing_producer_binary => ("          cargo build -p lekalo-cli --bin lekalo --locked\n",""),

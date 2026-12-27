@@ -64,10 +64,12 @@ pub fn service_commands(
     specs: &[(String, Service)],
     output: &Path,
     checkouts: &Path,
+    include_scripts: bool,
 ) -> Result<Value> {
     let suffix = env::consts::EXE_SUFFIX;
     let services = specs
         .iter()
+        .filter(|(_, spec)| include_scripts || spec.script.is_none())
         .map(|(name, spec)| {
             let command = if let Some(script) = &spec.script {
                 json!(["node", checkouts.join(&spec.package).join(script)])
