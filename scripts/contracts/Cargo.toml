@@ -53,3 +53,7 @@ path = "golden_fixture_gates.rs"
 [[bin]]
 name = "structure-contract-gates"
 path = "structure_contract_gates.rs"
+
+[[bin]]
+name = "authority-check"
+path = "authority_check.rs"

@@ -21,7 +21,7 @@ Validation/provider discovery and scanning are not network publication. Scanning
 **Implemented.** From the repository root:
 
 ```sh docs-example=security-checks
-node scripts/check-authority.mjs
+cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check
 node scripts/check-privacy.mjs
 cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance
 ```

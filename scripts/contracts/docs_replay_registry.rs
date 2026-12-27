@@ -9,6 +9,8 @@ const PROVENANCE: &str =
     "cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance";
 const PLANNER_CHAIN: &str =
     "cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- planner-e2e";
+const AUTHORITY: &str =
+    "cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check";
 const CHECKS: [&str; 26] = [
     "ir",
     "validation",
@@ -139,7 +141,8 @@ impl Registry {
                 }
                 let provenance = step.check == "provenance" && step.line == PROVENANCE;
                 let planner_chain = step.check == "planner-chain" && step.line == PLANNER_CHAIN;
-                if !(provenance || planner_chain || literal.is_match(&step.line)) {
+                let authority = step.check == "authority" && step.line == AUTHORITY;
+                if !(provenance || planner_chain || authority || literal.is_match(&step.line)) {
                     return Err("argv must be literal tokens".into());
                 }
             }

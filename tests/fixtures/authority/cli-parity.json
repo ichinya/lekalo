@@ -1,0 +1,3810 @@
+{
+  "0.2.16-allowed-hlv-evidence-copied-one-way-to-ai-factory-envelope": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "sync",
+      "actor": "aifhub-adapter",
+      "direction": "one-way",
+      "source": {
+        "artifactKind": "hlv.validation-result",
+        "path": ".hlv/evidence/add-orders/check.json"
+      },
+      "target": {
+        "artifactKind": "ai-factory.provider-evidence-envelope",
+        "path": ".ai-factory/qa/add-orders/providers/hlv.json"
+      }
+    },
+    "exit": 0,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":true,\"code\":\"sync.allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-allowed-claim-remains-reference-only-with-substitute-false": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "claim",
+      "actor": "aifhub-adapter",
+      "substitute": false,
+      "source": {
+        "artifactKind": "hlv.validation-result",
+        "path": ".hlv/evidence/add-orders/check.json"
+      },
+      "target": {
+        "artifactKind": "openspec.requirement",
+        "path": "openspec/changes/add-orders/specs/orders/spec.md"
+      }
+    },
+    "exit": 0,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":true,\"code\":\"claim.reference-allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-allowed-hlv-writes-own-greenfield-contract": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "hlv",
+      "target": {
+        "artifactKind": "hlv.project-contract",
+        "path": "project.yaml"
+      },
+      "context": {
+        "hlvLayoutConfirmed": true
+      }
+    },
+    "exit": 0,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":true,\"code\":\"write.allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-allowed-unrelated-root-project-yaml-remains-source-native": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "project.yaml"
+      }
+    },
+    "exit": 0,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":true,\"code\":\"write.allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-allowed-lekalo-explicitly-adopts-reviewed-brownfield-draft": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "adopt",
+      "actor": "lekalo",
+      "source": {
+        "artifactKind": "lekalo.observed-model-draft",
+        "path": ".lekalo/import/application.json"
+      },
+      "target": {
+        "artifactKind": "lekalo.semantic-model",
+        "path": "lekalo/model/application.json"
+      },
+      "evidence": {
+        "explicitAdoption": true,
+        "reviewed": true,
+        "provenance": {
+          "sourceRevision": "brownfield-import-v1",
+          "sourceDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "recordedBy": "lekalo-owner-review"
+        }
+      }
+    },
+    "exit": 0,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":true,\"code\":\"adopt.allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-generated-code-silently-becomes-source": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "sync",
+      "actor": "source-native",
+      "direction": "one-way",
+      "source": {
+        "artifactKind": "generated.code",
+        "path": "src/generated/order.ts"
+      },
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "src/generated/order.ts"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"generated.explicit-adoption-required\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-brownfield-draft-cannot-generic-sync-to-canonical-model": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "sync",
+      "actor": "lekalo",
+      "direction": "one-way",
+      "source": {
+        "artifactKind": "lekalo.observed-model-draft",
+        "path": ".lekalo/import/application.json"
+      },
+      "target": {
+        "artifactKind": "lekalo.semantic-model",
+        "path": "lekalo/model/application.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"adoption.explicit-action-required\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-claim-cannot-substitute-generated-code-for-source": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "claim",
+      "actor": "source-native",
+      "substitute": true,
+      "source": {
+        "artifactKind": "generated.code",
+        "path": "src/generated/order.ts"
+      },
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "src/generated/order.ts"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"claim.substitution-forbidden\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-claim-cannot-substitute-brownfield-draft-for-model": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "claim",
+      "actor": "lekalo",
+      "substitute": true,
+      "source": {
+        "artifactKind": "lekalo.observed-model-draft",
+        "path": ".lekalo/import/application.json"
+      },
+      "target": {
+        "artifactKind": "lekalo.semantic-model",
+        "path": "lekalo/model/application.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"claim.substitution-forbidden\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-claim-cannot-substitute-generated-rule-for-plan": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "claim",
+      "actor": "ai-factory",
+      "substitute": true,
+      "source": {
+        "artifactKind": "generated.rule",
+        "path": ".ai-factory/rules/generated/plan.md"
+      },
+      "target": {
+        "artifactKind": "ai-factory.execution-plan",
+        "path": ".ai-factory/plans/plan.md"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"claim.substitution-forbidden\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-generated-rule-cannot-generic-sync-to-execution-plan": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "sync",
+      "actor": "ai-factory",
+      "direction": "one-way",
+      "source": {
+        "artifactKind": "generated.rule",
+        "path": ".ai-factory/rules/generated/plan.md"
+      },
+      "target": {
+        "artifactKind": "ai-factory.execution-plan",
+        "path": ".ai-factory/plans/plan.md"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"sync.noncanonical-to-authoritative-forbidden\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-lekalo-cache-cannot-generic-sync-to-canonical-model": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "sync",
+      "actor": "lekalo",
+      "direction": "one-way",
+      "source": {
+        "artifactKind": "lekalo.cache",
+        "path": ".lekalo/cache/application.json"
+      },
+      "target": {
+        "artifactKind": "lekalo.semantic-model",
+        "path": "lekalo/model/application.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"sync.noncanonical-to-authoritative-forbidden\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-runtime-state-cannot-generic-sync-to-execution-plan": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "sync",
+      "actor": "ai-factory",
+      "direction": "one-way",
+      "source": {
+        "artifactKind": "ai-factory.runtime-state",
+        "path": ".ai-factory/state/add-orders/status.json"
+      },
+      "target": {
+        "artifactKind": "ai-factory.execution-plan",
+        "path": ".ai-factory/plans/add-orders/plan.md"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"sync.noncanonical-to-authoritative-forbidden\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-openspec-trailing-dot-alias-rejected-mixed-case": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "OpenSpec./changes/add-orders/implementation.ts"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.path-invalid\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-ntfs-ads-colon-rejected": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/spec.md:payload"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.path-invalid\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-dos-device-name-rejected": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "ai-factory",
+      "target": {
+        "artifactKind": "ai-factory.execution-plan",
+        "path": ".ai-factory/plans/CON.md"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.path-invalid\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-short-name-like-segment-rejected": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "OPENS~1/changes/add-orders/implementation.ts"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.path-invalid\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-unconfirmed-hlv-root-project-contract-rejected": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "hlv",
+      "target": {
+        "artifactKind": "hlv.project-contract",
+        "path": "project.yaml"
+      },
+      "context": {
+        "hlvLayoutConfirmed": false
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.conditional-boundary-unconfirmed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-denied-hlv-root-project-contract-without-discovery-context-rejected": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "hlv",
+      "target": {
+        "artifactKind": "hlv.project-contract",
+        "path": "project.yaml"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.conditional-boundary-unconfirmed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-malformed-root-array": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": [],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: operation.root-object-required\n"
+  },
+  "0.2.16-malformed-root-scalar": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": "not-an-operation",
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: operation.root-object-required\n"
+  },
+  "0.2.16-malformed-wrong-object": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "contractId": "dev.lekalo.authority-matrix"
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: operation.action-required\n"
+  },
+  "0.2.16-malformed-unknown-action": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "mirror",
+      "actor": "lekalo"
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: operation.action-enum\n"
+  },
+  "0.2.16-malformed-wrong-actor-type": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "read",
+      "actor": 7,
+      "source": {
+        "artifactKind": "openspec.requirement",
+        "path": "openspec/specs/orders/spec.md"
+      }
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: operation.actor-enum\n"
+  },
+  "0.2.16-malformed-missing-write-target": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "lekalo"
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: operation.target-required\n"
+  },
+  "0.2.16-malformed-ref-is-array": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "read",
+      "actor": "lekalo",
+      "source": []
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: source.object-required\n"
+  },
+  "0.2.16-malformed-ref-has-extra-field": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "read",
+      "actor": "lekalo",
+      "source": {
+        "artifactKind": "openspec.requirement",
+        "path": "openspec/specs/orders/spec.md",
+        "revision": "abc"
+      }
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: source.revision-unexpected\n"
+  },
+  "0.2.16-malformed-claim-substitute-string": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "claim",
+      "actor": "aifhub-adapter",
+      "substitute": "true",
+      "source": {
+        "artifactKind": "hlv.validation-result",
+        "path": ".hlv/evidence/orders.json"
+      },
+      "target": {
+        "artifactKind": "openspec.requirement",
+        "path": "openspec/specs/orders/spec.md"
+      }
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: operation.substitute-boolean\n"
+  },
+  "0.2.16-malformed-one-way-sync-has-bidirectional-field": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "sync",
+      "actor": "aifhub-adapter",
+      "direction": "one-way",
+      "automatic": false,
+      "source": {
+        "artifactKind": "hlv.validation-result",
+        "path": ".hlv/evidence/orders.json"
+      },
+      "target": {
+        "artifactKind": "ai-factory.provider-evidence-envelope",
+        "path": ".ai-factory/qa/orders/providers/hlv.json"
+      }
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: operation.automatic-unexpected\n"
+  },
+  "0.2.16-malformed-bidirectional-missing-reports": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "sync",
+      "actor": "aifhub-adapter",
+      "direction": "bidirectional",
+      "automatic": false,
+      "writesCanonical": false,
+      "source": {
+        "artifactKind": "openspec.requirement",
+        "path": "openspec/specs/orders/spec.md"
+      },
+      "target": {
+        "artifactKind": "lekalo.semantic-model",
+        "path": "lekalo/model/application.json"
+      }
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: operation.reports-required\n"
+  },
+  "0.2.16-malformed-report-boolean-is-string": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "sync",
+      "actor": "aifhub-adapter",
+      "direction": "bidirectional",
+      "automatic": false,
+      "writesCanonical": false,
+      "source": {
+        "artifactKind": "openspec.requirement",
+        "path": "openspec/specs/orders/spec.md"
+      },
+      "target": {
+        "artifactKind": "lekalo.semantic-model",
+        "path": "lekalo/model/application.json"
+      },
+      "reports": {
+        "loss": "false",
+        "conflict": true,
+        "provenance": true
+      }
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: reports.loss-boolean\n"
+  },
+  "0.2.16-malformed-evidence-provenance-is-number": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "promote",
+      "actor": "source-native",
+      "source": {
+        "artifactKind": "generated.code",
+        "path": "src/generated/order.ts"
+      },
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "src/generated/order.ts"
+      },
+      "evidence": {
+        "explicitAdoption": true,
+        "reviewed": true,
+        "provenance": 1
+      }
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: provenance.object-required\n"
+  },
+  "0.2.16-malformed-hlv-context-boolean-is-string": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "hlv",
+      "target": {
+        "artifactKind": "hlv.project-contract",
+        "path": "project.yaml"
+      },
+      "context": {
+        "hlvLayoutConfirmed": "true"
+      }
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: context.hlvLayoutConfirmed-boolean\n"
+  },
+  "0.2.16-malformed-provenance-digest-is-not-sha256": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "adopt",
+      "actor": "lekalo",
+      "source": {
+        "artifactKind": "lekalo.observed-model-draft",
+        "path": ".lekalo/import/application.json"
+      },
+      "target": {
+        "artifactKind": "lekalo.semantic-model",
+        "path": "lekalo/model/application.json"
+      },
+      "evidence": {
+        "explicitAdoption": true,
+        "reviewed": true,
+        "provenance": {
+          "sourceRevision": "brownfield-import-v1",
+          "sourceDigest": "not-a-digest",
+          "recordedBy": "lekalo-owner-review"
+        }
+      }
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: provenance.sourceDigest-sha256\n"
+  },
+  "0.2.16-successor-fixture-source-native-write": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "fixture",
+        "path": "tests/fixtures/authority/clean.json"
+      }
+    },
+    "exit": 0,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":true,\"code\":\"write.allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-source-map-source-native-write": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "native.source-map",
+        "path": "src/maps/application.map"
+      }
+    },
+    "exit": 0,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":true,\"code\":\"write.allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-repository-identity-source-native-write": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "repository.identity",
+        "path": ".source-native/repository/id.json"
+      }
+    },
+    "exit": 0,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":true,\"code\":\"write.allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-metrics-hlv-write": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "hlv",
+      "target": {
+        "artifactKind": "metrics.evaluation-evidence",
+        "path": ".hlv/evidence/metrics/run.json"
+      }
+    },
+    "exit": 0,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":true,\"code\":\"write.allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-fixture-ai-factory-read": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "read",
+      "actor": "ai-factory",
+      "source": {
+        "artifactKind": "fixture",
+        "path": "tests/fixtures/authority/clean.json"
+      }
+    },
+    "exit": 0,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":true,\"code\":\"read.allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-metrics-ai-factory-read": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "read",
+      "actor": "ai-factory",
+      "source": {
+        "artifactKind": "metrics.evaluation-evidence",
+        "path": ".hlv/evidence/metrics/run.json"
+      }
+    },
+    "exit": 0,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":true,\"code\":\"read.allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-fixture-generated-code-relabel": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "lekalo",
+      "target": {
+        "artifactKind": "generated.code",
+        "path": "tests/fixtures/authority/poison.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.boundary-kind-not-allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-fixture-source-map-relabel": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "lekalo",
+      "target": {
+        "artifactKind": "native.source-map",
+        "path": "tests/fixtures/maps/poison.map"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.boundary-kind-not-allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-repository-generated-code-relabel": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "lekalo",
+      "target": {
+        "artifactKind": "generated.code",
+        "path": ".source-native/repository/id.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.boundary-kind-not-allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-repository-source-map-relabel": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "lekalo",
+      "target": {
+        "artifactKind": "native.source-map",
+        "path": ".source-native/repository/id.map"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.boundary-kind-not-allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-metrics-cross-domain-writer": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "ai-factory",
+      "target": {
+        "artifactKind": "metrics.evaluation-evidence",
+        "path": ".hlv/evidence/metrics/run.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"write.actor-not-allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-metrics-validation-result-relabel": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "ai-factory",
+      "target": {
+        "artifactKind": "hlv.validation-result",
+        "path": ".hlv/evidence/metrics/run.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.boundary-kind-not-allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-fixture-wrong-writer-exact-kind": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "lekalo",
+      "target": {
+        "artifactKind": "fixture",
+        "path": "tests/fixtures/authority/poison.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"write.actor-not-allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-repository-wrong-writer-exact-kind": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "lekalo",
+      "target": {
+        "artifactKind": "repository.identity",
+        "path": ".source-native/repository/id.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"write.actor-not-allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-source-map-lekalo-writer": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "lekalo",
+      "target": {
+        "artifactKind": "native.source-map",
+        "path": "src/maps/application.map"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"write.actor-not-allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-symbol-identity-lekalo-writer": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "lekalo",
+      "target": {
+        "artifactKind": "native.symbol-identity",
+        "path": ".source-native/symbols/application.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"write.actor-not-allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-fixture-generated-code-read-relabel": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "read",
+      "actor": "lekalo",
+      "source": {
+        "artifactKind": "generated.code",
+        "path": "tests/fixtures/authority/poison.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"source.boundary-kind-not-allowed\"}\n",
+    "stderr": ""
+  },
+  "0.2.16-successor-repository-source-map-claim-source-relabel": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "claim",
+      "actor": "lekalo",
+      "substitute": false,
+      "source": {
+        "artifactKind": "native.source-map",
+        "path": ".source-native/repository/id.map"
+      },
+      "target": {
+        "artifactKind": "openspec.requirement",
+        "path": "openspec/specs/application.md"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"source.boundary-kind-not-allowed\"}\n",
+    "stderr": ""
+  },
+  "1.3.0-yanked-selection": {
+    "args": [
+      "--contract-version",
+      "1.3.0"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported authority contract version 1.3.0\n"
+  },
+  "exact-0.2.16": {
+    "args": [
+      "--contract-version",
+      "0.2.16"
+    ],
+    "exit": 0,
+    "stdout": "authority contract dev.lekalo.authority-matrix@0.2.16@sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4: PASS (12 allowed, 27 forbidden, 15 malformed fixtures)\n",
+    "stderr": ""
+  },
+  "boundary-0.2.16": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.boundary-owner-mismatch\"}\n",
+    "stderr": ""
+  },
+  "exact-0.3.2": {
+    "args": [
+      "--contract-version",
+      "0.3.2"
+    ],
+    "exit": 0,
+    "stdout": "authority contract dev.lekalo.authority-matrix@0.3.2@sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80: PASS (12 allowed, 27 forbidden, 15 malformed fixtures)\n",
+    "stderr": ""
+  },
+  "boundary-0.3.2": {
+    "args": [
+      "--contract-version",
+      "0.3.2",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.3.2\",\"digest\":\"sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80\"},\"allowed\":false,\"code\":\"target.boundary-owner-mismatch\"}\n",
+    "stderr": ""
+  },
+  "exact-baseline-copy": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "dev.lekalo.authority-matrix@0.2.16@sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.2.16"
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.boundary-owner-mismatch\"}\n",
+    "stderr": ""
+  },
+  "exact-successor-copy": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "dev.lekalo.authority-matrix@0.3.2@sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2"
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.3.2\",\"digest\":\"sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80\"},\"allowed\":false,\"code\":\"target.boundary-owner-mismatch\"}\n",
+    "stderr": ""
+  },
+  "byte-mutation-recomputed-digest": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "reverseRoot": true
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:ad0e8d78c4b26ccb92cc077a24c4a34f40b3a924a5ef4f4baa18f50e08a69239\n"
+  },
+  "semantic-mutation-recomputed-digest": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            0,
+            "canonicalOwner"
+          ],
+          "value": "source-native"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:0a81b88953c656851fa2d0b9c7f2be23b0105ab298addd09d05bafd5d6a44292\n"
+  },
+  "semantic-mutation-stale-exact-ref": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "dev.lekalo.authority-matrix@0.2.16@sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            0,
+            "canonicalOwner"
+          ],
+          "value": "source-native"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Contract exact bytes do not match dev.lekalo.authority-matrix@0.2.16@sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4; got sha256:0a81b88953c656851fa2d0b9c7f2be23b0105ab298addd09d05bafd5d6a44292\n"
+  },
+  "closed-profile-path-boundaries-empty": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            48
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            47
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            46
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            45
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            44
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            43
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            42
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            41
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            40
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            39
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            38
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            37
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            36
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            35
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            34
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            33
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            32
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            31
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            30
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            29
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            28
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            27
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            26
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            25
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            24
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            23
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            22
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            21
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            20
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            19
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            18
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            17
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            16
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            15
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            14
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            13
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            12
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            11
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            10
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            9
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            8
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            7
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            6
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            5
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            4
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            3
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            2
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            1
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "pathBoundaries",
+            0
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:e7e4f7b0c7f398fd6c5ec2cb90281521ea3f8ae7dd8bdbc0f3b4d1f44ae1ba19\n"
+  },
+  "closed-profile-path-boundaries-missing": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:982bfe4a903f6fe38521110b0f5ad7765ff9fcee3071b9fea215ed0ade172cb5\n"
+  },
+  "closed-profile-conditional-boundaries-empty": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "conditionalPathBoundaries",
+            0
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:bf6e75b31560d38aa7589619dc1ef8aa445539ea114f602f681898f92a87df4a\n"
+  },
+  "closed-profile-conditional-boundaries-missing": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "conditionalPathBoundaries"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:e3f5de69381462ffa82e48b4536531f8d11c7f0c175c4e0ef8759ba201e3a9d0\n"
+  },
+  "closed-profile-protected-owner-changed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            1,
+            "owner"
+          ],
+          "value": "source-native"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:790d118d6a69a0e5e9f22ee376e46bacaa066fe1cf8062706cfb00ea0b3f55db\n"
+  },
+  "closed-profile-conditional-owner-changed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "conditionalPathBoundaries",
+            0,
+            "owner"
+          ],
+          "value": "source-native"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:a09be8262df6a35904d38e7304d3da4f36857035bc84cec20176717c7177eb36\n"
+  },
+  "closed-profile-conditional-kind-changed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "conditionalPathBoundaries",
+            0,
+            "artifactKind"
+          ],
+          "value": "source-native.source-code",
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:6c02e7b070145ec2eb0be350d4204bf655503dbe1bc8676deabc7e7d3547147a\n"
+  },
+  "closed-profile-conditional-pattern-changed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "conditionalPathBoundaries",
+            0,
+            "pattern"
+          ],
+          "value": "hlv-project.yaml"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:f21b15a9f577cf3c7e1d1b221a426e71368b2fa99a5b3e6aabcee84952673a40\n"
+  },
+  "closed-profile-conditional-context-key-changed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "conditionalPathBoundaries",
+            0,
+            "requiredContext"
+          ],
+          "value": "detected"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:0c3b68903b17db2027c359514e32c50b9f61887390e29f65a7f206aa9e6e2e9b\n"
+  },
+  "closed-profile-conditional-required-value-changed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "conditionalPathBoundaries",
+            0,
+            "requiredValue"
+          ],
+          "value": false
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:17fa6e6129e21b6182b0c35f36da37723296bd56fcfba4ab64e0069673ce5c19\n"
+  },
+  "closed-profile-conditional-entry-duplicated": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "conditionalPathBoundaries",
+            1
+          ],
+          "value": {
+            "pattern": "project.yaml",
+            "owner": "hlv",
+            "artifactKinds": [
+              "hlv.project-contract"
+            ],
+            "readers": [
+              "openspec",
+              "ai-factory",
+              "lekalo",
+              "hlv",
+              "source-native",
+              "aifhub-adapter"
+            ],
+            "writers": [
+              "hlv"
+            ],
+            "requiredContext": "hlvLayoutConfirmed",
+            "requiredValue": true
+          },
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:52c10884fe2b6b5b195f710c698c35638814f3c2dac95362f6e3ae1db0870125\n"
+  },
+  "closed-profile-protected-entry-duplicated": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            49
+          ],
+          "value": {
+            "pattern": "openspec/specs/**",
+            "owner": "openspec",
+            "artifactKinds": [
+              "openspec.requirement",
+              "openspec.expected-behavior"
+            ],
+            "readers": [
+              "openspec",
+              "ai-factory",
+              "lekalo",
+              "hlv",
+              "source-native",
+              "aifhub-adapter"
+            ],
+            "writers": [
+              "openspec"
+            ]
+          },
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:3e05bb5f7b711c7e74efd74eacc0796e6cd370a88d2646185743b5c0a9c33efc\n"
+  },
+  "closed-profile-protected-entry-conflicts": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            49
+          ],
+          "value": {
+            "pattern": "openspec/changes/**",
+            "owner": "source-native"
+          },
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:7930cfde3a1f641218c41fd11816b8298885fb3243c0562d9027581ff6a8cdae\n"
+  },
+  "closed-profile-protected-case-alias": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            1,
+            "pattern"
+          ],
+          "value": "OpenSpec/changes/**"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:23a50965f9b31aac89c78086de674397dfb0ca1f80f003d44f111fe9ed680098\n"
+  },
+  "closed-profile-protected-shadow-wildcard": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            49
+          ],
+          "value": {
+            "pattern": "openspec/**",
+            "owner": "openspec"
+          },
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:3731ce4ff7b6df73eed33974ce0fa49398b188b272c45905ad570b19f8f1f099\n"
+  },
+  "closed-profile-non-conflicting-extension": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            49
+          ],
+          "value": {
+            "pattern": "docs/**",
+            "owner": "lekalo"
+          },
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:414959bee041849e41e2923650827a2743e07dd41199bdac0f9e56527d8bf68b\n"
+  },
+  "closed-profile-boundary-kind-binding-missing": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            42,
+            "artifactKinds"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:1fcaf4bf654a8b4f269ed931acc16331ef0ae2359f6ab46f09e24e6342c4105e\n"
+  },
+  "closed-profile-boundary-kind-binding-empty": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            42,
+            "artifactKinds",
+            0
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:86c9a71714d610a81ec4ebafe26b1a32527f0ff42f9e9205feb072dbb6016019\n"
+  },
+  "closed-profile-boundary-kind-binding-weakened": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            42,
+            "artifactKinds",
+            1
+          ],
+          "value": "generated.code",
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:a6f2e005a69c298ace4de53559484a5906ff8f691ce2f1e604c97ad579045fcf\n"
+  },
+  "closed-profile-boundary-writer-binding-missing": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            42,
+            "writers"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:f0e6bbc47871d56229d34850826284aed6bd4a3c771d9517932e20de707e17ae\n"
+  },
+  "closed-profile-boundary-writer-binding-weakened": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            42,
+            "writers",
+            1
+          ],
+          "value": "lekalo",
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:1a59a9c42ac7aba330e239d3b202e3f272a48e866c7369ba2c1f5159d066e6e5\n"
+  },
+  "closed-profile-boundary-reader-binding-missing": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            42,
+            "readers"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:34b4aa6b6737872820741ebcd7a395111b68e80cf1c5ff3b61f6371fd6fd889f\n"
+  },
+  "closed-profile-equal-specificity-conflicting-policy": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            49
+          ],
+          "value": {
+            "pattern": "Tests/fixtures/**",
+            "owner": "source-native",
+            "artifactKinds": [
+              "generated.code"
+            ],
+            "readers": [
+              "openspec",
+              "ai-factory",
+              "lekalo",
+              "hlv",
+              "source-native",
+              "aifhub-adapter"
+            ],
+            "writers": [
+              "source-native"
+            ]
+          },
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:ff75b5acde8349461b608596f6b23a2ec9255a223d7f5c0354950ebfeda75799\n"
+  },
+  "closed-profile-equal-specificity-duplicate-policy": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            49
+          ],
+          "value": {
+            "pattern": "tests/fixtures/**",
+            "owner": "source-native",
+            "artifactKinds": [
+              "fixture"
+            ],
+            "readers": [
+              "openspec",
+              "ai-factory",
+              "lekalo",
+              "hlv",
+              "source-native",
+              "aifhub-adapter"
+            ],
+            "writers": [
+              "source-native"
+            ]
+          },
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:0b787c7849d782ea006d2ac6f8901d78f9b426b49738e4cc5997f4ccba4533a0\n"
+  },
+  "closed-profile-specificity-order-reversed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "boundaryPolicy",
+            "specificityOrder",
+            0
+          ],
+          "value": "wildcard-token-count-asc"
+        },
+        {
+          "path": [
+            "boundaryPolicy",
+            "specificityOrder",
+            1
+          ],
+          "value": "segment-depth-desc"
+        },
+        {
+          "path": [
+            "boundaryPolicy",
+            "specificityOrder",
+            3
+          ],
+          "value": "literal-segment-count-desc"
+        },
+        {
+          "path": [
+            "boundaryPolicy",
+            "specificityOrder",
+            4
+          ],
+          "value": "literal-prefix-segments-desc"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:b97d760442ab3cf488e06300c7a22999cfd4eb5cc41290ce7cc81b187d8fa85c\n"
+  },
+  "closed-profile-specificity-resolution-weakened": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "boundaryPolicy",
+            "resolution"
+          ],
+          "value": "first-match"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:388f79eb54f639ac150daa6b700ea032bc7822af947b700bb915c807c904b5df\n"
+  },
+  "closed-profile-metrics-specific-boundary-removed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            21
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:9b17bb5a54526b8aef42622406639cee885ff2d5efc863c9d9b1f42b60355ace\n"
+  },
+  "closed-profile-source-map-boundary-removed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathBoundaries",
+            44
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:cf2104cabcda9f7e0e7e8019b2794dea15f3088d31654fba1e102af7bba995bf\n"
+  },
+  "closed-profile-compatibility-extension-enabled": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "compatibility",
+            "extensionsAllowed"
+          ],
+          "value": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:18fbb5ac5081979289afd1e77f3dc7a5796c258162ca4c644764a4af11e24c2e\n"
+  },
+  "closed-profile-sync-policy-missing": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "syncPolicy"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:45d23696adfdef4cb5fe355a50d3fb83a7a63e83940f62842526d499104bd371\n"
+  },
+  "closed-profile-sync-authoritative-target-enabled": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "syncPolicy",
+            "allowedTargetClassifications",
+            3
+          ],
+          "value": "canonical",
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:778e45d6a3577c695b3f15404455937acf9b01b347ade28b322389ae6eba726a\n"
+  },
+  "closed-profile-sync-bidirectional-enabled": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "syncPolicy",
+            "automaticBidirectional"
+          ],
+          "value": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:0c37c690a029808b2b663b018430e5601c8554ad8d8daf2446fae9d377f6bc91\n"
+  },
+  "closed-profile-claim-policy-missing": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "claimPolicy"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:b08b750fa49aa55f22ceffd8df66fa9a75ab3f18405c9fdc224af66569c211d3\n"
+  },
+  "closed-profile-claim-substitution-enabled": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "claimPolicy",
+            "substitutionAllowed"
+          ],
+          "value": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:4b66b44b96c670798c412bf1cc6f5722ea6e3328f570cd01eec926e54014d771\n"
+  },
+  "closed-profile-promotion-policy-missing": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "generatedPromotionPolicy"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:00260571b3805cf37464e6159b7b2252fddedfda09691be13b63b61e7858b7c3\n"
+  },
+  "closed-profile-promotion-silent-enabled": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "generatedPromotionPolicy",
+            "silentPromotion"
+          ],
+          "value": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:7731a1d808ce83ad3e2acc9561c8072a1ca5fe3c3dff18afd7a60e7bb738ee46\n"
+  },
+  "closed-profile-adoption-policy-missing": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "brownfieldAdoptionPolicy"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:b0c0afa306682d394fbe2c61faade577765f0173424357ae81201a0375b74417\n"
+  },
+  "closed-profile-adoption-generic-sync-enabled": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "brownfieldAdoptionPolicy",
+            "genericSync"
+          ],
+          "value": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:e3f25515d298a949991860dd73cbd6cde3d74571ba5372ffd90065f6108a255f\n"
+  },
+  "closed-profile-hlv-requirement-substitution-enabled": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            17,
+            "substitutesRequirements"
+          ],
+          "value": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:019d3eca862803a21ef5d1d0cbb033032e7b5c2cc650e8b355ae28e0213295df\n"
+  },
+  "closed-profile-canonical-owner-changed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            0,
+            "canonicalOwner"
+          ],
+          "value": "source-native"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:0a81b88953c656851fa2d0b9c7f2be23b0105ab298addd09d05bafd5d6a44292\n"
+  },
+  "closed-profile-required-artifact-kind-removed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            0
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:c49a0495f7346e38613ede51ea3ff8c74fb56ab4fc72bb463a363684334467bf\n"
+  },
+  "closed-profile-reader-list-missing": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            0,
+            "allowedReaders"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:ab98ef55455c78dc388b9d20d87c69e2a1021c871ad80599462d1232cbe73c21\n"
+  },
+  "closed-profile-reader-list-empty": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            0,
+            "allowedReaders",
+            5
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "artifactKinds",
+            0,
+            "allowedReaders",
+            4
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "artifactKinds",
+            0,
+            "allowedReaders",
+            3
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "artifactKinds",
+            0,
+            "allowedReaders",
+            2
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "artifactKinds",
+            0,
+            "allowedReaders",
+            1
+          ],
+          "remove": true
+        },
+        {
+          "path": [
+            "artifactKinds",
+            0,
+            "allowedReaders",
+            0
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:781135d752d8048d257f9ab434cc9ffddeb1a3474341c2ade0092a3ec3875972\n"
+  },
+  "closed-profile-reader-list-unknown": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            0,
+            "allowedReaders",
+            6
+          ],
+          "value": "local-consumer",
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:3e6115f0916afab2611a156cd4054507afc745c38026541cb35a9da1eeb00967\n"
+  },
+  "closed-profile-added-kind-path-changed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            33,
+            "allowedPaths",
+            0
+          ],
+          "value": "**"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:4586811fec1b6a91e2894904b85725aa4b8beb06ff8f27356906c9d308150f5d\n"
+  },
+  "closed-profile-added-kind-writer-changed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            28,
+            "allowedWriters",
+            1
+          ],
+          "value": "source-native",
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:1990d43a5cb41a37d05f506197615c6070b4d340a22d73a3dde6d4b51b943d9f\n"
+  },
+  "closed-profile-added-kind-classification-changed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            44,
+            "classification"
+          ],
+          "value": "derived"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:374f732ede99808ef7afc25f7dad6a59234779a58353a88907aa96220cbc697e\n"
+  },
+  "closed-profile-privacy-field-added": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            0,
+            "dataSensitivity"
+          ],
+          "value": [
+            "internal"
+          ],
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:e05e4e999b719b4a76ebed5f700f54f85d706696a7d4af3439979f6447a3a862\n"
+  },
+  "closed-profile-path-safety-weakened": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "pathSafety",
+            "trailingDotOrSpacePerSegment"
+          ],
+          "value": "allow"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:b26947bab38a16d62cd9518d57bfcb4b8e6b85b78c8b0e86ae49f16775dd5a36\n"
+  },
+  "closed-profile-operation-denial-exit-changed": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "operationProtocol",
+            "policyDeniedExitCode"
+          ],
+          "value": 0
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:c38a0206c14513dc4780d969177ac9b9f66ac18a77e70d39e2f275d17958a655\n"
+  },
+  "closed-profile-last-writer-wins-enabled": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "conflictPolicy",
+            "lastWriterWins"
+          ],
+          "value": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:a881aa5ccc61eed3ff098bc2fae615df61927c607e6995db9e22a7a3b1fde859\n"
+  },
+  "closed-profile-absent-layer-transfers-authority": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "projectRules",
+            "absentLayerTransfersAuthority"
+          ],
+          "value": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:23a19692c269bd3bb435e1732e096f5268fe13ac03e72b79c20c1e822831f33f\n"
+  },
+  "closed-profile-unknown-root-field": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "shadowExtension"
+          ],
+          "value": true,
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:f6e275865843286234a0177882017145b14e662348e14cb9f76f20f51fb86ce7\n"
+  },
+  "runtime-extension-recomputed-digest": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "artifactKinds",
+            57
+          ],
+          "value": {
+            "id": "local.shadow-kind",
+            "canonicalOwner": "lekalo",
+            "classification": "derived",
+            "allowedPaths": [
+              ".lekalo/shadow/**"
+            ],
+            "allowedReaders": [
+              "openspec",
+              "ai-factory",
+              "lekalo",
+              "hlv",
+              "source-native",
+              "aifhub-adapter"
+            ],
+            "allowedWriters": [
+              "lekalo"
+            ]
+          },
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:69375bcc59630e5b6262293250e86cb8ad728a1b4cb30a1d15603272f5bc5136\n"
+  },
+  "local-alias-recomputed-digest": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "0.2.16@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "registryPolicy",
+            "localAliasesAllowed"
+          ],
+          "value": true
+        },
+        {
+          "path": [
+            "kindAliases"
+          ],
+          "value": {
+            "local.prompt": "ai.prompt"
+          },
+          "add": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@0.2.16@sha256:48d5262107c748ce9c59ca1560c394d0d0e520b155f35209b3a7bded82829b48\n"
+  },
+  "undeclared-successor": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "1.4.0@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "version"
+          ],
+          "value": "1.4.0"
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@1.4.0@sha256:47530eb172d8d9817b9bb900913b7110133d58256fe1009d623ea99d455d3419\n"
+  },
+  "incompatible-successor": {
+    "args": [
+      "--contract",
+      "CONTRACT",
+      "--authority-ref",
+      "2.0.0@MUTATED",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "openspec/changes/mutation-probe/implementation.ts"
+      }
+    },
+    "contract": {
+      "base": "0.3.2",
+      "edits": [
+        {
+          "path": [
+            "version"
+          ],
+          "value": "2.0.0"
+        },
+        {
+          "path": [
+            "artifactKinds",
+            0
+          ],
+          "remove": true
+        }
+      ]
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: Unsupported exact authority reference dev.lekalo.authority-matrix@2.0.0@sha256:5211f0348e00dab5e390b5f261ef23244ce0ab738008416478d7f0f4188f0738\n"
+  },
+  "contract-path-without-exact-ref": {
+    "args": [
+      "--contract",
+      "CONTRACT"
+    ],
+    "contract": {
+      "base": "0.3.2"
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: --contract requires an exact --authority-ref; a path alone is not authority\n"
+  },
+  "new-derived-cannot-sync-to-canonical": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "sync",
+      "actor": "lekalo",
+      "direction": "one-way",
+      "source": {
+        "artifactKind": "export.artifact",
+        "path": ".lekalo/privacy/exports/public.json"
+      },
+      "target": {
+        "artifactKind": "lekalo.semantic-model",
+        "path": "lekalo/model/application.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"sync.noncanonical-to-authoritative-forbidden\"}\n",
+    "stderr": ""
+  },
+  "new-kind-cannot-bypass-protected-contract-path": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "write",
+      "actor": "source-native",
+      "target": {
+        "artifactKind": "source-native.source-code",
+        "path": "contracts/privacy-policy.v0.2.16.json"
+      }
+    },
+    "exit": 3,
+    "stdout": "{\"authorityRef\":{\"contractId\":\"dev.lekalo.authority-matrix\",\"version\":\"0.2.16\",\"digest\":\"sha256:141641cfbc1fbf6a07add99feafb877f9f544687ad558ab91d619ec7dd78d1b4\"},\"allowed\":false,\"code\":\"target.boundary-owner-mismatch\"}\n",
+    "stderr": ""
+  },
+  "unknown-kind-fails-malformed": {
+    "args": [
+      "--contract-version",
+      "0.2.16",
+      "--operation",
+      "OPERATION"
+    ],
+    "operation": {
+      "action": "read",
+      "actor": "lekalo",
+      "source": {
+        "artifactKind": "local.prompt",
+        "path": ".ai-factory/runs/r1/prompts/p1.json"
+      }
+    },
+    "exit": 1,
+    "stdout": "",
+    "stderr": "authority contract: FAIL: source.artifactKind-enum\n"
+  }
+}

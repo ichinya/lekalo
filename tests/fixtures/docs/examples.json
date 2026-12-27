@@ -171,7 +171,7 @@
       "write": false,
       "commands": [
         {
-          "line": "node scripts/check-authority.mjs",
+          "line": "cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check",
           "exit": 0,
           "stream": "stdout",
           "check": "authority"
