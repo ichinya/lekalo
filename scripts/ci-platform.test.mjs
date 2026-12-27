@@ -7,6 +7,7 @@ import {root,jobs,assertRuntimeGate,assertContractsGate,platformGraph,expandSetu
 import {checkPlatform} from './check-ci-platform.mjs';
 const caller=readFileSync(join(root,'.github/workflows/ci.yml'),'utf8').replaceAll('\r\n','\n');
 const callee=readFileSync(join(root,'.github/workflows/ci-platform.yml'),'utf8').replaceAll('\r\n','\n');
+const release=readFileSync(join(root,'.github/workflows/release.yml'),'utf8').replaceAll('\r\n','\n');
 test('host gates have one owner and preserve their commands',()=>assert.deepEqual(checkPlatform(),{ok:true,gates:46,platforms:3,jobsPerPlatform:8}));
 const mutations=[
  ['missing external service build',s=>s.replace('      - name: Build pinned external services\n        run: node scripts/external-tool.mjs --build-services\n','')],
@@ -46,6 +47,16 @@ test('caller cannot change event/fork policy, weaken lane routing, omit a gate j
  assert.throws(()=>checkPlatform({caller:caller.replace('if: always()','if: success()')}));
  assert.throws(()=>checkPlatform({caller:caller.replace(', runtime-packages]',']')}));
  assert.throws(()=>checkPlatform({caller:caller.replace("if: needs.changes.outputs.contracts == 'true'",'if: false')}));
+});
+
+test('release policy keeps source custody and grants the token after compilation',()=>{
+ const movedSource=release.replace('ref: ${{ needs.prepare.outputs.source-commit }}','ref: ${{ github.sha }}');
+ assert.notEqual(movedSource,release);
+ assert.throws(()=>checkPlatform({release:movedSource}),/Release policy changed/);
+ const tokenAtBuild=release.replace('      - name: Build the release helper\n',
+  '      - name: Build the release helper\n        env:\n          GH_TOKEN: fixture\n');
+ assert.notEqual(tokenAtBuild,release);
+ assert.throws(()=>checkPlatform({release:tokenAtBuild}),/build the helper before passing the release token/);
 });
 
 test('live structural guards resolve the called workflow and pinned handoff',()=>{

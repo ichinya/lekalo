@@ -240,7 +240,7 @@ jobs:
           node scripts/test-fixture-git.mjs
           node scripts/test-fixture-provenance.mjs
       - name: Verify release packaging and publication guards
-        run: node --test scripts/release.test.mjs
+        run: cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-release --test release_version
       - name: Run read-only watch native and poll probes (issue #95)
         id: watch
         timeout-minutes: 10

@@ -14,6 +14,7 @@ pub fn binary(name: &str, from_cargo: Option<&str>) -> PathBuf {
     })
 }
 
+#[allow(dead_code)]
 pub fn git(root: &Path, args: &[&str]) -> String {
     let hooks = root.join("unused-hooks");
     let output = Command::new("git")

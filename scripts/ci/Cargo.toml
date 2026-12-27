@@ -15,8 +15,6 @@ path = "artifact_files.rs"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
-
-[dev-dependencies]
 tempfile = "3"
 
 [[bin]]
@@ -34,3 +32,7 @@ path = "contracts_cli.rs"
 [[bin]]
 name = "ci-rust-tests"
 path = "rust_tests.rs"
+
+[[bin]]
+name = "lekalo-release"
+path = "release.rs"

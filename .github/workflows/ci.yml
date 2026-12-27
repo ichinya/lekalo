@@ -65,16 +65,12 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@stable
       - name: Reject a tag with a different Cargo version
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_SOURCE_DIR: .
-        run: node scripts/release.mjs check-version
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-release -- check-version
 
   contracts-rust:
     name: Contracts Rust producer

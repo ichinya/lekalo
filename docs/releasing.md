@@ -1,6 +1,8 @@
 # Release maintainer guide
 
-This page covers publishing binary assets. End users should follow [installation](releases.md). The implementation is [release.yml](../.github/workflows/release.yml) plus [release.mjs](../scripts/release.mjs).
+The release workflow builds and verifies binary assets with the Rust release helper. [Release workflow](../.github/workflows/release.yml) · [Rust release helper](../scripts/ci/release.rs)
+
+End users should follow the [installation guide](releases.md).
 
 ## Prepare the source
 
@@ -24,4 +26,4 @@ Rerunning replaces assets with the same names in that release; it does not retag
 
 ## Validate the tooling
 
-Run `node --test scripts/release.test.mjs` for release-script changes. This local test does not publish a release or replace the five native platform builds. Record the tag commit, workflow run and resulting asset hashes with the release.
+Run `cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-release --test release_version` to validate release changes locally. Record the tag commit, workflow run and resulting asset hashes with the release.

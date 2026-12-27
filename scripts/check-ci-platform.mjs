@@ -11,13 +11,45 @@ const ciTests=`cargo test ${laneManifest}`;
 const laneTest=`${ciTests} --bin ci-select-lanes`;
 const laneRun=`cargo run ${laneManifest} --`;
 const rustTests=`cargo run ${laneManifest} --bin ci-rust-tests --`;
+const releaseTest=`${ciTests} --bin lekalo-release --test release_version`;
+const releaseVersion=`cargo run ${laneManifest} --bin lekalo-release -- check-version`;
 const digest=s=>createHash('sha256').update(s).digest('hex');
+const legacyReleaseNode='      - uses: actions/setup-node@v7\n        with:\n          node-version: 24.x\n          package-manager-cache: false\n';
 const expr=s=>'${{ '+s+' }}';
 const consumers=['cli-core','docs','mcp','native-execution'];
 // Preserve the historical gate inventory while changing only package locations.
 const externalize = text => text.replaceAll('adapters/python/','tests/external/lekalo-python/').replaceAll('tests/external/lekalo-python/tests/observed-host.test.mjs','tests/python-observed-host.test.mjs').replaceAll('adapters/node-typescript','tests/external/lekalo-typescript/adapters/node-typescript').replaceAll('tests/fixtures/node-typescript-scanner/','tests/external/lekalo-typescript/tests/fixtures/node-typescript-scanner/').replaceAll('tests/fixtures/node-typescript-transport/','tests/external/lekalo-typescript/tests/fixtures/node-typescript-transport/').replaceAll('npm ci --prefix tests/external/lekalo-typescript/adapters/node-typescript', 'npm ci --prefix "$LEKALO_TYPESCRIPT_ROOT/adapters/node-typescript"').replaceAll('working-directory: sdk/','working-directory: tests/external/lekalo-adapter-sdk/sdk/');
 const originalLocations = text => text.replaceAll('tests/external/lekalo-python/', 'adapters/python/').replaceAll('tests/python-observed-host.test.mjs','adapters/python/tests/observed-host.test.mjs').replaceAll('tests/external/lekalo-typescript/','').replaceAll('tests/external/lekalo-adapter-sdk/','').replaceAll('      - name: Provision pinned external integration packages\n        run: node scripts/external-tool.mjs --provision\n','');
-export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=read('.github/workflows/ci-platform.yml'),inventory=JSON.parse(read('.github/ci/platform-gates.json'))}={}){
+function checkReleasePolicy(workflow,expected){
+ const graph=jobs(workflow);
+ const binary='./automation/scripts/ci/target/debug/lekalo-release';
+ const pack='cargo run --manifest-path automation/scripts/ci/Cargo.toml --locked --bin lekalo-release -- package';
+ const build='cargo build --manifest-path automation/scripts/ci/Cargo.toml --locked --bin lekalo-release --target-dir automation/scripts/ci/target';
+ const steps={prepare:[[`${binary} prepare`,'prepare']],build:[[pack,'package']],publish:[[`${binary} collect`,'collect'],[`${binary} publish`,'publish']]};
+ let original=workflow;
+ for(const [id,commands] of Object.entries(steps)) {
+  const job=graph[id];assert.ok(job,`Missing release job ${id}`);
+  const toolchain=job.steps.findIndex(step=>step.uses==='dtolnay/rust-toolchain@stable'&&!step.condition);
+  const compiler=job.steps.findIndex(step=>step.run===build);
+  assert(toolchain>=0,`${id}: missing release toolchain`);
+  if(id!=='build'){
+   assert(compiler>toolchain&&!job.steps[compiler].condition&&!job.steps[compiler].env.GH_TOKEN,`${id}: build the helper before passing the release token`);
+   assert.equal(job.steps[compiler].raw,`      - name: Build the release helper\n        run: ${build}`);
+   original=original.replace(job.steps[compiler].raw+'\n','');
+  }
+  for(const [command,mode] of commands){
+   const operation=job.steps.findIndex(step=>step.run===command);
+   assert(operation>toolchain&&operation>compiler,`${id}: missing native release command ${mode}`);
+   original=original.replace(command,`node automation/scripts/release.mjs ${mode}`);
+  }
+ }
+ const toolchain='      - uses: dtolnay/rust-toolchain@stable\n';
+ original=original.replace(toolchain+'      - name: Verify tag',legacyReleaseNode+toolchain+'      - name: Verify tag')
+   .replace(toolchain+'        with:',legacyReleaseNode+toolchain+'        with:')
+   .replace(toolchain+'      - uses: actions/download-artifact@v8',legacyReleaseNode+'      - uses: actions/download-artifact@v8');
+ assert.equal(digest(original),expected,'Release policy changed');
+}
+export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=read('.github/workflows/ci-platform.yml'),release=read('.github/workflows/release.yml'),inventory=JSON.parse(read('.github/ci/platform-gates.json'))}={}){
  const parent=jobs(caller),graph=jobs(callee),call=parent.platform;
  const platformInputs=['run_cli_core','run_docs','run_mcp','run_rust','run_native_execution'];
  assert.equal(call?.uses,'./.github/workflows/ci-platform.yml');
@@ -102,7 +134,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   const verify=j.steps.findIndex(s=>s.run===`${runtimeArtifacts} verify "$RUNNER_TEMP/runtime-${profile}"`);
   for(const [index,step] of j.steps.entries())if(step.uses==='Swatinem/rust-cache@v2')assert(index<verify,`${owner}: Rust cache must run before verified runtime installation`);
   assert.equal(field(j.steps.find(s=>s.uses==='actions/download-artifact@v8').raw,'path',10),`${expr('runner.temp')}/runtime-${profile}`);
-  for(const s of j.steps)if(s.run?.includes('cargo build')||s.run?.includes('cargo test'))assert(['sdk','python'].includes(owner)||s.condition?.includes('failure()'),`Hidden Cargo in ${owner}`);
+  for(const s of j.steps)if(s.run?.includes('cargo build')||s.run?.includes('cargo test'))assert(['sdk','python'].includes(owner)||(owner==='cli-core'&&s.run===releaseTest)||s.condition?.includes('failure()'),`Hidden Cargo in ${owner}`);
  }
  for(const [name,job] of Object.entries(graph)) assert(job.steps.some(s=>s.run==='node scripts/external-tool.mjs --provision'),`${name}: external integrations are not provisioned`);
  const seen=new Set();assert.equal(inventory.gates.length,46);
@@ -127,6 +159,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   // now compile in the kernel, while integration tests still use the facade.
   expected=expected.replace('cargo test -p lekalo-core --lib unix_confined_', 'cargo test -p lekalo-kernel --lib unix_confined_');
   if(gate.id==='native-execution-10')expected=expected.replace('          cargo build --release -p lekalo-cli --locked\n','');
+  if(gate.id==='build-test-005')expected=expected.replace('run: node --test scripts/release.test.mjs',`run: ${releaseTest}`);
   // The original test set is now partitioned between two mandatory jobs;
   // selectGroups/checkCoverage prove the union, and both commands are pinned above.
   if(gate.id==='build-test-056')expected=expected.replace('run: node scripts/ci-rust-tests.mjs',`run: ${rustTests} --lane=core`);
@@ -202,6 +235,12 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    raw=raw.replace(prepare,'node scripts/ci-contracts-cli.mjs prepare target/contracts-cli --strip')
     .replace(`path: ${expr('runner.temp')}/contracts-cli/`,'path: target/contracts-cli/');
   }
+  if(id==='release-version') {
+   const verifier=job.steps.findIndex(step=>step.run===releaseVersion&&!step.condition);
+   assert(verifier>0&&job.steps.slice(0,verifier).some(step=>step.uses==='dtolnay/rust-toolchain@stable'&&!step.condition),'Tag gate must run the native version check');
+   raw=raw.replace('      - uses: dtolnay/rust-toolchain@stable\n',legacyReleaseNode+'      - uses: dtolnay/rust-toolchain@stable\n')
+     .replace(releaseVersion,'node scripts/release.mjs check-version');
+  }
   if(['contracts','runtime-packages'].includes(id)) {
    const command=`${contractsCli} verify target/debug`;
    const receive=job.steps.findIndex(step=>step.uses==='actions/download-artifact@v8');
@@ -224,7 +263,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
  }
  assert.deepEqual(Object.keys(parent).sort(),['changes','ci-gate','platform',...Object.keys(inventory.unchangedJobs)].sort());
  assert.equal(digest(caller.slice(0,caller.indexOf('\njobs:'))),inventory.callerPreambleSha256,'Event/env/permission policy changed');
- assert.equal(digest(read('.github/workflows/release.yml')),inventory.releaseSha256,'Release policy changed');
+ checkReleasePolicy(release,inventory.releaseSha256);
  return {ok:true,gates:seen.size,platforms:3,jobsPerPlatform:Object.keys(graph).length};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){try{console.log(JSON.stringify(checkPlatform()));}catch(e){console.error(e.message);process.exitCode=1;}}
