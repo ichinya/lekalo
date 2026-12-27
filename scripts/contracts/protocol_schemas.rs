@@ -6,8 +6,12 @@ mod architecture_profile_schema;
 mod coupling_fixtures;
 mod coupling_gate;
 mod coupling_schemas;
+mod framework_lift_executor;
 mod framework_lift_fixtures;
+mod framework_lift_gate;
+mod framework_lift_outcomes_gate;
 mod framework_lift_schemas;
+mod framework_lift_tokens_gate;
 mod framework_lift_v11_gate;
 mod lint_schemas;
 mod metrics_schemas;
@@ -136,6 +140,9 @@ fn run() -> Result<Option<Value>> {
         if write || mode == "--check" {
             match command.as_str() {
                 "ai-lint-gate" => return ai_lint_gate::verify(family, write).map(Some),
+                "framework-lift-gate" if !write => {
+                    return framework_lift_gate::verify(&std::env::current_dir()?, family).map(Some)
+                }
                 "waiver-gate" => return waiver_gate::verify(family, write).map(Some),
                 _ => {}
             }
@@ -178,6 +185,9 @@ fn run() -> Result<Option<Value>> {
         "framework-lift" => framework_lift_schemas::base(check)?,
         "framework-lift-v11" => return framework_lift_schemas::successor(check).map(Some),
         "framework-lift-v11-gate" if check => return framework_lift_v11_gate::verify().map(Some),
+        "framework-lift-gate" if check => {
+            return framework_lift_gate::verify(&std::env::current_dir()?, "all").map(Some)
+        }
         "module-api-fixtures" if !check => return module_api_fixtures::goldens().map(Some),
         "module-mapping-fixtures" if !check => return module_api_fixtures::mapping().map(Some),
         "metrics-export" => return metrics_schemas::generate(check).map(Some),

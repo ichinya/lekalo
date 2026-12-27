@@ -363,12 +363,10 @@ jobs:
           set -euo pipefail
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-module-api-contracts.mjs
       - name: Run every Framework Lift family live gate (issue #100)
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           set -euo pipefail
           for family in baseline task campaign arm result; do
-            NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-framework-lift-contracts.mjs --family "$family"
+            cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-gate "$family" --check
           done
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-v11 --check
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-v11-gate --check

@@ -69,7 +69,7 @@ opaque versioned pins: there is no assumption about issue #84's contract names.
 Private observed campaigns require local-only provider/executor policy and disabled
 telemetry. Declared policy cannot attest an arbitrary executor's real containment.
 
-The `scripts/lib/framework-lift-executor.mjs` callback seam preflights before
+The callback seam in `scripts/contracts/framework_lift_executor.rs` preflights before
 calling an explicitly supplied executor. Both arms receive the same profile and
 request digest with a declared exposure policy. The embedding harness enforces
 separate candidate copies; the supplied baseline workspace stays unchanged.
@@ -137,9 +137,14 @@ facts. These measurements must be collected by the explicit executor and backed
 by the versioned `measurementSources` references. Result rows retain arm digests;
 importers resolve those arm documents to obtain the sources, assertions and events.
 
-Run `node scripts/test-framework-lift-contracts.mjs` with exact Ajv 8.20.0 on
-`NODE_PATH` and a locked built CLI. CI runs this live gate after cargo build for
-each family. It checks schema/Rust closure, independent arithmetic expectations,
+Run the live gate against a locked build of the CLI.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-gate --check
+```
+
+CI runs the gate after building the CLI for each family. It checks schema/Rust
+closure, independent arithmetic expectations,
 baseline mutation, source provenance, stale receipts, arm contamination, provider
 costs, lost slots and a hard failure with judge score 100. No external agent is
 invoked. The gate checks the supplied-record evaluator; it does not establish

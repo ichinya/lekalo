@@ -1743,7 +1743,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-framework-lift-contracts.mjs",
+          "gate": "scripts/contracts/framework_lift_gate.rs",
           "note": "live different profile and A Lekalo exposure refusal"
         }
       ]
@@ -1755,7 +1755,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-framework-lift-contracts.mjs",
+          "gate": "scripts/contracts/framework_lift_gate.rs",
           "note": "live changed approval and current workspace bytes refusal"
         }
       ]
@@ -1767,7 +1767,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-framework-lift-contracts.mjs",
+          "gate": "scripts/contracts/framework_lift_gate.rs",
           "note": "live missing source and cache-subset refusal"
         }
       ]
@@ -1779,7 +1779,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-framework-lift-contracts.mjs",
+          "gate": "scripts/contracts/framework_lift_outcomes_gate.rs",
           "note": "live private campaign cloud policy refusal before executor"
         }
       ]
@@ -1791,7 +1791,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-framework-lift-contracts.mjs",
+          "gate": "scripts/contracts/framework_lift_gate.rs",
           "note": "live nested closure and duplicate-key refusal"
         }
       ]
@@ -1803,7 +1803,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-framework-lift-contracts.mjs",
+          "gate": "scripts/contracts/framework_lift_gate.rs",
           "note": "live stale candidate assertion refusal"
         }
       ]
