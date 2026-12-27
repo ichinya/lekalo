@@ -130,7 +130,11 @@ if (evidence.families.find((family) => family.family === "implementation").diges
 }
 
 // 5. The generator --check proves fixture/description coherence.
-execFileSync(process.execPath, [join(root, "scripts/gen-portability-fixtures.mjs"), "--check"], {
+execFileSync("cargo", [
+  "run", "--quiet", "--manifest-path", "scripts/contracts/Cargo.toml", "--locked",
+  "--bin", "protocol-schema-tool", "--", "portability-fixtures", "--check",
+], {
+  cwd: root,
   stdio: ["ignore", "pipe", "inherit"],
 });
 
