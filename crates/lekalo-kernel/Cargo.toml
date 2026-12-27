@@ -19,7 +19,8 @@ test-hooks = []
 [dependencies]
 ignore.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+ryu-js = "1.0"
 saphyr-parser.workspace = true
 unicode-normalization.workspace = true
 semver.workspace = true

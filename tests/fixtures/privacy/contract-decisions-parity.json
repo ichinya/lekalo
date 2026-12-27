@@ -1,0 +1,980 @@
+{
+  "formatVersion": 1,
+  "effectiveRefs": {
+    "decisionContractRef": {
+      "contractId": "dev.lekalo.privacy-export-decision",
+      "version": "0.2.16"
+    },
+    "authorityRef": {
+      "contractId": "dev.lekalo.authority-matrix",
+      "version": "0.3.2",
+      "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+    },
+    "policyRef": {
+      "policyId": "dev.lekalo.privacy-export-policy",
+      "version": "0.3.2",
+      "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+    },
+    "classificationContractRef": {
+      "contractId": "dev.lekalo.privacy-classification-decision",
+      "version": "0.2.16",
+      "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6"
+    },
+    "authorizingEvidenceContractRef": {
+      "contractId": "dev.lekalo.privacy-authorizing-evidence",
+      "version": "0.2.16",
+      "digest": "sha256:cba51a4d9ae21a8d6ad7ebcb98f63410d918b0308ebcbdce1a165e084f52957e"
+    },
+    "authorizationSubjectProfileRef": {
+      "profileId": "dev.lekalo.privacy-authorization-subject-profile",
+      "version": "0.2.16",
+      "digest": "sha256:11c3c6ddea482ba5cf1bca27f08d602801d7739f1bd57ed5efb15e100584dec0"
+    },
+    "inputSchemaRef": {
+      "schemaId": "dev.lekalo.privacy-export-input-schema",
+      "version": "0.3.2"
+    },
+    "outputSchemaRef": {
+      "schemaId": "dev.lekalo.privacy-export-output-schema",
+      "version": "0.3.2"
+    }
+  },
+  "baseChanges": {
+    "aggregate": [
+      {
+        "op": "replace",
+        "path": "/artifactKind",
+        "value": "aggregate.artifact"
+      },
+      {
+        "op": "replace",
+        "path": "/exportDisposition",
+        "value": "public-aggregate"
+      },
+      {
+        "op": "replace",
+        "path": "/provenance/origin",
+        "value": "derived"
+      },
+      {
+        "op": "replace",
+        "path": "/provenance/synthetic",
+        "value": false
+      },
+      {
+        "op": "replace",
+        "path": "/provenance/derived",
+        "value": true
+      },
+      {
+        "op": "replace",
+        "path": "/provenance/exportTransferConsentRef",
+        "value": {
+          "contractId": "dev.lekalo.privacy-authorizing-evidence",
+          "version": "0.2.16",
+          "digest": "sha256:cba51a4d9ae21a8d6ad7ebcb98f63410d918b0308ebcbdce1a165e084f52957e",
+          "evidenceKind": "export-transfer-consent",
+          "purpose": "authorize-export-transfer-or-storage",
+          "outcome": "granted",
+          "evidenceId": "evidence-sha256:6666666666666666666666666666666666666666666666666666666666666666",
+          "verificationState": "verified",
+          "freshnessState": "current",
+          "binding": {
+            "subjectProfileRef": {
+              "profileId": "dev.lekalo.privacy-authorization-subject-profile",
+              "version": "0.2.16",
+              "digest": "sha256:11c3c6ddea482ba5cf1bca27f08d602801d7739f1bd57ed5efb15e100584dec0"
+            },
+            "subjectDigest": "subject-sha256:322b25610d123e50ec8bf6fde76188f31fb3fd9fbdb636aebf7bbc36bc012c16"
+          }
+        }
+      },
+      {
+        "op": "add",
+        "path": "/derivedArtifact",
+        "value": {
+          "sourceArtifacts": [
+            {
+              "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "artifactKind": "metrics.evaluation-evidence",
+              "authorityRef": {
+                "contractId": "dev.lekalo.authority-matrix",
+                "version": "0.3.2",
+                "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+              },
+              "policyRef": {
+                "policyId": "dev.lekalo.privacy-export-policy",
+                "version": "0.3.2",
+                "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+              },
+              "classificationRef": {
+                "contractId": "dev.lekalo.privacy-classification-decision",
+                "version": "0.2.16",
+                "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              },
+              "dataSensitivity": [
+                "internal"
+              ],
+              "exportDisposition": "shareable-with-redaction"
+            }
+          ],
+          "appliedTransforms": [
+            {
+              "transformId": "aggregate-no-source-rows",
+              "version": "0.2.16",
+              "evidenceDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            }
+          ],
+          "declassificationDecision": {
+            "policyRef": {
+              "policyId": "dev.lekalo.privacy-export-policy",
+              "version": "0.3.2",
+              "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+            },
+            "decisionRef": {
+              "contractId": "dev.lekalo.privacy-authorizing-evidence",
+              "version": "0.2.16",
+              "digest": "sha256:cba51a4d9ae21a8d6ad7ebcb98f63410d918b0308ebcbdce1a165e084f52957e",
+              "evidenceKind": "declassification-decision",
+              "purpose": "authorize-declassification",
+              "outcome": "approved",
+              "evidenceId": "evidence-sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "verificationState": "verified",
+              "freshnessState": "current",
+              "binding": {
+                "subjectProfileRef": {
+                  "profileId": "dev.lekalo.privacy-authorization-subject-profile",
+                  "version": "0.2.16",
+                  "digest": "sha256:11c3c6ddea482ba5cf1bca27f08d602801d7739f1bd57ed5efb15e100584dec0"
+                },
+                "subjectDigest": "subject-sha256:322b25610d123e50ec8bf6fde76188f31fb3fd9fbdb636aebf7bbc36bc012c16"
+              }
+            },
+            "version": "0.2.16",
+            "outcome": "approved",
+            "removedSensitivities": [
+              "internal"
+            ]
+          },
+          "aggregationDecision": {
+            "policyRef": {
+              "policyId": "dev.lekalo.privacy-export-policy",
+              "version": "0.3.2",
+              "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+            },
+            "decisionRef": {
+              "contractId": "dev.lekalo.privacy-authorizing-evidence",
+              "version": "0.2.16",
+              "digest": "sha256:cba51a4d9ae21a8d6ad7ebcb98f63410d918b0308ebcbdce1a165e084f52957e",
+              "evidenceKind": "aggregation-decision",
+              "purpose": "authorize-public-aggregation",
+              "outcome": "approved",
+              "evidenceId": "evidence-sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "verificationState": "verified",
+              "freshnessState": "current",
+              "binding": {
+                "subjectProfileRef": {
+                  "profileId": "dev.lekalo.privacy-authorization-subject-profile",
+                  "version": "0.2.16",
+                  "digest": "sha256:11c3c6ddea482ba5cf1bca27f08d602801d7739f1bd57ed5efb15e100584dec0"
+                },
+                "subjectDigest": "subject-sha256:322b25610d123e50ec8bf6fde76188f31fb3fd9fbdb636aebf7bbc36bc012c16"
+              }
+            },
+            "version": "0.2.16",
+            "outcome": "approved",
+            "removesSourceRows": true,
+            "removesSourceIdentities": true
+          },
+          "containsSourceRows": false,
+          "containsSourceIdentities": false,
+          "reevaluated": true
+        }
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "decision": "deny",
+      "reasonCodes": [
+        "sensitivity.tenant-scoped.denied"
+      ],
+      "requiredTransforms": [],
+      "derivedArtifactRequirements": [],
+      "sourceTransferAllowed": false
+    },
+    {
+      "decision": "allow",
+      "reasonCodes": [
+        "policy.allow"
+      ],
+      "requiredTransforms": [],
+      "derivedArtifactRequirements": [],
+      "sourceTransferAllowed": true
+    },
+    {
+      "decision": "deny",
+      "reasonCodes": [
+        "input.derived-artifact"
+      ],
+      "requiredTransforms": [],
+      "derivedArtifactRequirements": [],
+      "sourceTransferAllowed": false
+    },
+    {
+      "decision": "deny",
+      "reasonCodes": [
+        "derived.source-kind-unknown"
+      ],
+      "requiredTransforms": [],
+      "derivedArtifactRequirements": [],
+      "sourceTransferAllowed": false
+    },
+    {
+      "decision": "deny",
+      "reasonCodes": [
+        "derived.source-ref-conflict"
+      ],
+      "requiredTransforms": [],
+      "derivedArtifactRequirements": [],
+      "sourceTransferAllowed": false
+    }
+  ],
+  "suites": {
+    "contract-decisions": [
+      {
+        "base": "allowed",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/dataSensitivity",
+            "value": [
+              "public",
+              "tenant-scoped"
+            ]
+          }
+        ],
+        "exit": 3,
+        "expected": 0
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [],
+        "exit": 0,
+        "expected": 1
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/provenance/exportTransferConsentRef/binding/subjectDigest",
+            "value": "subject-sha256:e3707c173c90194f417a54d9ed3b95c01f78e3bb1e91f938bf37eca6f2416d06"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/sourceArtifacts",
+            "value": [
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.2.15",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              }
+            ]
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:e3707c173c90194f417a54d9ed3b95c01f78e3bb1e91f938bf37eca6f2416d06"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/aggregationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:e3707c173c90194f417a54d9ed3b95c01f78e3bb1e91f938bf37eca6f2416d06"
+          }
+        ],
+        "exit": 1,
+        "expected": 2
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/provenance/exportTransferConsentRef/binding/subjectDigest",
+            "value": "subject-sha256:9ebcc4fbd632ebe69d9390d50f0c54815f2000a1c7a311c726a3bc2a697481b1"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/sourceArtifacts",
+            "value": [
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "1.3.0",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              }
+            ]
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:9ebcc4fbd632ebe69d9390d50f0c54815f2000a1c7a311c726a3bc2a697481b1"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/aggregationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:9ebcc4fbd632ebe69d9390d50f0c54815f2000a1c7a311c726a3bc2a697481b1"
+          }
+        ],
+        "exit": 1,
+        "expected": 2
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/provenance/exportTransferConsentRef/binding/subjectDigest",
+            "value": "subject-sha256:6b130f75ad9c478a95c92fae369bbacca4f07491cda331c405be20b60b6a164c"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/sourceArtifacts",
+            "value": [
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "local.shadow-kind",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              }
+            ]
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:6b130f75ad9c478a95c92fae369bbacca4f07491cda331c405be20b60b6a164c"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/aggregationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:6b130f75ad9c478a95c92fae369bbacca4f07491cda331c405be20b60b6a164c"
+          }
+        ],
+        "exit": 3,
+        "expected": 3
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/provenance/exportTransferConsentRef/binding/subjectDigest",
+            "value": "subject-sha256:25eeab598a213a13347dc7e04a71638244739c7ad3d03153c2670fd446213d09"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:25eeab598a213a13347dc7e04a71638244739c7ad3d03153c2670fd446213d09"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/version",
+            "value": "0.9.0"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/aggregationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:25eeab598a213a13347dc7e04a71638244739c7ad3d03153c2670fd446213d09"
+          }
+        ],
+        "exit": 1,
+        "expected": 2
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/provenance/exportTransferConsentRef/binding/subjectDigest",
+            "value": "subject-sha256:469aeeebf133f25de671adb673eca0bd186372622654d2747a5416accefcf87c"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/sourceArtifacts",
+            "value": [
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "99.99.99",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              }
+            ]
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:469aeeebf133f25de671adb673eca0bd186372622654d2747a5416accefcf87c"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/aggregationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:469aeeebf133f25de671adb673eca0bd186372622654d2747a5416accefcf87c"
+          }
+        ],
+        "exit": 1,
+        "expected": 2
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/provenance/exportTransferConsentRef/binding/subjectDigest",
+            "value": "subject-sha256:f46f42590a7b4105d67ad561a3297799b34fa3057520f8b9853c05956877d18f"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/sourceArtifacts",
+            "value": [
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "caller.classification",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              }
+            ]
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:f46f42590a7b4105d67ad561a3297799b34fa3057520f8b9853c05956877d18f"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/aggregationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:f46f42590a7b4105d67ad561a3297799b34fa3057520f8b9853c05956877d18f"
+          }
+        ],
+        "exit": 1,
+        "expected": 2
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/provenance/exportTransferConsentRef/binding/subjectDigest",
+            "value": "subject-sha256:279ec0d23d9ae15e490b2b11a70e311438599bde41129d0b40bf6de46a663174"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/sourceArtifacts",
+            "value": [
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              },
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              }
+            ]
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:279ec0d23d9ae15e490b2b11a70e311438599bde41129d0b40bf6de46a663174"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/aggregationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:279ec0d23d9ae15e490b2b11a70e311438599bde41129d0b40bf6de46a663174"
+          }
+        ],
+        "exit": 1,
+        "expected": 2
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/provenance/exportTransferConsentRef/binding/subjectDigest",
+            "value": "subject-sha256:413b8ccb0529e6d966f5fdb445134cbfb3b5f983183e9b9e284d32b69e3f588f"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/sourceArtifacts",
+            "value": [
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              },
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "evidenceDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              }
+            ]
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:413b8ccb0529e6d966f5fdb445134cbfb3b5f983183e9b9e284d32b69e3f588f"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/aggregationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:413b8ccb0529e6d966f5fdb445134cbfb3b5f983183e9b9e284d32b69e3f588f"
+          }
+        ],
+        "exit": 3,
+        "expected": 4
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/provenance/exportTransferConsentRef/binding/subjectDigest",
+            "value": "subject-sha256:1790918004031fe068c76c841e1cfa038c46b64e8eaeec905a3cec07c601497f"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/sourceArtifacts",
+            "value": [
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              },
+              {
+                "sourceRef": "source-sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "evidenceDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              }
+            ]
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:1790918004031fe068c76c841e1cfa038c46b64e8eaeec905a3cec07c601497f"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/aggregationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:1790918004031fe068c76c841e1cfa038c46b64e8eaeec905a3cec07c601497f"
+          }
+        ],
+        "exit": 0,
+        "expected": 1
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/provenance/exportTransferConsentRef/binding/subjectDigest",
+            "value": "subject-sha256:1790918004031fe068c76c841e1cfa038c46b64e8eaeec905a3cec07c601497f"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/sourceArtifacts",
+            "value": [
+              {
+                "sourceRef": "source-sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "evidenceDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              },
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              }
+            ]
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:1790918004031fe068c76c841e1cfa038c46b64e8eaeec905a3cec07c601497f"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/aggregationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:1790918004031fe068c76c841e1cfa038c46b64e8eaeec905a3cec07c601497f"
+          }
+        ],
+        "exit": 0,
+        "expected": 1
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/provenance/exportTransferConsentRef/binding/subjectDigest",
+            "value": "subject-sha256:bd089e48ae004f9c51a807264ae311fb708fa36a840a12c3a05a0789dfca8246"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/sourceArtifacts",
+            "value": [
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "dataSensitivity": [
+                  "caller-label"
+                ],
+                "exportDisposition": "shareable-with-redaction"
+              }
+            ]
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:bd089e48ae004f9c51a807264ae311fb708fa36a840a12c3a05a0789dfca8246"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/aggregationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:bd089e48ae004f9c51a807264ae311fb708fa36a840a12c3a05a0789dfca8246"
+          }
+        ],
+        "exit": 1,
+        "expected": 2
+      },
+      {
+        "base": "aggregate",
+        "inputChanges": [
+          {
+            "op": "replace",
+            "path": "/provenance/exportTransferConsentRef/binding/subjectDigest",
+            "value": "subject-sha256:8c1440d9e79aefb8a74b362e4ddc061a8d6de4d99eb5a341d52fb39b26697ee8"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/sourceArtifacts",
+            "value": [
+              {
+                "sourceRef": "source-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactKind": "metrics.evaluation-evidence",
+                "authorityRef": {
+                  "contractId": "dev.lekalo.authority-matrix",
+                  "version": "0.3.2",
+                  "digest": "sha256:7ae6454ea20f7b61202d368411ef9bff4e70af96f1f2a408c209d84fe9722f80"
+                },
+                "policyRef": {
+                  "policyId": "dev.lekalo.privacy-export-policy",
+                  "version": "0.3.2",
+                  "digest": "sha256:5a80966fa628fd4c9452325d34e7191f40ebb7a9cb49185c91d413861fb18384"
+                },
+                "classificationRef": {
+                  "contractId": "dev.lekalo.privacy-classification-decision",
+                  "version": "0.2.16",
+                  "digest": "sha256:78de535f02b6a8065579b43798ed650849aca0b7edf1aa08b2e0219fc744dde6",
+                  "decisionId": "classification-sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "evidenceDigest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                },
+                "dataSensitivity": [
+                  "internal"
+                ],
+                "exportDisposition": "caller-disposition"
+              }
+            ]
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/declassificationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:8c1440d9e79aefb8a74b362e4ddc061a8d6de4d99eb5a341d52fb39b26697ee8"
+          },
+          {
+            "op": "replace",
+            "path": "/derivedArtifact/aggregationDecision/decisionRef/binding/subjectDigest",
+            "value": "subject-sha256:8c1440d9e79aefb8a74b362e4ddc061a8d6de4d99eb5a341d52fb39b26697ee8"
+          }
+        ],
+        "exit": 1,
+        "expected": 2
+      }
+    ]
+  }
+}

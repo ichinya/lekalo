@@ -58,7 +58,7 @@ struct PolicyCase {
     schema: Option<bool>,
 }
 
-struct Checker<'a> {
+pub(super) struct Checker<'a> {
     root: &'a Path,
     binary: PathBuf,
     stage: PathBuf,
@@ -66,7 +66,7 @@ struct Checker<'a> {
 }
 
 impl<'a> Checker<'a> {
-    fn new(root: &'a Path) -> Result<Self> {
+    pub(super) fn new(root: &'a Path) -> Result<Self> {
         let filename = format!("privacy-contract-check{}", env::consts::EXE_SUFFIX);
         let target = env::var_os("CARGO_TARGET_DIR")
             .map_or_else(|| root.join("target"), |path| root.join(path));
@@ -92,13 +92,17 @@ impl<'a> Checker<'a> {
         })
     }
 
-    fn write(&self, name: &str, content: impl AsRef<[u8]>) -> Result<PathBuf> {
+    pub(super) fn path(&self, name: &str) -> PathBuf {
+        self.stage.join(name)
+    }
+
+    pub(super) fn write(&self, name: &str, content: impl AsRef<[u8]>) -> Result<PathBuf> {
         let path = self.stage.join(name);
         fs::write(&path, content)?;
         Ok(path)
     }
 
-    fn run(&self, args: &[&OsStr], exit: i32, error: bool) -> Result<Value> {
+    pub(super) fn run(&self, args: &[&OsStr], exit: i32, error: bool) -> Result<Value> {
         let output = capture(
             Command::new(&self.binary).args(args).current_dir(self.root),
             1024 * 1024,
@@ -121,12 +125,12 @@ impl<'a> Checker<'a> {
         Ok(serde_json::from_slice(bytes)?)
     }
 
-    fn decision(&self, name: &str, input: &Value, exit: i32) -> Result<Value> {
+    pub(super) fn decision(&self, name: &str, input: &Value, exit: i32) -> Result<Value> {
         let path = self.write(name, serde_json::to_vec(input)?)?;
         self.run(&[OsStr::new("--decision"), path.as_os_str()], exit, false)
     }
 
-    fn fixture(&self, relative: &str) -> Result<Value> {
+    pub(super) fn fixture(&self, relative: &str) -> Result<Value> {
         read_json_at(self.root, &format!("{FIXTURES}/{relative}"))
     }
 }
@@ -211,21 +215,33 @@ pub fn verify_policy_matrices(root: &Path) -> Result<Value> {
         root,
         &[("privacy-input", "privacy-export.schema.v0.3.2.json")],
     )?;
-    let checker = Checker::new(root)?;
-    let mut matrices: PolicyMatrices =
-        serde_json::from_value(checker.fixture("policy-matrices.json")?)?;
+    replay_matrices(
+        &Checker::new(root)?,
+        "policy-matrices.json",
+        &[
+            ("decisions", 102),
+            ("review-regressions", 97),
+            ("schema-parity", 100),
+        ],
+        Some(&schemas),
+    )
+}
+
+pub(super) fn replay_matrices(
+    checker: &Checker<'_>,
+    fixture: &str,
+    suites: &[(&str, usize)],
+    schemas: Option<&Contracts>,
+) -> Result<Value> {
+    let mut matrices: PolicyMatrices = serde_json::from_value(checker.fixture(fixture)?)?;
     assert_eq!(matrices.format_version, 1);
-    let bases = bases(&checker, matrices.base_changes)?;
+    let bases = bases(checker, matrices.base_changes)?;
     for output in &mut matrices.decisions {
         output["effectiveRefs"] = matrices.effective_refs.clone();
     }
     let mut tested = BTreeMap::new();
     let mut outcomes = BTreeSet::new();
-    for (name, expected_count) in [
-        ("decisions", 102),
-        ("review-regressions", 97),
-        ("schema-parity", 100),
-    ] {
+    for &(name, expected_count) in suites {
         let cases = matrices
             .suites
             .remove(name)
@@ -248,7 +264,9 @@ pub fn verify_policy_matrices(root: &Path) -> Result<Value> {
             assert_eq!(actual, *expected, "privacy policy {id}");
             if name == "schema-parity" {
                 let expected_valid = case.schema.ok_or("missing privacy input schema verdict")?;
-                let validation = schemas.validate("privacy-input", &input);
+                let validation = schemas
+                    .ok_or("missing privacy input schema")?
+                    .validate("privacy-input", &input);
                 assert_eq!(validation.is_ok(), expected_valid, "{id}: {validation:?}");
                 assert_eq!(
                     case.exit != 1,
@@ -263,6 +281,70 @@ pub fn verify_policy_matrices(root: &Path) -> Result<Value> {
     assert!(matrices.suites.is_empty());
     assert_eq!(outcomes.len(), matrices.decisions.len());
     Ok(json!({"ok":true,"suites":tested,"distinctOutcomes":outcomes.len()}))
+}
+
+fn reject_recomputed(
+    checker: &Checker<'_>,
+    flags: [&str; 2],
+    expected_filename: &str,
+    document: &Value,
+    code: &str,
+) -> Result<()> {
+    let bytes = serde_json::to_string_pretty(document)? + "\n";
+    let digest = sha256(&bytes);
+    let path = checker.write("mutated-custody.json", bytes)?;
+    let sidecar = checker.write(
+        "mutated-custody.sha256",
+        format!("{}  {expected_filename}\n", &digest[7..]),
+    )?;
+    let error = checker.run(
+        &[
+            OsStr::new(flags[0]),
+            path.as_os_str(),
+            OsStr::new(flags[1]),
+            sidecar.as_os_str(),
+        ],
+        1,
+        true,
+    )?;
+    assert_eq!(error["reasonCodes"][0], code);
+    Ok(())
+}
+
+pub fn verify_evidence(root: &Path) -> Result<Value> {
+    let checker = Checker::new(root)?;
+    let mut report = replay_matrices(
+        &checker,
+        "evidence-cli-parity.json",
+        &[("authorizing-evidence", 114), ("authorization-subject", 25)],
+        None,
+    )?;
+    let filename = "privacy-authorizing-evidence.v0.2.16.json";
+    let mut evidence = read_json_at(root, &format!("contracts/{filename}"))?;
+    evidence["registry"][0]["expectedOutcome"] = json!("denied");
+    reject_recomputed(
+        &checker,
+        [
+            "--authorizing-evidence-contract",
+            "--authorizing-evidence-sidecar",
+        ],
+        filename,
+        &evidence,
+        "custody.authorizing-evidence-bytes-mismatch",
+    )?;
+    let filename = "privacy-policy.v0.2.16.manifest.json";
+    let mut manifest = read_json_at(root, &format!("contracts/{filename}"))?;
+    manifest["acceptedContracts"][0]["authorizingEvidenceContractRef"]["digest"] =
+        json!(format!("sha256:{}", "0".repeat(64)));
+    reject_recomputed(
+        &checker,
+        ["--manifest", "--manifest-sidecar"],
+        filename,
+        &manifest,
+        "custody.manifest-untrusted",
+    )?;
+    report["custodyMutations"] = json!(2);
+    Ok(report)
 }
 
 fn nonconforming(schemas: &Contracts, output: &Value) {
@@ -419,25 +501,13 @@ fn output_custody(checker: &Checker<'_>, output_schema: &Value, schemas: &Contra
     )?;
     manifest["acceptedContracts"][0]["outputSchemaRef"]["digest"] =
         json!(format!("sha256:{}", "0".repeat(64)));
-    let bytes = serde_json::to_string_pretty(&manifest)? + "\n";
-    let digest = sha256(&bytes);
-    let manifest = checker.write("mutated-manifest.json", bytes)?;
-    let sidecar = checker.write(
-        "mutated-manifest.sha256",
-        format!("{}  privacy-policy.v0.2.16.manifest.json\n", &digest[7..]),
-    )?;
-    let error = checker.run(
-        &[
-            OsStr::new("--manifest"),
-            manifest.as_os_str(),
-            OsStr::new("--manifest-sidecar"),
-            sidecar.as_os_str(),
-        ],
-        1,
-        true,
-    )?;
-    assert_eq!(error["reasonCodes"][0], "custody.manifest-untrusted");
-    Ok(())
+    reject_recomputed(
+        checker,
+        ["--manifest", "--manifest-sidecar"],
+        "privacy-policy.v0.2.16.manifest.json",
+        &manifest,
+        "custody.manifest-untrusted",
+    )
 }
 
 fn verify_output_schema(checker: &Checker<'_>) -> Result<(usize, usize)> {

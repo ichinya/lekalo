@@ -165,7 +165,11 @@ grants adapters no new filesystem or network scope.
   It validates the 100 schema-parity inputs with a separate schema engine.
   The checker binary's coherence test exercises the repository and provenance
   combinations against the original matrix results.
-- `scripts/test-privacy-*.mjs` — the contract corpus gates (Node).
+- `foundation-contract-gates privacy-documents` verifies policy, schema,
+  evidence, documentation and custody invariants.
+- `foundation-contract-gates privacy-evidence` replays the authorizing-purpose
+  and subject-binding decisions. The checker binary's subject test verifies
+  the independently recorded digest for each semantic inventory entry.
 - `foundation-contract-gates privacy-evaluator-parity` compares the Rust
   evaluator with the recorded outcomes of the independent evaluator on
   all 120 vectors. The [frozen parity corpus](../tests/fixtures/privacy/evaluator-parity.json)

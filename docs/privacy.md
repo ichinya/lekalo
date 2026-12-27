@@ -327,11 +327,10 @@ multi-label intersection, provenance, refs, paths, values and mutation attacks.
 ```sh
 cargo run --quiet --locked -p lekalo-cli --bin privacy-contract-check
 cargo run --quiet --locked -p lekalo-cli --bin privacy-contract-check -- --decision path/to/decision.json
-node scripts/test-privacy-contracts.mjs
-cargo test --locked -p lekalo-cli --bin privacy-contract-check privacy_coherence_matrix
+cargo test --locked -p lekalo-cli --bin privacy-contract-check
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-documents
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-policy-matrices
-node scripts/test-privacy-authorizing-evidence.mjs
-node scripts/test-privacy-authorization-subject.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-evidence
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-checker
 ```
 

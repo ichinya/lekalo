@@ -2,6 +2,9 @@
 #[cfg(test)]
 #[path = "privacy_contract_check/coherence.rs"]
 mod coherence;
+#[cfg(test)]
+#[path = "privacy_contract_check/subject.rs"]
+mod subject;
 
 use lekalo_core::privacy::{evaluate_decision, refs, FrozenRefs, TrustedContext};
 use lekalo_core::runtime::digest;
