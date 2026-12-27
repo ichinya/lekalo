@@ -328,15 +328,13 @@ jobs:
           retention-days: 7
       - name: Run AI lint contract families (issue #76)
         id: ai-lint
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-lint-report-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-lint-evidence-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-lint-config-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-lint-waivers-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-lint-comparison-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- ai-lint-gate report --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- ai-lint-gate evidence --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- ai-lint-gate config --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- ai-lint-gate waivers --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- ai-lint-gate comparison --check
       - uses: dtolnay/rust-toolchain@stable
         if: failure() && steps.ai-lint.outcome == 'failure' && runner.os != 'Windows'
       - name: Diagnose a failed AI lint lane with the synthetic confined runtimes

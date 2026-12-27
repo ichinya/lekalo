@@ -80,9 +80,15 @@ export function assertContractsGate(script){
  assert(!step.condition&&!field(job.raw,'continue-on-error'));
  assert('LEKALO_AJV_NODE_PATH' in step.env,'Missing Contracts Ajv');
 }
-export function assertRuntimeGate(script,{ajv=false,profile='debug',graph=platformGraph()}={}){
+export function assertRuntimeGate(script,options){
  assert(/^[\w.-]+\.mjs$/.test(script),'Invalid gate name');
- const owners=Object.values(graph).flatMap(job=>job.steps.map((step,index)=>({job,step,index}))).filter(x=>x.step.run?.includes(`node scripts/${script}`));
+ return assertRuntimeOwner(script,run=>run?.includes(`node scripts/${script}`),options);
+}
+export function assertRuntimeCommand(command,options){
+ return assertRuntimeOwner(command,run=>run?.split('\n').includes(command),options);
+}
+function assertRuntimeOwner(script,matches,{ajv=false,profile='debug',graph=platformGraph()}={}){
+ const owners=Object.values(graph).flatMap(job=>job.steps.map((step,index)=>({job,step,index}))).filter(x=>matches(x.step.run));
  assert.equal(owners.length,1,`Expected exactly one owner of ${script}`);
  const {job,step,index}=owners[0],producer=profile==='debug'?'build-debug':'build-release';
  assert(job.needs.includes(producer),`Missing ${producer} dependency for ${script}`);

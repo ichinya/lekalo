@@ -1,3 +1,6 @@
+mod ai_lint_evidence_gate;
+mod ai_lint_fixture;
+mod ai_lint_gate;
 mod architecture_profile_gate;
 mod architecture_profile_schema;
 mod coupling_fixtures;
@@ -123,6 +126,11 @@ fn object(properties: Value) -> Value {
 
 fn run() -> Result<Option<Value>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [command, family, mode] = args.as_slice() {
+        if command == "ai-lint-gate" && matches!(mode.as_str(), "--check" | "--write-goldens") {
+            return ai_lint_gate::verify(family, mode == "--write-goldens").map(Some);
+        }
+    }
     let [family, mode] = args.as_slice() else {
         return Err("Usage: protocol-schema-tool <family> --check|--write".into());
     };

@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {root,jobs,field,environment,assertRuntimeGate,PLATFORM_JOB_CONDITIONS,runtimeArtifacts,contractsCli} from './lib/ci-workflow.mjs';
+import {root,jobs,field,environment,assertRuntimeCommand,assertRuntimeGate,PLATFORM_JOB_CONDITIONS,runtimeArtifacts,contractsCli} from './lib/ci-workflow.mjs';
 const read=p=>readFileSync(join(root,p),'utf8').replaceAll('\r\n','\n');
 const {jobs:GATE_JOB_IDS,lanes:LANE_KEYS}=JSON.parse(read('.github/ci/lane-contract.json'));
 const laneManifest='--manifest-path scripts/ci/Cargo.toml --locked';
@@ -208,6 +208,14 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
    .replace('run: |\n          set -euo pipefail\n          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-architecture-profile-contracts.mjs',
     `run: ${protocolSchemas} architecture-profile-gate --check`);
+  if(gate.id==='build-test-027'){
+   expected=expected.replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'');
+   for(const family of ['report','evidence','config','waivers','comparison']){
+    const command=`${protocolSchemas} ai-lint-gate ${family} --check`;
+    assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+    expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-lint-${family}-contracts.mjs`,command);
+   }
+  }
   if(gate.id==='build-test-033')expected=expected
    .replace('node scripts/gen-framework-lift-v11.mjs --check',`${protocolSchemas} framework-lift-v11 --check`);
   if(gate.id==='build-test-038'){

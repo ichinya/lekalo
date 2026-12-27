@@ -255,7 +255,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
+          "gate": "scripts/contracts/ai_lint_gate.rs",
           "note": "live admission and policy/refusal vectors in family gates"
         }
       ]
@@ -267,7 +267,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
+          "gate": "scripts/contracts/ai_lint_gate.rs",
           "note": "live admission and policy/refusal vectors in family gates"
         }
       ]
@@ -279,7 +279,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
+          "gate": "scripts/contracts/ai_lint_gate.rs",
           "note": "live admission and policy/refusal vectors in family gates"
         }
       ]
@@ -291,7 +291,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
+          "gate": "scripts/contracts/ai_lint_gate.rs",
           "note": "live admission and policy/refusal vectors in family gates"
         }
       ]
@@ -303,7 +303,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
+          "gate": "scripts/contracts/ai_lint_gate.rs",
           "note": "live admission and policy/refusal vectors in family gates"
         }
       ]
@@ -315,7 +315,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
+          "gate": "scripts/contracts/ai_lint_gate.rs",
           "note": "live admission and policy/refusal vectors in family gates"
         }
       ]
@@ -327,8 +327,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced ambiguity.implicit-target-defaults finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced ambiguity.implicit-target-defaults finding and registered diagnostic"
         }
       ]
     },
@@ -339,8 +339,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced ambiguity.multiple-resolutions finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced ambiguity.multiple-resolutions finding and registered diagnostic"
         }
       ]
     },
@@ -351,8 +351,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced ambiguity.scattered-state-writes finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced ambiguity.scattered-state-writes finding and registered diagnostic"
         }
       ]
     },
@@ -2055,8 +2055,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.convention-only-path finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.convention-only-path finding and registered diagnostic"
         }
       ]
     },
@@ -2067,8 +2067,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.dispatch-without-binding finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.dispatch-without-binding finding and registered diagnostic"
         }
       ]
     },
@@ -2079,8 +2079,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.observer-write finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.observer-write finding and registered diagnostic"
         }
       ]
     },
@@ -2091,8 +2091,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.path-without-trace-owner finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.path-without-trace-owner finding and registered diagnostic"
         }
       ]
     },
@@ -2103,8 +2103,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.reflective-call finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.reflective-call finding and registered diagnostic"
         }
       ]
     },
@@ -2115,8 +2115,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.string-reference finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.string-reference finding and registered diagnostic"
         }
       ]
     },
@@ -2127,8 +2127,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.undeclared-effect finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.undeclared-effect finding and registered diagnostic"
         }
       ]
     },
@@ -2463,8 +2463,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced indirection.depth-exceeded finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced indirection.depth-exceeded finding and registered diagnostic"
         }
       ]
     },
