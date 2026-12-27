@@ -1,29 +1,29 @@
 //! Platform runtime handoff bound to the producer's checkout and runner.
+use lekalo_ci::{
+    checkout_sha, directory, link_like, lower_hex, plain, platform_arch, require, service_binaries,
+    sha256, write_new, Result, MAX_EXACT_WIRE_INTEGER,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
-use std::error::Error;
+use std::collections::BTreeSet;
+use std::env;
 use std::ffi::OsString;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
-use std::{env, fmt};
+use std::process::ExitCode;
 
 #[cfg(test)]
 #[path = "runtime_artifacts_test.rs"]
 mod tests;
 
 const MANIFEST: &str = "runtime.json";
-const MAX_EXACT_WIRE_INTEGER: u64 = (1 << 53) - 1;
 const FIXTURES: &[&str] = &[
     "watch-adapter",
     "watch-selective-adapter",
     "watch-cli-probe",
     "orchestration-adapter",
 ];
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,23 +39,8 @@ struct Context {
     profile: String,
 }
 
-fn require(condition: bool, message: impl Into<Box<dyn Error>>) -> Result<()> {
-    if condition {
-        Ok(())
-    } else {
-        Err(message.into())
-    }
-}
-
 fn digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
-}
-
-fn lower_hex(text: &str, width: usize) -> bool {
-    text.len() == width
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
 }
 
 impl Context {
@@ -115,16 +100,7 @@ impl Context {
     }
 
     fn from_env(source_sha: String) -> Result<Self> {
-        let platform = match env::consts::OS {
-            "windows" => "win32",
-            "macos" => "darwin",
-            other => other,
-        };
-        let arch = match env::consts::ARCH {
-            "x86_64" => "x64",
-            "aarch64" => "arm64",
-            other => other,
-        };
+        let (platform, arch) = platform_arch();
         Ok(Self {
             source_sha,
             run_id: env::var("GITHUB_RUN_ID")?,
@@ -137,36 +113,6 @@ impl Context {
             profile: env::var("RUNTIME_PROFILE")?,
         })
     }
-}
-
-#[derive(Deserialize)]
-struct ServiceLock {
-    services: BTreeMap<String, Service>,
-}
-
-#[derive(Deserialize)]
-struct Service {
-    binary: Option<String>,
-}
-
-fn service_binaries() -> Result<BTreeSet<String>> {
-    let lock: ServiceLock = serde_json::from_str(include_str!("../../external-tools.lock.json"))?;
-    let names = lock
-        .services
-        .into_values()
-        .filter_map(|service| service.binary);
-    names
-        .map(|name| {
-            require(
-                !name.is_empty()
-                    && name
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'),
-                format!("Invalid service binary name: {name}"),
-            )?;
-            Ok(name)
-        })
-        .collect()
 }
 
 struct Binary {
@@ -200,62 +146,6 @@ fn binaries(context: &Context) -> Result<Vec<Binary>> {
             Binary { name, file, target }
         })
         .collect())
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    use fmt::Write;
-    let mut hex = String::with_capacity(64);
-    for byte in Sha256::digest(bytes) {
-        write!(&mut hex, "{byte:02x}").unwrap();
-    }
-    hex
-}
-
-fn checked_metadata(path: &Path) -> Result<fs::Metadata> {
-    fs::symlink_metadata(path).map_err(|error| format!("{}: {error}", path.display()).into())
-}
-
-fn link_like(metadata: &fs::Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
-        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-    }
-    #[cfg(not(windows))]
-    metadata.file_type().is_symlink()
-}
-
-fn plain(path: &Path) -> Result<Vec<u8>> {
-    let metadata = checked_metadata(path)?;
-    require(
-        metadata.is_file() && !link_like(&metadata),
-        format!("Expected plain file: {}", path.display()),
-    )?;
-    Ok(fs::read(path)?)
-}
-
-fn directory(path: &Path) -> Result<()> {
-    let metadata = checked_metadata(path)?;
-    require(
-        metadata.is_dir() && !link_like(&metadata),
-        format!("Expected plain directory: {}", path.display()),
-    )
-}
-
-fn write_new(path: &Path, bytes: &[u8], mode: u32) -> io::Result<File> {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(mode);
-    }
-    #[cfg(not(unix))]
-    let _ = mode;
-    let mut file = options.open(path)?;
-    file.write_all(bytes)?;
-    Ok(file)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -421,9 +311,7 @@ fn run() -> Result<()> {
     )?;
     let cwd = env::current_dir()?;
     let artifact = cwd.join(&args[1]);
-    let git = Command::new("git").args(["rev-parse", "HEAD"]).output()?;
-    require(git.status.success(), "Cannot resolve the checkout SHA")?;
-    let source_sha = String::from_utf8(git.stdout)?.trim().to_owned();
+    let source_sha = checkout_sha()?;
     require(
         env::var("GITHUB_SHA").as_deref() == Ok(source_sha.as_str()),
         "Checkout differs from workflow SHA",

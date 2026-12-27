@@ -8,6 +8,9 @@ default-run = "ci-select-lanes"
 
 [workspace]
 
+[lib]
+path = "artifact_files.rs"
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -23,3 +26,7 @@ path = "select_lanes.rs"
 [[bin]]
 name = "ci-runtime-artifacts"
 path = "runtime_artifacts.rs"
+
+[[bin]]
+name = "ci-contracts-cli"
+path = "contracts_cli.rs"

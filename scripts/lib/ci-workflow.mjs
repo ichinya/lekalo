@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 export const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 export const unquote=s=>s?.replace(/^(['"])([\s\S]*)\1$/,'$2');
 export const runtimeArtifacts='cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-runtime-artifacts --';
+export const contractsCli='cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contracts-cli --';
 export const PLATFORM_JOB_CONDITIONS=Object.freeze({
  'build-debug':'inputs.run_cli_core || inputs.run_docs || inputs.run_mcp',
  'build-release':'inputs.run_native_execution',
@@ -73,7 +74,7 @@ export function assertContractsGate(script){
  const owners=Object.values(caller).flatMap(job=>job.steps.map((step,index)=>({job,step,index}))).filter(x=>x.step.run?.includes(`node scripts/${script}`));
  assert.equal(owners.length,1,`Expected one Contracts owner of ${script}`);
  const {job,step,index}=owners[0];assert.equal(job.id,'contracts');assert.deepEqual(job.needs,['changes','contracts-rust']);
- const verify=job.steps.findIndex(s=>s.run==='node scripts/ci-contracts-cli.mjs verify target/debug');
+ const verify=job.steps.findIndex(s=>s.run===`${contractsCli} verify target/debug`&&!s.condition);
  assert(verify>=0&&verify<index,'Contracts handoff must precede gates');
  assert.equal(field(job.raw,'if'),"needs.changes.outputs.contracts == 'true'");
  assert(!step.condition&&!field(job.raw,'continue-on-error'));

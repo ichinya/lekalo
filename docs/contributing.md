@@ -256,11 +256,10 @@ executable a second time. Both Node 18 and Node 24 consumers receive that run's
 Linux/x64 CLI artifact. Preparation uses `--strip` to remove unneeded symbols
 from the artifact copy only; Cargo's original executable is unchanged. The
 manifest records the copied executable after stripping. Before executing
-probes, `scripts/ci-contracts-cli.mjs` checks
-the actual checkout SHA, runtime, binary size and SHA-256, then restores its
-executable permission. A missing or mismatched artifact fails the job; consumers
-do not fall back to a second Cargo build. This artifact is never used for SDK
-oracle builds or the release-native gates.
+probes, [ci-contracts-cli](../scripts/ci/contracts_cli.rs) checks the checkout
+SHA, Linux/x64 runtime, executable sizes and SHA-256 digests, then restores
+execute permissions. Consumers build this verifier from the checkout with
+Cargo. SDK oracle builds and release-native gates use their own executables.
 
 The producer writes the handoff under `RUNNER_TEMP` so restored Cargo entries
 cannot replay an artifact from a different checkout.

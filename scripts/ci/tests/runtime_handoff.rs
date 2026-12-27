@@ -1,32 +1,10 @@
+mod support;
+
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
 use std::process::Command;
-
-fn git(root: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args([
-            "-c",
-            "user.name=Runtime Test",
-            "-c",
-            "user.email=runtime@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "core.hooksPath=/dev/null",
-        ])
-        .args(args)
-        .current_dir(root)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout).unwrap().trim().into()
-}
+use support::{binary, git};
 
 #[test]
 fn cli_publishes_and_installs_the_verified_producer_attempt() {
@@ -61,21 +39,10 @@ fn cli_publishes_and_installs_the_verified_producer_attempt() {
         fs::write(service_dir.join(format!("{service}{suffix}")), service).unwrap();
     }
 
-    // Shell-based rustc wrappers can strip environment names with hyphens.
-    let binary = option_env!("CARGO_BIN_EXE_ci-runtime-artifacts")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            std::env::current_exe()
-                .unwrap()
-                .parent()
-                .unwrap()
-                .parent()
-                .unwrap()
-                .join(format!(
-                    "ci-runtime-artifacts{}",
-                    std::env::consts::EXE_SUFFIX
-                ))
-        });
+    let binary = binary(
+        "ci-runtime-artifacts",
+        option_env!("CARGO_BIN_EXE_ci-runtime-artifacts"),
+    );
     let command = |mode: &str| {
         let mut command = Command::new(&binary);
         command

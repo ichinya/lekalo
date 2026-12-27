@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(windows)]
+use std::process::Command;
 use tempfile::TempDir;
 
 struct Fixture {

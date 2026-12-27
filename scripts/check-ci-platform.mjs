@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {root,jobs,field,environment,assertRuntimeGate,PLATFORM_JOB_CONDITIONS,runtimeArtifacts} from './lib/ci-workflow.mjs';
+import {root,jobs,field,environment,assertRuntimeGate,PLATFORM_JOB_CONDITIONS,runtimeArtifacts,contractsCli} from './lib/ci-workflow.mjs';
 const read=p=>readFileSync(join(root,p),'utf8').replaceAll('\r\n','\n');
 const {jobs:GATE_JOB_IDS,lanes:LANE_KEYS}=JSON.parse(read('.github/ci/lane-contract.json'));
 const laneManifest='--manifest-path scripts/ci/Cargo.toml --locked';
@@ -194,12 +194,26 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    raw=raw.replace(`runs-on: ${job.runner}`,`runs-on: ${job.runner.replace(selfHostedOptIn,'')}`);
   }
   if(id==='contracts-rust') {
-   const prepare='node scripts/ci-contracts-cli.mjs prepare "$RUNNER_TEMP/contracts-cli" --strip';
+   const prepare=`${contractsCli} prepare "$RUNNER_TEMP/contracts-cli" --strip`;
    const upload=job.steps.find(step=>step.uses==='actions/upload-artifact@v7');
    assert(job.steps.some(step=>step.run===prepare),'Contracts CLI handoff must be outside Cargo cache');
    assert.equal(field(upload.raw,'path',10),`${expr('runner.temp')}/contracts-cli/`);
    raw=raw.replace(prepare,'node scripts/ci-contracts-cli.mjs prepare target/contracts-cli --strip')
     .replace(`path: ${expr('runner.temp')}/contracts-cli/`,'path: target/contracts-cli/');
+  }
+  if(['contracts','runtime-packages'].includes(id)) {
+   const command=`${contractsCli} verify target/debug`;
+   const receive=job.steps.findIndex(step=>step.uses==='actions/download-artifact@v8');
+   const verify=job.steps.findIndex(step=>step.run===command&&!step.condition);
+   assert(receive>0&&verify>receive,`${id}: Rust verification must follow the download`);
+   const bootstrap=job.steps[receive-1];
+   assert.equal(bootstrap.raw,'      - uses: dtolnay/rust-toolchain@stable',`${id}: prepare Rust before the handoff`);
+   raw=raw.replace(bootstrap.raw+'\n','').replace(command,'node scripts/ci-contracts-cli.mjs verify target/debug');
+   if(id==='contracts') {
+    const tests=`${ciTests} --bin ci-contracts-cli --test contracts_handoff`;
+    assert(job.steps.some(step=>step.run?.split('\n').includes(tests)&&!step.condition),'Contracts must test its handoff');
+    raw=raw.replace(tests,'node --test scripts/ci-contracts-cli.test.mjs');
+   }
   }
   if(id==='runtime-packages')raw=raw.replace(/\n\n$/,'\n');
   assert.equal(digest(originalLocations(raw)),hash,`Unrelated job ${id} changed`);
