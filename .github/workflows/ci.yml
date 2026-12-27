@@ -179,8 +179,8 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- cache
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-doctor-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ci-report-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-impact-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-context-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- impact
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- context
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-semantic-diff-contracts.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-transaction-concurrency-contracts.mjs
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- format-contracts

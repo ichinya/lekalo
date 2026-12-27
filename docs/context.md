@@ -130,10 +130,10 @@ lekalo context --changed planner.focus_task,planner.edit_task_cmd --budget 12000
 - Pinned goldens: `tests/fixtures/context/golden/planner.context.json`
   (payload contract), `planner.context.envelope.json` and
   `planner.context.md` (the two CLI projections).
-- Independent Node gate: `node scripts/test-context-contracts.mjs` — the
-  exact Ajv 8.20.0 schema gate plus coverage arithmetic, manifest walk
-  order, gap vocabulary, and privacy invariants, run in CI on Node 18
-  and 24.
+- The independent Rust gate runs with
+  `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- context`.
+  It uses Boon for schema validation and checks coverage arithmetic,
+  manifest walk order, gap vocabulary, and privacy invariants.
 - Successor CLI and official MCP host gate:
   `node scripts/test-context-successor.mjs`, with pinned Ajv and MCP SDK
   dependencies provisioned outside the checkout. It verifies both

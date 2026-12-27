@@ -3,6 +3,7 @@ mod foundation_artifacts;
 mod foundation_attachments;
 mod foundation_authorization;
 mod foundation_cache;
+mod foundation_context;
 mod foundation_diagnostics;
 mod foundation_discovery;
 mod foundation_domain;
@@ -10,6 +11,7 @@ mod foundation_effects;
 mod foundation_errors;
 mod foundation_format;
 mod foundation_format_cli;
+mod foundation_impact;
 mod foundation_lock;
 mod foundation_model;
 mod foundation_scenario;
@@ -59,6 +61,8 @@ fn run() -> Result<Value> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
         [gate] => match gate.as_str() {
+            "context" => foundation_context::verify(),
+            "impact" => foundation_impact::verify(),
             "diagnostics" => foundation_diagnostics::diagnostics(),
             "validation" => foundation_diagnostics::validation(),
             "cache" => foundation_cache::verify(),
@@ -92,7 +96,7 @@ fn run() -> Result<Value> {
         _ => Err(concat!(
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|error-contracts|",
-            "format-contracts|format-cli|format-portability|model|scenario|storage-engine-profile|",
+            "format-contracts|format-cli|format-portability|model|scenario|context|impact|storage-engine-profile|",
             "storage-introspection|storage-engine|storage-projection|discovery|domain-workspace|",
             "lock|lock-schema|discovery-schema [--check|--write]",
         )
