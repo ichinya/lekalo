@@ -153,10 +153,10 @@ jobs:
           path: target/debug
       - name: Verify CLI provenance before any contract probe executes
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contracts-cli -- verify target/debug
-      - name: Provision exact Ajv 8.20.0 and the OpenAPI validator outside the checkout
+      - name: Provision exact Ajv 8.20.0 outside the checkout
         run: |
           set -euo pipefail
-          npm install --prefix "$RUNNER_TEMP/lekalo-ajv-8.20.0" --ignore-scripts --no-audit --no-fund --no-save ajv@8.20.0 @seriousme/openapi-schema-validator@2.8.0
+          npm install --prefix "$RUNNER_TEMP/lekalo-ajv-8.20.0" --ignore-scripts --no-audit --no-fund --no-save ajv@8.20.0
           test "$(node -p "require('$RUNNER_TEMP/lekalo-ajv-8.20.0/node_modules/ajv/package.json').version")" = "8.20.0"
       - name: Run pinned Ajv schema release gate
         env:
@@ -210,7 +210,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- implementation
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- orchestration
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- transport
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-openapi-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- openapi
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- run-history-contracts
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- native-gate-contracts
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- search-contracts

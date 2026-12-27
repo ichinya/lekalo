@@ -362,7 +362,7 @@
     "openapi.input-invalid": [["crates/lekalo-core/tests", "invalid input asserts the rule"]],
     "openapi.merge-conflict": [["crates/lekalo-core/tests", "merge conflict asserts the rule"]],
     "openapi.projection-partial": [["crates/lekalo-core/tests", "partial projection asserts the rule"]],
-    "openapi.schema-invalid": [["scripts/test-openapi-contracts.mjs", "schema-invalid vectors"]],
+    "openapi.schema-invalid": [["scripts/contracts/foundation_openapi.rs", "schema-invalid vectors"]],
     "php-operations.join-invalid": [["tests/external/lekalo-php-laravel/host-tests/scripts/test-php-operations-contracts.mjs", "invalid join vectors"]],
     "php-routes.join-invalid": [["crates/lekalo-core/src/orchestration/generate.rs", "the unregistered php-routes result resolves to the registered rule; exercised by tests/external/lekalo-php-laravel/host-tests/scripts/test-php-laravel-routes.mjs"]],
     "query.contract-invalid": [["crates/lekalo-cli/tests", "contract drift asserts the rule"]],

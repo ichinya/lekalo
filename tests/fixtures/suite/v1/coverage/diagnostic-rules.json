@@ -3934,7 +3934,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-openapi-contracts.mjs",
+          "gate": "scripts/contracts/foundation_openapi.rs",
           "note": "schema-invalid vectors"
         }
       ]

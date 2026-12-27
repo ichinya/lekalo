@@ -432,8 +432,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     const nativeOwners=job.steps.filter(step=>step.run?.split('\n').includes(nativeContracts)&&!step.condition);
     assert.equal(nativeOwners.length,1,'Contracts must run the native gate wire checks');
     raw=raw.replace(`          ${nativeContracts}\n`,'');
-    raw=raw.replace('ajv@8.20.0 @seriousme/openapi-schema-validator@2.8.0\n',
-     'ajv@8.20.0 @seriousme/openapi-schema-validator@2.8.0 ajv-draft-04@1.0.0 ajv-formats@3.0.1\n')
+    raw=raw.replace('Provision exact Ajv 8.20.0 outside the checkout','Provision exact Ajv 8.20.0 and the OpenAPI validator outside the checkout')
+     .replace('--no-save ajv@8.20.0\n',
+     '--no-save ajv@8.20.0 @seriousme/openapi-schema-validator@2.8.0 ajv-draft-04@1.0.0 ajv-formats@3.0.1\n')
      .replace(`${contractVersions} --base HEAD^`,'node scripts/check-contract-versions.mjs --base HEAD^')
      .replace(contractVersionsTest,'node scripts/test-contract-versions.mjs')
      .replace(`${contractVersions} --registry`,'node scripts/test-versioning-contracts.mjs')
@@ -458,6 +459,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${foundationContracts} provider --require-binary`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-provider-contracts.mjs')
      .replace(`${foundationContracts} search-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-search-contracts.mjs')
      .replace(`${foundationContracts} explain --schema-only`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-explain-contracts.mjs --schema-only')
+     .replace(`${foundationContracts} openapi`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-openapi-contracts.mjs')
      .replace('        # The catalog and custody checks run without the product binary. The','        # Catalog/hygiene/adapter-shared are Node-only. The')
      .replace(`${goldenFixtures} hygiene`,'node scripts/test-golden-hygiene.mjs')
      .replace(`${goldenFixtures} adapter-shared`,'node scripts/test-golden-adapter-shared.mjs')

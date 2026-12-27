@@ -33,6 +33,7 @@ mod foundation_model;
 mod foundation_native_gate;
 mod foundation_nfr;
 mod foundation_observed;
+mod foundation_openapi;
 mod foundation_orchestration;
 mod foundation_provider;
 mod foundation_query_model;
@@ -139,6 +140,7 @@ fn run() -> Result<Value> {
             "contracted" => foundation_contracted::verify(),
             "model" => foundation_model::verify(),
             "observed" => foundation_observed::observed(),
+            "openapi" => foundation_openapi::verify(&env::current_dir()?),
             "orchestration" => foundation_orchestration::verify(&env::current_dir()?),
             "provider" => foundation_provider::verify(&env::current_dir()?, false),
             "bindings" => foundation_observed::bindings(),
@@ -194,7 +196,7 @@ fn run() -> Result<Value> {
         _ => Err(concat!(
             "Usage: foundation-contract-gates diagnostics|explain [--schema-only]|explain-catalog [--check|--write]|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
-            "format-contracts|format-atomic|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
+            "format-contracts|format-atomic|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|openapi|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|ci-report-smoke REPORT_DIRECTORY|client-sdk|transport|classification|classification-cli|domain-workspace|",
             "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
