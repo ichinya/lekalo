@@ -2,7 +2,9 @@ mod foundation_adapter;
 mod foundation_artifacts;
 mod foundation_cache;
 mod foundation_diagnostics;
+mod foundation_discovery;
 mod foundation_effects;
+mod foundation_lock;
 
 use lekalo_contract_gates::{repository, Contracts, Result, SchemaResource};
 use serde_json::Value;
@@ -54,9 +56,15 @@ fn run() -> Result<Value> {
             "adapter-manifest" => foundation_adapter::verify(),
             "artifact-manifest" => foundation_artifacts::verify(),
             "effect-graph" => foundation_effects::verify(),
+            "discovery" => foundation_discovery::verify(),
+            "lock" => foundation_lock::verify(),
+            "lock-schema" => foundation_lock::schema_vectors(),
             _ => Err(format!("Unknown foundation contract gate: {gate}").into()),
         },
-        _ => Err("Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|artifact-manifest|effect-graph".into()),
+        [gate, flag] if gate == "discovery-schema" && matches!(flag.as_str(), "--check" | "--write") => {
+            foundation_discovery::schema_files(flag == "--write")
+        }
+        _ => Err("Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|artifact-manifest|effect-graph|discovery|lock|lock-schema|discovery-schema [--check|--write]".into()),
     }
 }
 

@@ -165,6 +165,10 @@ fn capture_pipe(reader: impl Read, limit: u64) -> io::Result<Vec<u8>> {
 }
 
 pub fn capture(command: &mut Command, limit: u64) -> Result<Output> {
+    capture_for(command, limit, Duration::from_secs(30))
+}
+
+pub fn capture_for(command: &mut Command, limit: u64, timeout: Duration) -> Result<Output> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -175,7 +179,7 @@ pub fn capture(command: &mut Command, limit: u64) -> Result<Output> {
     let (status, stdout, stderr) = thread::scope(|scope| {
         let stdout = scope.spawn(|| capture_pipe(stdout, limit));
         let stderr = scope.spawn(|| capture_pipe(stderr, limit));
-        let status = child.wait_timeout(Duration::from_secs(30));
+        let status = child.wait_timeout(timeout);
         if !matches!(status, Ok(Some(_))) {
             let _ = child.kill();
             let _ = child.wait();

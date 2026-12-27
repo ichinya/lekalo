@@ -202,6 +202,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   // The original test set is now partitioned between two mandatory jobs;
   // selectGroups/checkCoverage prove the union, and both commands are pinned above.
   if(gate.id==='build-test-056')expected=expected.replace('run: node scripts/ci-rust-tests.mjs',`run: ${rustTests} --lane=core`);
+  if(gate.id==='build-test-058')expected=expected
+   .replace('node scripts/gen-discovery-scope-contracts.mjs --check',`${foundationContracts} discovery-schema --check`)
+   .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-discovery-scope-contracts.mjs',`${foundationContracts} discovery`);
   if(gate.id==='build-test-014')expected=expected
     .replace('node scripts/test-watch-faults.mjs','./target/test-fixtures/debug/watch-cli-probe faults')
     .replace('node scripts/test-watch-successor.mjs','./target/test-fixtures/debug/watch-cli-probe successor');
@@ -303,7 +306,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(fixtureProvenance,'node scripts/test-fixture-provenance.mjs')
      .replace(fixtureGitTest,'node scripts/test-fixture-git.mjs')
      .replace(`${traceContracts} evidence`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-evidence-contracts.mjs')
-     .replace(`${traceContracts} assessment`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-assessment-contracts.mjs');
+     .replace(`${traceContracts} assessment`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-assessment-contracts.mjs')
+     .replace(`${foundationContracts} lock-schema`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-lockfile-ajv.mjs')
+     .replace(`${foundationContracts} lock\n`,'node scripts/test-lockfile-contracts.mjs\n');
     for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache']){
      const script=gate==='diagnostics'?'diagnostic':gate;
      raw=raw.replace(`${foundationContracts} ${gate}`,`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${script}-contracts.mjs`);

@@ -196,11 +196,9 @@ credential-shaped tokens.
 
 ## Gate
 
-- `node scripts/test-lockfile-contracts.mjs` — hermetic contract gate
-  (schema shape, canonical bytes, independently recomputed digests, closed
-  wire, invalid fixtures, registry parity).
-- `node scripts/test-lockfile-ajv.mjs` — the same fixtures against the
-  pinned Draft 2020-12 validator (exact Ajv 8.20.0, provisioned outside the
-  checkout exactly like `scripts/test-model-ajv.mjs`).
+- `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- lock`
+  checks canonical bytes, digests, closed fields, invalid fixtures and registry pins.
+- `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- lock-schema`
+  validates the fixtures against the published Draft 2020-12 schema.
 - `cargo test --workspace --locked` — wire, resolution, verification, plan,
   and CLI behavior on the accepted 0/1/3/4/5 envelope.

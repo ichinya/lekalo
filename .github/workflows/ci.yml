@@ -164,7 +164,7 @@ jobs:
         run: |
           set -euo pipefail
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-model-ajv.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-lockfile-ajv.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- lock-schema
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- adapter-manifest
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- diagnostics
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- validation
@@ -267,7 +267,7 @@ jobs:
           node scripts/check-model.mjs
           node scripts/test-model-contracts.mjs
           cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions -- --registry
-          node scripts/test-lockfile-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- lock
 
   fmt:
     name: Rustfmt
