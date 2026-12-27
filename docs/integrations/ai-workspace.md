@@ -59,16 +59,10 @@ Hard boundaries (each is enforced and tested; research B1–B6):
    provenance wrapper defined below (parser string, source revision,
    per-file digests, staleness status).
 
-Lekalo is fully functional without AI Workspace. Every existing command —
-`inspect`, `impact`, `context`, `trace`, `privacy`, `history`, adapters —
-runs with no workspace binary, no workspace database, and no network. No
-Lekalo Rust code links to, shells out to, or reads AI Workspace state. The
-integration lives entirely in reviewed operator setup plus three
-dependency-free Node scripts (`scripts/ai-workspace-hook.mjs`,
-`scripts/test-ai-workspace-hook.mjs`,
-`scripts/benchmark-ai-workspace-context.mjs`) that are invoked manually or
-by an explicitly installed post-change/CI hook — never from Model
-compilation, protocol execution, `history`, or default `scan`/`verify`.
+The AI Workspace integration is opt-in. The operator runs the
+`lekalo-ai-workspace-hook` binary manually or from an explicitly installed
+post-change hook. The integration gate and benchmark are separate
+maintainer commands.
 
 ## Recommended local group and setup (AC1)
 
@@ -245,7 +239,7 @@ Target-protocol and schema changes must reach affected projects as
 typed provenance, and no idempotent creation; Lekalo supplies the missing
 seam with an opt-in adapter script:
 
-- `scripts/ai-workspace-hook.mjs` — detects approved public contract
+- `lekalo-ai-workspace-hook` — detects approved public contract
   changes between two commits, builds a bounded deterministic event
   envelope, and (only when explicitly enabled) sends the upstream
   `event create` command as an argv array and verifies delivery by
@@ -261,11 +255,9 @@ seam with an opt-in adapter script:
   approved public artifacts, the role routes, and each role's
   installation-local workspace slug.
 
-The hook is invoked manually or by an explicitly installed post-change/CI
-hook with explicit `--base`/`--head`. It is **not** called from Model
-compilation, target protocol execution, `history`, or default
-`scan`/`verify`, and it never posts to GitHub/Slack or any external
-service.
+Run `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin lekalo-ai-workspace-hook -- --base BASE --head HEAD --manifest ROUTING_JSON`
+from the checkout root to plan a change. An operator can also install the
+command as a post-change or CI hook.
 
 What the hook guarantees:
 
@@ -440,7 +432,7 @@ Pass the pinned upstream executable and use a private output directory under ign
 ## Reference
 
 - Envelope contract: `contracts/ai-workspace-event.schema.v0.6.3.json`
-- Hook: `scripts/ai-workspace-hook.mjs`; gates:
+- Hook: `lekalo-ai-workspace-hook`; gates:
   `foundation-contract-gates -- ai-workspace-contracts` (CI),
   `scripts/test-ai-workspace-hook.mjs` (requires pinned upstream binary),
   `scripts/benchmark-ai-workspace-context.mjs` (manual, pinned)

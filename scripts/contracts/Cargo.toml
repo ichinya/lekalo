@@ -44,6 +44,10 @@ name = "protocol-schema-tool"
 path = "protocol_schemas.rs"
 
 [[bin]]
+name = "lekalo-ai-workspace-hook"
+path = "ai_workspace_hook.rs"
+
+[[bin]]
 name = "docs-maintenance"
 path = "docs_maintenance.rs"
 

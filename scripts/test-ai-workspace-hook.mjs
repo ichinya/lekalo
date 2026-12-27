@@ -40,7 +40,8 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const HOOK = join(REPO_ROOT, "scripts", "ai-workspace-hook.mjs");
+const TARGET = resolve(REPO_ROOT, process.env.CARGO_TARGET_DIR || "scripts/contracts/target");
+const HOOK = join(TARGET, "debug", process.platform === "win32" ? "lekalo-ai-workspace-hook.exe" : "lekalo-ai-workspace-hook");
 const MANIFEST = join(REPO_ROOT, "tests", "fixtures", "ai-workspace", "routing-manifest.json");
 const PROTOCOL_SCHEMA = "contracts/target-protocol.schema.v0.3.2.json";
 
@@ -74,7 +75,7 @@ const run = (command, argv, options = {}) => {
   };
 };
 
-const runHook = (argv, options = {}) => run(process.execPath, [HOOK, ...argv], options);
+const runHook = (argv, options = {}) => run(HOOK, argv, options);
 
 // Closed hook state vocabulary (issue-37-implementation.md): every
 // `state` the hook prints must be a member. Observed states are
@@ -195,6 +196,12 @@ const tempRoot = () => {
 };
 
 try {
+  const built = run("cargo", [
+    "build", "--quiet", "--manifest-path", "scripts/contracts/Cargo.toml",
+    "--locked", "--bin", "lekalo-ai-workspace-hook", "--target-dir", TARGET,
+  ]);
+  assert.equal(built.status, 0, `hook build failed: ${built.stderr.slice(0, 600)}`);
+
   // ------------------------------------------------------------------
   // Phase A: verify the event wire contract.
   // ------------------------------------------------------------------
@@ -225,6 +232,18 @@ try {
     assert.equal(planned.state, "planned");
     assert.match(planned.eventKey, /^sha256:[0-9a-f]{64}$/);
     assert.ok(existsSync(HOOK), "hook exists");
+
+    const defaultRouteManifest = JSON.parse(readFileSync(MANIFEST, "utf8"));
+    for (const key of ["origin", "dependencyKind", "reaction"]) {
+      delete defaultRouteManifest.routes[0][key];
+    }
+    const defaultRoutePath = join(dir, "routing-defaults.json");
+    writeFileSync(defaultRoutePath, JSON.stringify(defaultRouteManifest));
+    const defaults = runHookObserved(["--base", "4a084aab~1", "--head", "4a084aab", "--manifest", defaultRoutePath]);
+    assert.equal(defaults.status, 0);
+    assert.equal(JSON.parse(defaults.stdout).envelope.manifest.digest,
+      "sha256:c94865792949bb599bd7c4cc5e7abc92050e41eeb2eba57e94e450e28ca2b8aa",
+      "optional routing members preserve the original outbox digest");
 
     // Explicit send without the operator override: refused at the
     // policy gate (upstream is never invoked unadmitted), and the
@@ -309,6 +328,10 @@ try {
     const strayResult = JSON.parse(stray.stdout);
     assert.equal(strayResult.reason, "usage");
     assert.equal(strayResult.detail, "unexpected-positional", "a stray positional must not be echoed");
+    const unknownOption = runHookObserved(["--synthetic-private-option"]);
+    assert.equal(unknownOption.status, 2);
+    assert.equal(JSON.parse(unknownOption.stdout).detail, "unknown-option");
+    assert.ok(!unknownOption.stdout.includes("synthetic-private-option"));
     assert.equal(stray.stdout.includes("alice"), false, "the positional value leaked into usage output");
   }
 
