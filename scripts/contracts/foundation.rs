@@ -17,6 +17,7 @@ mod foundation_impact;
 mod foundation_lock;
 mod foundation_model;
 mod foundation_nfr;
+mod foundation_observed;
 mod foundation_requirements;
 mod foundation_scenario;
 mod foundation_storage;
@@ -86,6 +87,8 @@ fn run() -> Result<Value> {
             "format-cli" => foundation_format_cli::verify(),
             "format-portability" => foundation_format::portability(),
             "model" => foundation_model::verify(),
+            "observed" => foundation_observed::observed(),
+            "bindings" => foundation_observed::bindings(),
             "nfr" => foundation_nfr::verify(),
             "requirements" => foundation_requirements::verify(),
             "scenario" => foundation_scenario::verify(),
@@ -109,7 +112,7 @@ fn run() -> Result<Value> {
         _ => Err(concat!(
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|error-contracts|",
-            "format-contracts|format-cli|format-portability|model|scenario|nfr|requirements|context|impact|storage-engine-profile|",
+            "format-contracts|format-cli|format-portability|model|scenario|observed|bindings|nfr|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-engine|storage-projection|discovery|doctor|ci-report|domain-workspace|",
             "lock|lock-schema|discovery-schema [--check|--write]",
         )
