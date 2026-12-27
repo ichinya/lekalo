@@ -41,3 +41,7 @@ path = "protocol_schemas.rs"
 [[bin]]
 name = "docs-maintenance"
 path = "docs_maintenance.rs"
+
+[[bin]]
+name = "golden-fixture-gates"
+path = "golden_fixture_gates.rs"

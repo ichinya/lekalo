@@ -27,6 +27,7 @@ const changeContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --
 const traceContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates --';
 const foundationContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates --';
 const protocolSchemas='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool --';
+const goldenFixtures='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates --';
 const docsMaintenance='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance';
 const docsReplay=`${docsMaintenance} -- examples`;
 const digest=s=>createHash('sha256').update(s).digest('hex');
@@ -370,7 +371,10 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${foundationContracts} error-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-error-contracts.mjs')
      .replace(`${foundationContracts} lock-schema`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-lockfile-ajv.mjs')
      .replace(`${foundationContracts} lock\n`,'node scripts/test-lockfile-contracts.mjs\n')
-     .replace(`${foundationContracts} storage-mysql-binding`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-storage-mysql-binding.mjs');
+     .replace(`${foundationContracts} storage-mysql-binding`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-storage-mysql-binding.mjs')
+     .replace('        # The catalog and custody checks run without the product binary. The','        # Catalog/hygiene/adapter-shared are Node-only. The')
+     .replace(`${goldenFixtures} hygiene`,'node scripts/test-golden-hygiene.mjs')
+     .replace(`${goldenFixtures} adapter-shared`,'node scripts/test-golden-adapter-shared.mjs');
     for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache','authorization','target-profile','implementation','scenario','storage-engine-profile','storage-introspection','storage-engine','storage-projection','context','impact','requirements','doctor','ci-report','nfr','observed','bindings','classification','graph','query-model','contracted','expressions','extended-effects','invariant-transition','transaction-concurrency','semantic-diff','reference-evaluation','transport','client-sdk']){
      const script=gate==='diagnostics'?'diagnostic':gate;
      raw=raw.replace(`${foundationContracts} ${gate}`,`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${script}-contracts.mjs`);
