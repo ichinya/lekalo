@@ -13,13 +13,18 @@ const laneRun=`cargo run ${laneManifest} --`;
 const rustTests=`cargo run ${laneManifest} --bin ci-rust-tests --`;
 const releaseTest=`${ciTests} --bin lekalo-release --test release_version`;
 const releaseVersion=`cargo run ${laneManifest} --bin lekalo-release -- check-version`;
+const externalTool=`cargo run ${laneManifest} --bin lekalo-external-tool --`;
+const provisionCommand=`${externalTool} --provision`;
+const serviceBuild=`${externalTool} --build-services`;
+const externalTest=`${ciTests} --test external_tool`;
+const materialize=`cargo run ${laneManifest} --bin materialize-reference-project --`;
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const legacyReleaseNode='      - uses: actions/setup-node@v7\n        with:\n          node-version: 24.x\n          package-manager-cache: false\n';
 const expr=s=>'${{ '+s+' }}';
 const consumers=['cli-core','docs','mcp','native-execution'];
 // Preserve the historical gate inventory while changing only package locations.
 const externalize = text => text.replaceAll('adapters/python/','tests/external/lekalo-python/').replaceAll('tests/external/lekalo-python/tests/observed-host.test.mjs','tests/python-observed-host.test.mjs').replaceAll('adapters/node-typescript','tests/external/lekalo-typescript/adapters/node-typescript').replaceAll('tests/fixtures/node-typescript-scanner/','tests/external/lekalo-typescript/tests/fixtures/node-typescript-scanner/').replaceAll('tests/fixtures/node-typescript-transport/','tests/external/lekalo-typescript/tests/fixtures/node-typescript-transport/').replaceAll('npm ci --prefix tests/external/lekalo-typescript/adapters/node-typescript', 'npm ci --prefix "$LEKALO_TYPESCRIPT_ROOT/adapters/node-typescript"').replaceAll('working-directory: sdk/','working-directory: tests/external/lekalo-adapter-sdk/sdk/');
-const originalLocations = text => text.replaceAll('tests/external/lekalo-python/', 'adapters/python/').replaceAll('tests/python-observed-host.test.mjs','adapters/python/tests/observed-host.test.mjs').replaceAll('tests/external/lekalo-typescript/','').replaceAll('tests/external/lekalo-adapter-sdk/','').replaceAll('      - name: Provision pinned external integration packages\n        run: node scripts/external-tool.mjs --provision\n','');
+const originalLocations = text => text.replaceAll('tests/external/lekalo-python/', 'adapters/python/').replaceAll('tests/python-observed-host.test.mjs','adapters/python/tests/observed-host.test.mjs').replaceAll('tests/external/lekalo-typescript/','').replaceAll('tests/external/lekalo-adapter-sdk/','').replaceAll(`      - name: Provision pinned external integration packages\n        run: ${provisionCommand}\n`,'').replaceAll(serviceBuild,'node scripts/external-tool.mjs --build-services');
 function checkReleasePolicy(workflow,expected){
  const graph=jobs(workflow);
  const binary='./automation/scripts/ci/target/debug/lekalo-release';
@@ -78,8 +83,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
  }
  for(const owner of ['build-debug','build-release','rust','rust-process']) {
   const steps=graph[owner].steps;
-  const provision=steps.findIndex(s=>s.run==='node scripts/external-tool.mjs --provision');
-  const builds=steps.filter(s=>s.run==='node scripts/external-tool.mjs --build-services');
+  const provision=steps.findIndex(s=>s.run===provisionCommand);
+  const builds=steps.filter(s=>s.run===serviceBuild);
   assert.equal(builds.length,1,`${owner}: exactly one pinned service build`);
   const build=steps.indexOf(builds[0]),consume=steps.findIndex(s=>s.run?.includes('cargo build'));
   assert(provision<build&&build<consume&&!builds[0].condition,`${owner}: services before host consumers`);
@@ -136,7 +141,10 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   assert.equal(field(j.steps.find(s=>s.uses==='actions/download-artifact@v8').raw,'path',10),`${expr('runner.temp')}/runtime-${profile}`);
   for(const s of j.steps)if(s.run?.includes('cargo build')||s.run?.includes('cargo test'))assert(['sdk','python'].includes(owner)||(owner==='cli-core'&&s.run===releaseTest)||s.condition?.includes('failure()'),`Hidden Cargo in ${owner}`);
  }
- for(const [name,job] of Object.entries(graph)) assert(job.steps.some(s=>s.run==='node scripts/external-tool.mjs --provision'),`${name}: external integrations are not provisioned`);
+ for(const [name,job] of Object.entries(graph)) {
+  const provision=job.steps.findIndex(s=>s.run===provisionCommand&&!s.condition);
+  assert(provision>0&&job.steps.slice(0,provision).some(s=>s.uses==='dtolnay/rust-toolchain@stable'&&!s.condition),`${name}: Rust must provision external integrations`);
+ }
  const seen=new Set();assert.equal(inventory.gates.length,46);
  const commands=new Map();
  for(const [owner,indices] of Object.entries(inventory.prerequisites))for(const index of indices){
@@ -154,7 +162,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
  assert.equal(new Set(caches).size,caches.length,'Cargo cache keys overlap between lanes');
  for(const gate of inventory.gates){
   assert(!seen.has(gate.id),'Duplicate inventory entry');seen.add(gate.id);
-  let expected=externalize(gate.raw.replaceAll(expr('matrix.os'),expr('inputs.os')));
+  let expected=externalize(gate.raw.replaceAll(expr('matrix.os'),expr('inputs.os')))
+    .replace('node scripts/materialize-reference-project.mjs',materialize);
   // Keep the historical gate inventory intact. The confinement unit tests
   // now compile in the kernel, while integration tests still use the facade.
   expected=expected.replace('cargo test -p lekalo-core --lib unix_confined_', 'cargo test -p lekalo-kernel --lib unix_confined_');
@@ -246,7 +255,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    const receive=job.steps.findIndex(step=>step.uses==='actions/download-artifact@v8');
    const verify=job.steps.findIndex(step=>step.run===command&&!step.condition);
    assert(receive>0&&verify>receive,`${id}: Rust verification must follow the download`);
-   const bootstrap=job.steps[receive-1];
+   const bootstrap=id==='contracts'?job.steps.find(step=>step.uses==='dtolnay/rust-toolchain@stable'):job.steps[receive-1];
+   if(id==='contracts')assert(job.steps.indexOf(bootstrap)<job.steps.findIndex(step=>step.run===provisionCommand),'Contracts must set up Rust before provisioning');
    assert.equal(bootstrap.raw,'      - uses: dtolnay/rust-toolchain@stable',`${id}: prepare Rust before the handoff`);
    raw=raw.replace(bootstrap.raw+'\n','').replace(command,'node scripts/ci-contracts-cli.mjs verify target/debug');
    if(id==='contracts') {
@@ -258,7 +268,12 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     raw=raw.replace(rustPolicy,'node --test scripts/ci-rust-tests.test.mjs');
    }
   }
-  if(id==='runtime-packages')raw=raw.replace(/\n\n$/,'\n');
+  if(id==='runtime-packages'){
+   assert(job.steps.some(step=>step.run?.split('\n').includes(externalTest)&&!step.condition),'Runtime packages must test native provisioning');
+   raw=raw.replace(`          ${externalTest}\n`,'')
+    .replace('node --test --test-concurrency=1 scripts/test-external-runtime.mjs','node --test --test-concurrency=1 scripts/test-external-tool.mjs scripts/test-external-runtime.mjs')
+    .replace(/\n\n$/,'\n');
+  }
   assert.equal(digest(originalLocations(raw)),hash,`Unrelated job ${id} changed`);
  }
  assert.deepEqual(Object.keys(parent).sort(),['changes','ci-gate','platform',...Object.keys(inventory.unchangedJobs)].sort());

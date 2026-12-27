@@ -4,6 +4,8 @@
 *.sha256 text eol=lf
 *.md text eol=lf
 *.mjs text eol=lf
+# The reference lock pins the Rust exporter's exact source bytes.
+scripts/ci/reference_export.rs text eol=lf
 .github/ci/*.sh text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf

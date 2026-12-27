@@ -5,7 +5,7 @@ The maintained source is [the public synthetic brownfield fixture](../../tests/f
 From the repository root, export a standalone application:
 
 ```sh
-node scripts/materialize-reference-project.mjs brownfield /absolute/new-brownfield
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin materialize-reference-project -- brownfield /absolute/new-brownfield
 ```
 
 In that new directory run `npm ci --ignore-scripts --no-audit --no-fund`, `npm run check` and `npm test`. The real database lane is `npm run test:mysql`, requiring an isolated MySQL 8.4 service and `LEKALO_DOCS_MYSQL_PORT`. The existing CI `mysql-docs` job provisions the service and replays the [brownfield tutorial](../../docs/tutorial-brownfield-typescript.md). Offline repository mocks do not prove MySQL persistence.

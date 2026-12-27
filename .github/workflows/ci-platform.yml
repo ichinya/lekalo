@@ -55,18 +55,18 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
       - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x
           package-manager-cache: false
-      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-platform-build-debug
       - name: Build pinned external services
-        run: node scripts/external-tool.mjs --build-services
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - name: "Build runtime executables"
         run: |
           cargo build -p lekalo-cli --bin lekalo --locked
@@ -105,18 +105,18 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
       - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x
           package-manager-cache: false
-      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-platform-build-release
       - name: Build pinned external services
-        run: node scripts/external-tool.mjs --build-services
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - name: "Build runtime executables"
         run: |
           cargo build --release -p lekalo-cli --bin lekalo --locked
@@ -149,8 +149,9 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
       - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x
@@ -175,7 +176,6 @@ jobs:
             appendFileSync(process.env.GITHUB_ENV, `${name}=${root}\n`);
           }
           NODE
-      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build-debug.outputs.artifact-id }}
@@ -563,8 +563,9 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
       - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x
@@ -578,7 +579,6 @@ jobs:
           restore-keys: |
             ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
-      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build-debug.outputs.artifact-id }}
@@ -593,7 +593,7 @@ jobs:
       - *ci-setup-11
       - name: Export the pinned Laravel reference
         run: |
-          node scripts/materialize-reference-project.mjs laravel "$RUNNER_TEMP/planner-laravel"
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin materialize-reference-project -- laravel "$RUNNER_TEMP/planner-laravel"
           test -s "$RUNNER_TEMP/planner-laravel/composer.lock"
           test -s "$RUNNER_TEMP/planner-laravel/src/planner.php"
       - name: Replay portable documentation commands in disposable copies (issue #105)
@@ -623,8 +623,9 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
       - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x
@@ -638,7 +639,6 @@ jobs:
           restore-keys: |
             ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
-      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build-debug.outputs.artifact-id }}
@@ -686,8 +686,9 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
       - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x
@@ -701,7 +702,6 @@ jobs:
           restore-keys: |
             ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
-      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-platform-rust
@@ -713,7 +713,7 @@ jobs:
       - *ci-setup-35
       - *ci-setup-36
       - name: Build pinned external services
-        run: node scripts/external-tool.mjs --build-services
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - run: cargo build --workspace --locked
       - name: Build the core qualification test executable before its deadline
         run: cargo test -p lekalo-kernel --lib --no-run --locked
@@ -746,8 +746,9 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
       - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x
@@ -761,7 +762,6 @@ jobs:
           restore-keys: |
             ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
-      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-platform-rust-process
@@ -773,7 +773,7 @@ jobs:
       - *ci-setup-35
       - *ci-setup-36
       - name: Build pinned external services
-        run: node scripts/external-tool.mjs --build-services
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - run: cargo build --workspace --locked
       - name: Run CLI and Windows process fixtures independently
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-rust-tests -- --lane=process
@@ -795,8 +795,9 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
       - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: actions/setup-node@v7
         with:
           node-version: 24.x
@@ -810,7 +811,6 @@ jobs:
           restore-keys: |
             ${{ inputs.os }}-npm-v1-
       - *ci-setup-7
-      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build-release.outputs.artifact-id }}

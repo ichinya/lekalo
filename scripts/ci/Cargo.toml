@@ -36,3 +36,11 @@ path = "rust_tests.rs"
 [[bin]]
 name = "lekalo-release"
 path = "release.rs"
+
+[[bin]]
+name = "lekalo-external-tool"
+path = "external_tool.rs"
+
+[[bin]]
+name = "materialize-reference-project"
+path = "reference_export.rs"

@@ -9,7 +9,7 @@ One canonical [Lekalo Model](planner-shared/lekalo/project.yaml), [HTTP profile]
 Prerequisites: Docker Compose, Node 24 and Composer with PHP >=8.3. Run from the repository root. Dependency installation is explicit setup, before verification:
 
 ```sh
-node scripts/materialize-reference-project.mjs laravel examples/planner-laravel
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin materialize-reference-project -- laravel examples/planner-laravel
 npm ci --ignore-scripts --no-audit --no-fund --prefix examples/planner-node
 composer install --no-interaction --prefer-dist --no-scripts --working-dir examples/planner-laravel
 docker compose -p lekalo-reference-109 -f examples/compose.yaml up -d --build
@@ -70,4 +70,4 @@ Go and Rust examples remain deferred behind [#67](https://github.com/ichinya/lek
 docker compose -p lekalo-reference-109 -f examples/compose.yaml -f examples/extraction.compose.yaml down --volumes --remove-orphans
 ```
 
-The PostgreSQL container has disposable storage; removing it resets the synthetic database. A deliberate source/model/lock change requires reviewing the diff and explicitly running `node scripts/update-reference-projects.mjs`, then rerunning checks. When updating Laravel, change the application in `lekalo-php-laravel`, advance the package pin in the core and export into a fresh directory. Restart the application containers after editing the local development copy (`docker compose -p lekalo-reference-109 -f examples/compose.yaml restart node laravel laravel-peer`): Node does not hot-reload a bind-mounted file. Schema/seed changes require the documented disposable-runtime cleanup and a fresh initialization. The updater never runs as part of verification. Never refresh a lock merely to hide unexpected drift.
+The PostgreSQL container has disposable storage; removing it resets the synthetic database. A deliberate source/model/lock change requires reviewing the diff and explicitly running `cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin materialize-reference-project -- --update-lock`, then rerunning checks. When updating Laravel, change the application in `lekalo-php-laravel`, advance the package pin in the core and export into a fresh directory. Restart the application containers after editing the local development copy (`docker compose -p lekalo-reference-109 -f examples/compose.yaml restart node laravel laravel-peer`): Node does not hot-reload a bind-mounted file. Schema/seed changes require the documented disposable-runtime cleanup and a fresh initialization. The updater never runs as part of verification. Never refresh a lock merely to hide unexpected drift.

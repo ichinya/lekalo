@@ -4,7 +4,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,existsSync} from
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import test from 'node:test';
-import {externalRoot} from './external-tool.mjs';
+import {externalRoot} from './lib/external-services.mjs';
 
 const cli = process.env.LEKALO_BIN ?? resolve('target/debug/lekalo');
 const emit = (p,v) => writeFileSync(p,JSON.stringify(v,null,2));

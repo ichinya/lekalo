@@ -100,9 +100,9 @@ contracts. This extraction does not make every legacy format extensible.
 It is integration tooling, not a product language registry. Run:
 
 ```sh
-node scripts/external-tool.mjs --provision
-node scripts/external-tool.mjs --build-services
-export LEKALO_SERVICES="$(node --input-type=module -e 'import {serviceEnvironment} from "./scripts/lib/external-services.mjs"; console.log(serviceEnvironment("target"))')"
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
+export LEKALO_SERVICES="$(cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --service-environment)"
 cargo test --locked -p lekalo-core --test requirements --test trace_assessment --test init_adopt_boundary
 ```
 

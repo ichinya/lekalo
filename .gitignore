@@ -63,7 +63,7 @@ sdk/go/bin/
 # Disposable standalone export used by the shared reference Compose project.
 /examples/planner-laravel/
 
-# TypeScript package fixtures materialized by scripts/external-tool.mjs.
+# TypeScript package fixtures materialized by lekalo-external-tool.
 /tests/fixtures/ai-lint/model/src/
 /tests/fixtures/bindings/app/src/
 /tests/fixtures/contracted/planner-slice/src/

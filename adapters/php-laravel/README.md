@@ -236,7 +236,7 @@ its SHA-256 against `adapter.manifest.json`.
 ## Build and verification
 
 ```sh
-node scripts/external-tool.mjs --provision-php
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision-php
 php adapters/php-laravel/build.php --check
 ```
 

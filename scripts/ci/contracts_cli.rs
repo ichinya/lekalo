@@ -1,10 +1,10 @@
 //! Linux/x64 CLI and services handoff for Contracts CI.
 use lekalo_ci::{
     checkout_sha, directory, lower_hex, plain, platform_arch, require, service_binaries,
-    service_specs, sha256, write_new, Result, MAX_EXACT_WIRE_INTEGER,
+    service_commands, service_specs, sha256, write_new, Result, MAX_EXACT_WIRE_INTEGER,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -180,19 +180,7 @@ fn service_environment(artifact: &Path) -> Result<Value> {
         .nth(2)
         .expect("repository root");
     let checkouts = root.join("tests/external");
-    let services = service_specs()?
-        .into_iter()
-        .map(|(name, spec)| {
-            let command = if let Some(script) = spec.script {
-                json!(["node", checkouts.join(spec.package).join(script)])
-            } else {
-                let binary = spec.binary.ok_or("Missing service executable")?;
-                json!([artifact.join(SERVICE_DIR).join(binary)])
-            };
-            Ok((name, json!({"command": command})))
-        })
-        .collect::<Result<Map<String, Value>>>()?;
-    Ok(Value::Object(services))
+    service_commands(&service_specs()?, artifact, &checkouts)
 }
 
 fn run() -> Result<()> {

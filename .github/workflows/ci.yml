@@ -108,9 +108,9 @@ jobs:
         with:
           shared-key: contracts-rust
       - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - name: Build pinned external services
-        run: node scripts/external-tool.mjs --build-services
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - name: Build the checkout CLI for live contract probes
         run: cargo build --workspace --locked
       # Protocol semantic vectors belong to core-lib in Build and test on all
@@ -139,13 +139,13 @@ jobs:
         with:
           # The AI Workspace hook gate checks historical contract commits.
           fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
       - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           package-manager-cache: false
-      - uses: dtolnay/rust-toolchain@stable
       - name: Receive the checkout CLI from the Rust producer
         uses: actions/download-artifact@v8
         with:
@@ -296,11 +296,11 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
-      - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - name: Provision pinned external integration packages
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: Swatinem/rust-cache@v2
         if: runner.environment == 'github-hosted'
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -316,11 +316,11 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
-      - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
       - uses: dtolnay/rust-toolchain@1.91.0
         with:
           components: clippy
+      - name: Provision pinned external integration packages
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: Swatinem/rust-cache@v2
         if: runner.environment == 'github-hosted'
       - run: cargo check --workspace --all-targets --locked
@@ -408,9 +408,10 @@ jobs:
       - name: Check external packages, bindings and temporal decisions
         run: |
           set -euo pipefail
+          cargo test --manifest-path scripts/ci/Cargo.toml --locked --test external_tool
           npm install --prefix "$RUNNER_TEMP/lekalo-ajv-8.20.0" --ignore-scripts --no-audit --no-fund --no-save ajv@8.20.0
           unset LEKALO_SERVICES LEKALO_PROJECT
-          NODE_PATH="$RUNNER_TEMP/lekalo-ajv-8.20.0/node_modules" node --test --test-concurrency=1 scripts/test-external-tool.mjs scripts/test-external-runtime.mjs scripts/test-binding-assessment.mjs scripts/test-temporal-decisions.mjs
+          NODE_PATH="$RUNNER_TEMP/lekalo-ajv-8.20.0/node_modules" node --test --test-concurrency=1 scripts/test-external-runtime.mjs scripts/test-binding-assessment.mjs scripts/test-temporal-decisions.mjs
       - name: Remove the job's AppArmor policy
         if: always() && steps.confinement.outputs.loaded == 'true'
         shell: bash

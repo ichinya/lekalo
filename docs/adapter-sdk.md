@@ -1,4 +1,4 @@
-> SDK implementations, generator, templates and tests now live in [lekalo-adapter-sdk](https://github.com/ichinya/lekalo-adapter-sdk). Paths beginning with `sdk/` below are relative to that repository. Core keeps the public protocol schemas and delegates integration gates through `scripts/external-tool.mjs`.
+> SDK implementations, generator, templates and tests now live in [lekalo-adapter-sdk](https://github.com/ichinya/lekalo-adapter-sdk). Paths beginning with `sdk/` below are relative to that repository. Core keeps the public protocol schemas and delegates integration gates through the Rust `lekalo-external-tool` command.
 
 # Adapter SDKs
 

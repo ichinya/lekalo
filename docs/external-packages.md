@@ -25,7 +25,7 @@ package revisions for the contract gates.
 
 ## Development and integration tests
 
-`external-tools.lock.json` pins integration dependencies. Run `node scripts/external-tool.mjs --provision` before compiling tests that embed external artifact fixtures. Tests that exercise discovery/requirements/trace also need the separate service build and explicit selections described in [external services](external-services.md#development-and-ci). Checkouts are cached outside the host and exposed through ignored `tests/external/<name>` links. There are no package installation or lifecycle hooks in this step. The host production build does not fetch or compile those JavaScript packages.
+`external-tools.lock.json` pins integration dependencies. Run `cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision` before compiling tests that embed external artifact fixtures. Tests that exercise discovery/requirements/trace also need the separate service build and explicit selections described in [external services](external-services.md#development-and-ci). Checkouts are cached outside the host and exposed through ignored `tests/external/<name>` links. There are no package installation or lifecycle hooks in this step. The host production build does not fetch or compile those JavaScript packages.
 
 For a development checkout, `LEKALO_EXTERNAL_TOOLS` may explicitly map package names to absolute local roots. This override is for testing uncommitted package changes; release and CI runs use the committed lock.
 

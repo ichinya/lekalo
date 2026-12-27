@@ -1,0 +1,398 @@
+//! Prepare pinned packages and their test inputs for the host checkout.
+use lekalo_ci::external_cache::{physical, Cache};
+use lekalo_ci::{plain, require, service_commands, sha256, Result};
+use serde::Deserialize;
+use serde_json::json;
+use std::collections::BTreeSet;
+use std::env;
+use std::ffi::OsString;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::{self, Command};
+
+const TYPESCRIPT: &str = "lekalo-typescript";
+const PHP: &str = "lekalo-php";
+const LARAVEL: &str = "lekalo-php-laravel";
+
+fn target(host: &Path) -> PathBuf {
+    host.join("target")
+}
+
+fn relative(path: &str) -> bool {
+    !path.contains(['\\', ':', '\0', '\n', '\r'])
+        && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
+}
+
+fn env_output(entries: &[(&str, String)]) -> Result<()> {
+    if let Some(output) = env::var_os("GITHUB_ENV").filter(|output| !output.is_empty()) {
+        let mut lines = String::new();
+        for (key, value) in entries {
+            require(
+                !value.contains(['\n', '\r']),
+                format!("Invalid CI environment value for {key}"),
+            )?;
+            lines.push_str(&format!("{key}={value}\n"));
+        }
+        OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(output)?
+            .write_all(lines.as_bytes())?;
+    }
+    Ok(())
+}
+
+fn link_checkout(cache: &Cache, host: &Path, name: &str) -> Result<PathBuf> {
+    let checkout = cache.source(name)?;
+    let link = host.join("tests/external").join(name);
+    if let Ok(existing) = physical(&link) {
+        require(
+            existing == physical(&checkout)?,
+            format!("Refusing to replace existing {}", link.display()),
+        )?;
+    } else {
+        fs::create_dir_all(link.parent().unwrap())?;
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&checkout, &link)?;
+        #[cfg(windows)]
+        {
+            let result = Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .args([&link, &checkout])
+                .output()?;
+            require(
+                result.status.success(),
+                String::from_utf8_lossy(&result.stderr).trim().to_owned(),
+            )?;
+        }
+    }
+    Ok(checkout)
+}
+
+fn copy_pinned(source: &Path, destination: &Path) -> Result<()> {
+    let bytes = plain(source)?;
+    let parent = destination.parent().expect("fixture parent");
+    fs::create_dir_all(parent)?;
+    if !destination.exists() {
+        let mut copy = tempfile::NamedTempFile::new_in(parent)?;
+        copy.write_all(&bytes)?;
+        copy.as_file()
+            .set_permissions(fs::metadata(source)?.permissions())?;
+        match copy.persist_noclobber(destination) {
+            Ok(_) => return Ok(()),
+            Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error.error.into()),
+        }
+    }
+    require(
+        plain(destination)? == bytes,
+        format!(
+            "Host fixture differs from its pinned package: {}",
+            destination.display()
+        ),
+    )
+}
+
+#[derive(Deserialize)]
+struct PhpManifest {
+    integrity: PhpIntegrity,
+}
+
+#[derive(Deserialize)]
+struct PhpIntegrity {
+    files: Vec<PhpEntry>,
+}
+
+#[derive(Deserialize)]
+struct PhpEntry {
+    path: String,
+    bytes: u64,
+    digest: String,
+}
+
+fn verify_php(path: &Path, entry: &PhpEntry) -> Result<()> {
+    let bytes = plain(path)?;
+    require(
+        bytes.len() as u64 == entry.bytes && format!("sha256:{}", sha256(&bytes)) == entry.digest,
+        format!(
+            "PHP compatibility artifact differs from the pinned manifest: {}",
+            path.display()
+        ),
+    )
+}
+
+fn provision_php(cache: &Cache, host: &Path) -> Result<()> {
+    let runtime = link_checkout(cache, host, PHP)?;
+    let rules = link_checkout(cache, host, LARAVEL)?;
+    let published = "host-tests/adapters/php-laravel/adapter.manifest.json";
+    let manifest: PhpManifest = serde_json::from_slice(&plain(&rules.join(published))?)?;
+    let entry = manifest
+        .integrity
+        .files
+        .iter()
+        .find(|entry| entry.path == "adapter.php")
+        .ok_or("Pinned PHP manifest has no adapter.php entry")?;
+    let source = rules.join("compat/adapter.php");
+    let destination = host.join("adapters/php-laravel").join(&entry.path);
+    verify_php(&source, entry)?;
+    if !destination.exists() {
+        copy_pinned(&source, &destination)?;
+    }
+    verify_php(&destination, entry)?;
+
+    for (from, to) in [
+        (published, "adapters/php-laravel/adapter.manifest.json"),
+        ("compat/build.php", "adapters/php-laravel/build.php"),
+        ("compat/main.php", "adapters/php-laravel/main.php"),
+        ("compat/packages.php", "adapters/php-laravel/packages.php"),
+        (
+            "compat/tests/process.php",
+            "adapters/php-laravel/tests/process.php",
+        ),
+        (
+            "pilots/worklog-changelog/backends.json",
+            "adapters/pilots/worklog.json",
+        ),
+        (
+            "pilots/task-links/profile.json",
+            "adapters/pilots/task-links.json",
+        ),
+        (
+            "pilots/worklog-changelog/run.php",
+            "tests/fixtures/pilot/worklog-changelog/php/run.php",
+        ),
+        (
+            "pilots/task-links/TaskLinksStore.php",
+            "tests/fixtures/php-laravel/planner/app/Lekalo/TaskLinksStore.php",
+        ),
+        (
+            "pilots/task-links/task-links-worker.php",
+            "tests/fixtures/php-laravel/planner/src/task-links-worker.php",
+        ),
+    ] {
+        copy_pinned(&rules.join(from), &host.join(to))?;
+    }
+    env_output(&[("LEKALO_PHP_SRC", runtime.join("src").display().to_string())])
+}
+
+fn provision_fixtures(host: &Path, owner: &Path, paths: &[String], prefix: &str) -> Result<()> {
+    for path in paths {
+        require(
+            (path.starts_with("tests/fixtures/") || path.starts_with("examples/"))
+                && relative(path)
+                && !path.contains("..")
+                && path
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'_' | b'-')),
+            format!("Invalid fixture directory: {path}"),
+        )?;
+        let output = Command::new("git")
+            .args(["ls-files", "-z", "--", &format!("{prefix}{path}/")])
+            .current_dir(owner)
+            .output()?;
+        require(
+            output.status.success(),
+            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        )?;
+        let paths = String::from_utf8(output.stdout)?;
+        require(
+            !paths.is_empty(),
+            format!("Missing package fixtures: {path}"),
+        )?;
+        for entry in paths.split('\0').filter(|entry| !entry.is_empty()) {
+            let output = entry
+                .strip_prefix(prefix)
+                .ok_or("Fixture lies outside its package prefix")?;
+            require(
+                relative(output),
+                format!("Invalid package fixture: {output}"),
+            )?;
+            copy_pinned(&owner.join(entry), &host.join(output))?;
+        }
+    }
+    Ok(())
+}
+
+fn provision(cache: &Cache, host: &Path) -> Result<()> {
+    cache.prefetch()?;
+    provision_php(cache, host)?;
+    for (name, pin) in cache.packages() {
+        let owner = cache.source(name)?;
+        provision_fixtures(host, &owner, &pin.test_fixtures, "host-tests/")?;
+        provision_fixtures(host, &owner, &pin.package_fixtures, "")?;
+        if !matches!(name, PHP | LARAVEL) {
+            link_checkout(cache, host, name)?;
+        }
+    }
+    if env::var_os("GITHUB_ENV").is_some_and(|path| !path.is_empty()) {
+        let sql = cache.source("lekalo-sql")?;
+        let ts = cache.source(TYPESCRIPT)?;
+        env_output(&[
+            (
+                "LEKALO_SERVICES",
+                service_commands(
+                    cache.services(),
+                    &target(host),
+                    &host.join("tests/external"),
+                )?
+                .to_string(),
+            ),
+            (
+                "LEKALO_STORAGE_PROVIDER",
+                json!(format!("path:{}", sql.display())).to_string(),
+            ),
+            ("LEKALO_TYPESCRIPT_ROOT", ts.display().to_string()),
+        ])?;
+    }
+    Ok(())
+}
+
+fn build_services(cache: &Cache, host: &Path) -> Result<()> {
+    let mut built = BTreeSet::new();
+    let build_target = target(host).join("external-service-build");
+    let destination = target(host).join("external-services/debug");
+    for (_, spec) in cache.services() {
+        if spec.script.is_some() {
+            continue;
+        }
+        let binary = spec.binary.as_deref().ok_or("Missing service executable")?;
+        if !built.insert(binary) {
+            continue;
+        }
+        let manifest = spec.manifest.as_deref().ok_or("Missing service manifest")?;
+        require(
+            binary
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_lowercase)
+                && binary
+                    .bytes()
+                    .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+                && relative(manifest),
+            "Invalid service build specification",
+        )?;
+        let source = cache.source(&spec.package)?;
+        let status = Command::new("cargo")
+            .args(["build", "--locked", "--manifest-path"])
+            .arg(source.join(manifest))
+            .args(["--bin", binary])
+            .current_dir(&source)
+            .env("CARGO_TARGET_DIR", &build_target)
+            .env("CARGO_PROFILE_DEV_DEBUG", "0")
+            .env("CARGO_INCREMENTAL", "0")
+            .status()?;
+        require(
+            status.success(),
+            format!("Service build failed: {}", spec.package),
+        )?;
+        let file = format!("{binary}{}", env::consts::EXE_SUFFIX);
+        let bytes = plain(&build_target.join("debug").join(&file))?;
+        fs::create_dir_all(&destination)?;
+        let mut copy = tempfile::NamedTempFile::new_in(&destination)?;
+        copy.write_all(&bytes)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            copy.as_file()
+                .set_permissions(fs::Permissions::from_mode(0o755))?;
+        }
+        // Cargo's build output may share an inode. Install an independent copy.
+        copy.persist(destination.join(file))
+            .map_err(|error| error.error)?;
+    }
+    Ok(())
+}
+
+fn entry_text(arg: &OsString) -> Result<&str> {
+    arg.to_str()
+        .ok_or_else(|| "Invalid external tool argument".into())
+}
+
+fn execute(cache: &Cache, host: &Path, name: &str, script: &str, args: &[OsString]) -> Result<i32> {
+    let package = cache.source(name)?;
+    require(
+        script.starts_with("scripts/") && relative(script) && !script.contains(".."),
+        "Invalid tool entry",
+    )?;
+    let profile = env::var("RUNTIME_PROFILE").unwrap_or_else(|_| {
+        if script == "scripts/test-node-native-tools.mjs" {
+            "release".into()
+        } else {
+            "debug".into()
+        }
+    });
+    require(
+        matches!(profile.as_str(), "debug" | "release"),
+        "Invalid host build profile",
+    )?;
+    let target = env::var_os("CARGO_TARGET_DIR")
+        .filter(|value| !value.is_empty())
+        .map_or_else(|| target(host), |value| host.join(value));
+    let suffix = env::consts::EXE_SUFFIX;
+    let binary = env::var_os("LEKALO_BIN")
+        .unwrap_or_else(|| target.join(&profile).join(format!("lekalo{suffix}")).into());
+    let oracle = env::var_os("LEKALO_SDK_ORACLE");
+    if script == "scripts/test-adapter-sdk-vectors.mjs"
+        && oracle.as_ref().is_none_or(|value| value.is_empty())
+    {
+        let status = Command::new("cargo")
+            .args([
+                "build",
+                "--locked",
+                "-p",
+                "lekalo-cli",
+                "--bin",
+                "adapter-sdk-oracle",
+            ])
+            .current_dir(host)
+            .status()?;
+        if !status.success() {
+            return Ok(status.code().unwrap_or(1));
+        }
+    }
+    let oracle = oracle.unwrap_or_else(|| {
+        target
+            .join("debug")
+            .join(format!("adapter-sdk-oracle{suffix}"))
+            .into()
+    });
+    let status = Command::new("node")
+        .arg(package.join(script))
+        .args(args)
+        .current_dir(package)
+        .env("LEKALO_TYPESCRIPT_ROOT", cache.source(TYPESCRIPT)?)
+        .env("LEKALO_BIN", binary)
+        .env("LEKALO_SDK_ORACLE", oracle)
+        .status()?;
+    Ok(status.code().unwrap_or(1))
+}
+
+fn run() -> Result<i32> {
+    let host = physical(&env::current_dir()?)?;
+    let cache = Cache::from_env(&host)?;
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    match args.as_slice() {
+        [arg] if arg == "--provision" => provision(&cache, &host)?,
+        [arg] if arg == "--provision-php" => provision_php(&cache, &host)?,
+        [arg] if arg == "--build-services" => build_services(&cache, &host)?,
+        [arg] if arg == "--service-environment" => println!(
+            "{}",
+            service_commands(cache.services(), &target(&host), &host.join("tests/external"))?
+        ),
+        [name] => println!("{}", cache.source(entry_text(name)?)?.display()),
+        [name, script, extra @ ..] => return execute(&cache, &host, entry_text(name)?, entry_text(script)?, extra),
+        _ => return Err("Usage: lekalo-external-tool --provision|--provision-php|--build-services|--service-environment|<package> [script]".into()),
+    }
+    Ok(0)
+}
+
+fn main() {
+    match run() {
+        Ok(status) => process::exit(status),
+        Err(error) => {
+            eprintln!("{error}");
+            process::exit(1);
+        }
+    }
+}

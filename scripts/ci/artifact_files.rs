@@ -1,6 +1,6 @@
 //! File custody shared by the CI artifact handoffs.
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::error::Error;
@@ -9,6 +9,8 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::Command;
 use std::{env, fmt};
+
+pub mod external_cache;
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const MAX_EXACT_WIRE_INTEGER: u64 = (1 << 53) - 1;
@@ -38,6 +40,7 @@ pub struct Service {
     pub package: String,
     pub binary: Option<String>,
     pub script: Option<String>,
+    pub manifest: Option<String>,
 }
 
 pub fn service_specs() -> Result<Vec<(String, Service)>> {
@@ -45,10 +48,37 @@ pub fn service_specs() -> Result<Vec<(String, Service)>> {
     let services = lock["services"]
         .as_object()
         .ok_or("Missing service catalog")?;
+    parse_services(services)
+}
+
+fn parse_services(services: &Map<String, Value>) -> Result<Vec<(String, Service)>> {
     services
         .iter()
         .map(|(name, spec)| Ok((name.clone(), serde_json::from_value(spec.clone())?)))
         .collect()
+}
+
+pub fn service_commands(
+    specs: &[(String, Service)],
+    output: &Path,
+    checkouts: &Path,
+) -> Result<Value> {
+    let suffix = env::consts::EXE_SUFFIX;
+    let services = specs
+        .iter()
+        .map(|(name, spec)| {
+            let command = if let Some(script) = &spec.script {
+                json!(["node", checkouts.join(&spec.package).join(script)])
+            } else {
+                let binary = spec.binary.as_deref().ok_or("Missing service executable")?;
+                json!([output
+                    .join("external-services/debug")
+                    .join(format!("{binary}{suffix}"))])
+            };
+            Ok((name.clone(), json!({"command": command})))
+        })
+        .collect::<Result<Map<String, Value>>>()?;
+    Ok(Value::Object(services))
 }
 
 pub fn service_binaries() -> Result<BTreeSet<String>> {

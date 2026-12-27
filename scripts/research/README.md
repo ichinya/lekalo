@@ -265,7 +265,7 @@ partial authored Model in `host-tests/tests/fixtures/public-typescript-scan/plan
 From the host checkout, prepare the pinned adapter and compiler once:
 
 ```sh
-node scripts/external-tool.mjs --provision
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
 npm ci --prefix tests/external/lekalo-typescript/adapters/node-typescript --ignore-scripts --no-audit --no-fund
 node tests/external/lekalo-typescript/adapters/node-typescript/provision-compiler.mjs
 ```

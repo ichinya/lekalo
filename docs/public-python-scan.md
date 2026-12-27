@@ -23,7 +23,7 @@ not build it.
 Provision locked dependencies once while network access is available:
 
 ```sh
-node scripts/external-tool.mjs --provision
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
 cargo fetch --locked
 cargo fetch --manifest-path tests/external/lekalo-python/Cargo.toml --locked
 ```
