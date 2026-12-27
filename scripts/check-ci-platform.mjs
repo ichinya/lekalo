@@ -24,6 +24,7 @@ const serviceBuild=`${externalTool} --build-services`;
 const externalTest=`${ciTests} --test external_tool`;
 const materialize=`cargo run ${laneManifest} --bin materialize-reference-project --`;
 const changeContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates --';
+const traceContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates --';
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const legacyReleaseNode='      - uses: actions/setup-node@v7\n        with:\n          node-version: 24.x\n          package-manager-cache: false\n';
 const expr=s=>'${{ '+s+' }}';
@@ -179,6 +180,10 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   if(gate.id==='build-test-004')expected=expected
    .replace('node scripts/test-fixture-git.mjs',fixtureGitTest)
    .replace('node scripts/test-fixture-provenance.mjs',fixtureProvenance);
+  if(gate.id==='build-test-022')expected=expected
+   .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
+   .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-evidence-contracts.mjs',`${traceContracts} evidence`)
+   .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-assessment-contracts.mjs',`${traceContracts} assessment`);
   if(gate.id==='build-test-038'){
    for(const scenario of ['contracts','cli','transactions','extended','defaults','enum-wire','command-results','bindings','errors','symbols','query-inputs','emissions','ownership']){
     expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-${scenario}.mjs`,`${changeContracts} ${scenario}`);
@@ -295,7 +300,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${contractVersions} --registry`,'node scripts/test-versioning-contracts.mjs')
      .replace(registryUnion,'node scripts/check-registry-union.mjs')
      .replace(fixtureProvenance,'node scripts/test-fixture-provenance.mjs')
-     .replace(fixtureGitTest,'node scripts/test-fixture-git.mjs');
+     .replace(fixtureGitTest,'node scripts/test-fixture-git.mjs')
+     .replace(`${traceContracts} evidence`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-evidence-contracts.mjs')
+     .replace(`${traceContracts} assessment`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-assessment-contracts.mjs');
    }
   }
   if(id==='runtime-packages'){

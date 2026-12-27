@@ -1,4 +1,4 @@
-use crate::harness::{repository, Contracts, Result};
+use crate::harness::{load_contracts, repository, Result};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::{fs, path::PathBuf};
@@ -272,7 +272,7 @@ pub fn verify() -> Result<Value> {
         let actual: Value = serde_json::from_slice(&fs::read(schema_path(family))?)?;
         assert_eq!(actual, expected, "contract drift: {family}");
     }
-    let contracts = Contracts::load(repository(), FAMILIES)?;
+    let contracts = load_contracts(repository(), FAMILIES)?;
     let document = json!({
         "schemaVersion": "lekalo/ownership-transition-request/v1.0.0",
         "module": "planner", "symbol": null, "to": "contracted",
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn ownership_paths_reject_reserved_segments_at_any_depth() -> Result<()> {
-        let contracts = Contracts::load(repository(), &[FAMILIES[0]])?;
+        let contracts = load_contracts(repository(), &[FAMILIES[0]])?;
         let mut document = json!({
             "schemaVersion": "lekalo/ownership-transition-request/v1.0.0",
             "module": "planner", "symbol": null, "to": "contracted",

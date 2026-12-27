@@ -54,6 +54,17 @@ Input and canonical report are each bounded to 8 MiB; mapping rows to 10,000; to
 
 ## Verification and fixture update
 
-`scripts/test-trace-evidence-contracts.mjs` validates the closed input contract and hostile shapes with exact Ajv 8.20.0. `scripts/test-trace-assessment-contracts.mjs` validates output goldens, independently recomputes hashes, checks semantic expectations and executes the real Lekalo binary. `--require-binary` makes absence a failure in CI build-test after `cargo build`. Both run with `LEKALO_AJV_NODE_PATH`; no additional dependencies are introduced.
+The `evidence` gate validates the closed input schema and malformed examples.
+The `assessment` gate validates output goldens, independently recomputes hashes
+and replays the cases against a built Lekalo CLI. CI requires the CLI with
+`--require-binary`. The live gate uses the pinned Rust trace mapping service.
 
-`node scripts/gen-trace-assessment-fixtures.mjs` is the explicit reviewed update recipe after building Lekalo. It creates only the declared synthetic fixture family and fails on unexpected statuses. The family is registered in fixture provenance; every new registered diagnostic has a golden witness in suite coverage. Original native/HLV outcomes are injected fixtures; the command does not run HLV or native test programs. External end-to-end HLV execution and verify/done aggregation need the AIFHub Extension adapter successor and its own qualified real-tool gate.
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- evidence
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- assessment --require-binary
+```
+
+Run `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- --write`
+from the checkout to regenerate the synthetic fixtures. The recipe uses the
+built CLI and pinned mapping service. Fixture provenance records the family,
+and each registered bridge diagnostic has a golden witness.

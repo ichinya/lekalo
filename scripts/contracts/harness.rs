@@ -1,124 +1,38 @@
-//! Contract assertions against a provisioned CLI and an independent schema engine.
-use boon::{Compiler, Draft, SchemaIndex, Schemas, UrlLoader};
+//! Change fixtures with provisioned CLI and independent schema assertions.
+use lekalo_contract_gates::{capture, checkout_binary, SchemaResource};
+pub use lekalo_contract_gates::{
+    check_status, read_json, repository, sha256, snapshot_files, Contracts, Result,
+};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
-use std::error::Error;
-use std::fmt::Write as _;
-use std::io::{self, Read};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::time::Duration;
-use std::{env, fs, thread};
+use std::process::{Command, Output};
 use tempfile::TempDir;
-use wait_timeout::ChildExt;
 
-pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const FIELD_VERTICAL: &str = "tests/fixtures/change/field-vertical";
 
-pub fn repository() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .expect("repository root")
-}
-
-pub fn read_json(path: &str) -> Result<Value> {
-    Ok(serde_json::from_slice(&fs::read(repository().join(path))?)?)
-}
-
-pub fn sha256(bytes: impl AsRef<[u8]>) -> String {
-    let mut digest = String::with_capacity(71);
-    digest.push_str("sha256:");
-    for byte in Sha256::digest(bytes) {
-        write!(digest, "{byte:02x}").expect("write to string");
-    }
-    digest
-}
-
-struct Offline;
-
-impl UrlLoader for Offline {
-    fn load(&self, url: &str) -> Result<Value> {
-        Err(format!("Contract schema resource was not registered: {url}").into())
-    }
-}
-
-pub struct Contracts {
-    schemas: Schemas,
-    indices: BTreeMap<String, SchemaIndex>,
-}
-
-impl Contracts {
-    pub fn load(root: &Path, names: &[&str]) -> Result<Self> {
-        let mut compiler = Compiler::new();
-        compiler.set_default_draft(Draft::V2020_12);
-        compiler.enable_format_assertions();
-        compiler.use_loader(Box::new(Offline));
-        let mut schemas = Schemas::new();
-        let mut sources = Vec::new();
-        for name in names {
-            let (file, fragment) = match *name {
-                "legacy-model" => ("model.schema.v0.2.16.json".into(), ""),
-                "legacy-diagnostic" => ("diagnostic.schema.v0.2.16.json".into(), ""),
-                "effect" => ("effect-graph.schema.v0.8.0.json".into(), "#/$defs/effect"),
-                name if crate::ownership_contracts::FAMILIES.contains(&name) => {
-                    (format!("{name}.schema.v1.0.0.json"), "")
-                }
-                _ => (format!("{name}.schema.v0.8.0.json"), ""),
-            };
-            let mut schema: Value =
-                serde_json::from_slice(&fs::read(root.join("contracts").join(&file))?)?;
-            if crate::ownership_contracts::FAMILIES.contains(name) {
-                crate::ownership_contracts::portable_patterns(&mut schema);
+pub fn load_contracts(root: &Path, names: &[&str]) -> Result<Contracts> {
+    let mut resources = Vec::new();
+    for name in names {
+        let (file, fragment) = match *name {
+            "legacy-model" => ("model.schema.v0.2.16.json".into(), ""),
+            "legacy-diagnostic" => ("diagnostic.schema.v0.2.16.json".into(), ""),
+            "effect" => ("effect-graph.schema.v0.8.0.json".into(), "#/$defs/effect"),
+            name if crate::ownership_contracts::FAMILIES.contains(&name) => {
+                (format!("{name}.schema.v1.0.0.json"), "")
             }
-            let uri = if *name == "legacy-diagnostic" {
-                format!("https://dev.lekalo/{file}")
-            } else {
-                schema["$id"]
-                    .as_str()
-                    .ok_or_else(|| format!("{file}: missing schema ID"))?
-                    .to_owned()
-            };
-            compiler.add_resource(&uri, schema)?;
-            sources.push((name.to_string(), uri + fragment));
+            _ => (format!("{name}.schema.v0.8.0.json"), ""),
+        };
+        let alias = (*name == "legacy-diagnostic").then(|| format!("https://dev.lekalo/{file}"));
+        let mut resource = SchemaResource::read(root, name, &file, alias)?;
+        resource.fragment = fragment;
+        if crate::ownership_contracts::FAMILIES.contains(name) {
+            crate::ownership_contracts::portable_patterns(&mut resource.document);
         }
-        let mut indices = BTreeMap::new();
-        for (name, uri) in sources {
-            let index = compiler
-                .compile(&uri, &mut schemas)
-                .map_err(|error| format!("{name}: {error:#}"))?;
-            indices.insert(name, index);
-        }
-        Ok(Self { schemas, indices })
+        resources.push(resource);
     }
-
-    pub fn validate(&self, name: &str, doc: &Value) -> Result<()> {
-        let index = self
-            .indices
-            .get(name)
-            .ok_or_else(|| format!("Unknown contract: {name}"))?;
-        self.schemas
-            .validate(doc, *index)
-            .map_err(|error| format!("{name}: {error:#}").into())
-    }
-
-    pub fn rejects(&self, name: &str, doc: &Value) {
-        let index = self.indices.get(name).expect("configured contract");
-        assert!(
-            self.schemas.validate(doc, *index).is_err(),
-            "{name}: accepted invalid value"
-        );
-    }
-
-    pub fn rejection_details(&self, name: &str, doc: &Value) -> Result<Value> {
-        let index = self.indices.get(name).expect("configured contract");
-        let error = self
-            .schemas
-            .validate(doc, *index)
-            .expect_err("invalid contract document");
-        Ok(serde_json::to_value(error.basic_output())?)
-    }
+    Contracts::compile(resources)
 }
 
 pub struct Project {
@@ -144,35 +58,6 @@ pub fn copy_source(from: &Path, to: &Path) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-pub fn snapshot_files(path: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>> {
-    fn collect(root: &Path, path: &Path, files: &mut BTreeMap<PathBuf, Vec<u8>>) -> Result<()> {
-        for entry in path.read_dir()? {
-            let entry = entry?;
-            let path = entry.path();
-            if entry.file_type()?.is_dir() {
-                collect(root, &path, files)?;
-            } else {
-                files.insert(path.strip_prefix(root)?.to_owned(), fs::read(&path)?);
-            }
-        }
-        Ok(())
-    }
-    let mut files = BTreeMap::new();
-    collect(path, path, &mut files)?;
-    Ok(files)
-}
-
-fn capture_pipe(reader: impl Read, limit: u64) -> io::Result<Vec<u8>> {
-    let mut buffer = Vec::new();
-    reader.take(limit + 1).read_to_end(&mut buffer)?;
-    if buffer.len() as u64 > limit {
-        return Err(io::Error::other(format!(
-            "CLI output exceeded {limit} bytes"
-        )));
-    }
-    Ok(buffer)
 }
 
 impl Project {
@@ -202,12 +87,7 @@ impl Project {
 
     fn with_fixture(fixture: &str, names: &[&str], no_cache: bool, home: TempDir) -> Result<Self> {
         let root = repository();
-        let binary = match env::var_os("LEKALO_BIN") {
-            Some(binary) => std::path::absolute(binary)?,
-            None => root
-                .join("target/debug")
-                .join(format!("lekalo{}", env::consts::EXE_SUFFIX)),
-        };
+        let binary = checkout_binary()?;
         if !binary.is_file() {
             return Err(format!("Build the checkout CLI first: {}", binary.display()).into());
         }
@@ -215,7 +95,7 @@ impl Project {
         Ok(Self {
             home,
             binary,
-            contracts: Contracts::load(root, names)?,
+            contracts: load_contracts(root, names)?,
             calls: 0,
             no_cache,
         })
@@ -331,33 +211,7 @@ impl Project {
             .args(args)
             .current_dir(cwd)
             .env_remove("LEKALO_PROJECT");
-        let mut child = command
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        let stdout = child.stdout.take().unwrap();
-        let stderr = child.stderr.take().unwrap();
-        let (status, stdout, stderr) = thread::scope(|scope| {
-            let stdout = scope.spawn(|| capture_pipe(stdout, limit));
-            let stderr = scope.spawn(|| capture_pipe(stderr, limit));
-            let status = child.wait_timeout(Duration::from_secs(30));
-            if !matches!(status, Ok(Some(_))) {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
-            (
-                status,
-                stdout.join().expect("CLI stdout reader"),
-                stderr.join().expect("CLI stderr reader"),
-            )
-        });
-        let status = status?.ok_or_else(|| format!("CLI timed out: {}", args.join(" ")))?;
-        Ok(Output {
-            status,
-            stdout: stdout?,
-            stderr: stderr?,
-        })
+        capture(&mut command, limit)
     }
 
     pub fn request(&mut self, operations: Value, flags: &[&str], expected: i32) -> Result<Value> {
@@ -385,24 +239,6 @@ impl Project {
             }),
         )
     }
-}
-
-pub fn check_status(output: &Output, args: &[&str], expected: i32) -> Result<()> {
-    if output.status.code() != Some(expected) {
-        let diagnostic = if output.stderr.is_empty() {
-            &output.stdout
-        } else {
-            &output.stderr
-        };
-        return Err(format!(
-            "CLI {} returned {}, expected {expected}\n{}",
-            args.join(" "),
-            output.status,
-            String::from_utf8_lossy(diagnostic)
-        )
-        .into());
-    }
-    Ok(())
 }
 
 pub fn load_digests(project: &mut Project) -> Result<(Value, String, String)> {

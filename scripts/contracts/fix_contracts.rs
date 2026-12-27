@@ -1,6 +1,6 @@
 use crate::{
     diagnostic_registry::{entries, Registry},
-    harness::{read_json, repository, Contracts, Result},
+    harness::{load_contracts, read_json, repository, Result},
 };
 use serde_json::{json, Value};
 
@@ -47,7 +47,7 @@ pub fn run() -> Result<Value> {
             format!("dev.lekalo.{name}@0.8.0")
         );
     }
-    let schemas = Contracts::load(
+    let schemas = load_contracts(
         repository(),
         &[FIX_SCHEMAS, &["diagnostic-registry"]].concat(),
     )?;

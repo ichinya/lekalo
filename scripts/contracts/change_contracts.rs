@@ -1,6 +1,6 @@
 use crate::{
     diagnostic_registry::{entries, entries_mut, id, union, Registry},
-    harness::{read_json, repository, Contracts, Result},
+    harness::{load_contracts, read_json, repository, Contracts, Result},
 };
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -18,7 +18,7 @@ const FAMILIES: &[(&str, &str)] = &[
 fn versioned_schemas() -> Result<Contracts> {
     let mut names: Vec<_> = FAMILIES.iter().map(|(name, _)| *name).collect();
     names.push("diagnostic-registry");
-    let schemas = Contracts::load(repository(), &names)?;
+    let schemas = load_contracts(repository(), &names)?;
     let version =
         fs::read_to_string(repository().join("crates/lekalo-core/src/change/version.rs"))?;
     for (family, constant) in FAMILIES {
