@@ -219,7 +219,7 @@ impl Renderer {
     }
 }
 
-fn copy_tree(source: &Path, dest: &Path) -> Result<()> {
+pub(super) fn copy_tree(source: &Path, dest: &Path) -> Result<()> {
     fs::create_dir_all(dest)?;
     for item in fs::read_dir(source)? {
         let item = item?;

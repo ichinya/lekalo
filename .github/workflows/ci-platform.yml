@@ -430,11 +430,7 @@ jobs:
           set -euo pipefail
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-explain-contracts.mjs
       - name: Run the architecture profile contract gate (issue #84)
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
-        run: |
-          set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-architecture-profile-contracts.mjs
+        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- architecture-profile-gate --check
       - name: Run the canonical formatter gates (issue #94)
         run: |
           set -euo pipefail

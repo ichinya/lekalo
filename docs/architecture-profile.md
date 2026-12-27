@@ -32,4 +32,11 @@ Baselines are full immutable report documents, admitted with recipe, scope, inve
 
 **Planned boundaries:** adapter-owned target catalogs and qualified native evidence admission, Laravel-to-Mago integration for architecture selections, upstream semantic-diff/lock envelope integration, richer adoption audit/trend budgets, and reproducible A/B outcomes. Core adds no PHP/Laravel/Mago recognizer and performs no native tool execution. Existing target adapter strict/Mago surfaces remain separate. AI task speed, comprehension, change safety, regressions and review quality require separately executed controlled experiments; structural metrics are not outcomes.
 
-The live CI gate is `scripts/test-architecture-profile-contracts.mjs`, in the `build-test` lane after `cargo build --workspace --locked`. It requires exact Ajv `8.20.0`, all seven schemas and synthetic goldens, registry union preservation, fixture provenance and `scripts/gen-architecture-profile-contracts.mjs --check`, plus fresh binary results and negative probes. The gate also checks UTF-8 admission refusals and prevents advisory rules from acquiring required-evidence authority.
+The live CI gate uses Boon to validate the seven schemas and their synthetic
+goldens. It checks registry union preservation, fixture provenance, UTF-8
+admission, and the refusal to require evidence for advisory rules. Run it
+against a built CLI with `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- architecture-profile-gate --check`.
+
+Regenerate the schemas and catalog with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- architecture-profile --write`.
+Write the live goldens with `architecture-profile-gate --write-goldens`.

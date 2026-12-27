@@ -1,3 +1,5 @@
+mod architecture_profile_gate;
+mod architecture_profile_schema;
 mod coupling_fixtures;
 mod coupling_schemas;
 mod framework_lift_fixtures;
@@ -128,12 +130,26 @@ fn run() -> Result<Option<Value>> {
         framework_lift_fixtures::generate(mode == "--result")?;
         return Ok(None);
     }
+    if family == "architecture-profile-gate"
+        && matches!(mode.as_str(), "--check" | "--write-goldens")
+    {
+        return architecture_profile_gate::verify(
+            &std::env::current_dir()?,
+            mode == "--write-goldens",
+        )
+        .map(Some);
+    }
     let check = match mode.as_str() {
         "--check" => true,
         "--write" => false,
         _ => return Err(format!("Unknown schema mode: {mode}").into()),
     };
     match family.as_str() {
+        "architecture-profile" => {
+            let artifacts =
+                architecture_profile_schema::generate(&std::env::current_dir()?, check)?;
+            return Ok(Some(json!({"ok":true,"artifacts":artifacts,"mode":mode})));
+        }
         "ai-lint" => protocol_predecessors::ai_lint(check)?,
         "ai-lint-contracts" => lint_schemas::ai_lint(check)?,
         "coupling" => return coupling_schemas::generate(check).map(Some),

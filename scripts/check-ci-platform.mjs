@@ -204,6 +204,10 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    .replace(/        # The Ajv job[\s\S]*?        run:/,
     '        # Re-export the owning fixtures twice and compare canonical bytes\n        # with their checked-in goldens.\n        run:')
    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-graph-contracts.mjs --require-binary',`${foundationContracts} graph --require-binary`);
+  if(gate.id==='build-test-041')expected=expected
+   .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
+   .replace('run: |\n          set -euo pipefail\n          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-architecture-profile-contracts.mjs',
+    `run: ${protocolSchemas} architecture-profile-gate --check`);
   if(gate.id==='build-test-033')expected=expected
    .replace('node scripts/gen-framework-lift-v11.mjs --check',`${protocolSchemas} framework-lift-v11 --check`);
   if(gate.id==='build-test-038'){
