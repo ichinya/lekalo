@@ -410,7 +410,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- contracts
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-cli.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- cli
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- extended
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- bindings
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- errors
