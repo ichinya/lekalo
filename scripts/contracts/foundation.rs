@@ -6,6 +6,7 @@ mod foundation_behavior_attachments;
 mod foundation_cache;
 mod foundation_ci_report;
 mod foundation_classification;
+mod foundation_client_sdk;
 mod foundation_context;
 mod foundation_contracted;
 mod foundation_diagnostics;
@@ -29,6 +30,7 @@ mod foundation_requirements;
 mod foundation_scenario;
 mod foundation_semantic_diff;
 mod foundation_storage;
+mod foundation_transport;
 
 use lekalo_contract_gates::{repository, unique_json, Contracts, Result, SchemaResource};
 use serde_json::Value;
@@ -123,6 +125,8 @@ fn run() -> Result<Value> {
             "storage-introspection" => foundation_storage::introspection(),
             "discovery" => foundation_discovery::verify(),
             "classification" => foundation_classification::verify(),
+            "client-sdk" => foundation_client_sdk::verify(),
+            "transport" => foundation_transport::verify(),
             "ci-report" => foundation_ci_report::verify(),
             "doctor" => foundation_doctor::verify(),
             "domain-workspace" => foundation_domain::verify(),
@@ -140,7 +144,7 @@ fn run() -> Result<Value> {
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
-            "storage-introspection|storage-engine|storage-projection|discovery|doctor|ci-report|classification|domain-workspace|",
+            "storage-introspection|storage-engine|storage-projection|discovery|doctor|ci-report|client-sdk|transport|classification|domain-workspace|",
             "lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),

@@ -5694,7 +5694,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-transport-contracts.mjs",
+          "gate": "crates/lekalo-core/tests/transport_http.rs",
           "note": "unsatisfied capability vectors"
         }
       ]

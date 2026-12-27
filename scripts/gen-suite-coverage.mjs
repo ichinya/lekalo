@@ -539,7 +539,7 @@ const testWitness = {
   "target.transport-failed": [["crates/lekalo-core/tests", "failed transport asserts the rule"]],
   "transaction.external-atomic": [["crates/lekalo-core/tests", "external atomicity asserts the rule"]],
   "transaction.export-limit": [["crates/lekalo-core/tests", "over-limit export asserts the rule"]],
-  "transport.capability-unsatisfied": [["scripts/test-transport-contracts.mjs", "unsatisfied capability vectors"]],
+  "transport.capability-unsatisfied": [["crates/lekalo-core/tests/transport_http.rs", "unsatisfied capability vectors"]],
   "transport.export-limit": [["crates/lekalo-core/tests", "over-limit export asserts the rule"]],
   "transport.param-invalid": [["crates/lekalo-core/tests", "invalid param asserts the rule"]],
   "transport.pagination-invalid": [["crates/lekalo-core/tests", "invalid pagination asserts the rule"]],
