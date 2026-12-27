@@ -259,7 +259,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- check
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- contracts
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- model
-          node scripts/test-model-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- model-contracts
           cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions -- --registry
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- lock
 

@@ -166,7 +166,7 @@ Run a grammar probe or validate a complete versioned project:
 
     cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- model --check-id planner.event.focus_changed
     cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- model --project tests/fixtures/model-v1/valid-planner
-    node scripts/test-model-contracts.mjs
+    cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- model-contracts
 
 The ID probe returns exit 0 and repeats the input as canonicalKey when valid.
 It returns exit 1 with semantic-id.* diagnostics when invalid. Complete model

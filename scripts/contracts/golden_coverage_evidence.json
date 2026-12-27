@@ -292,7 +292,7 @@
     "inspect.short-name-ambiguous": [["crates/lekalo-cli/tests", "ambiguous short name asserts the rule"]],
     "inspect.short-name-unknown": [["crates/lekalo-cli/tests", "unknown short name asserts the rule"]],
     "inspect.symbol-unknown": [["crates/lekalo-cli/src/main.rs", "unknown symbol asserts the rule"]],
-    "ir.duplicate-member": [["scripts/test-model-contracts.mjs", "duplicate member vectors"]],
+    "ir.duplicate-member": [["scripts/contracts/model_contract_privacy.rs", "duplicate member vectors"]],
     "init.adopt-ambiguous-root": [["crates/lekalo-core/tests", "ambiguous adopt root asserts the rule"]],
     "init.adopt-conflict": [["crates/lekalo-core/tests", "adopt conflict asserts the rule"]],
     "init.adopt-id-required": [["crates/lekalo-core/tests", "missing adopt id asserts the rule"]],

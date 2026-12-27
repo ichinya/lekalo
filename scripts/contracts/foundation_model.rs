@@ -5,29 +5,48 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const MANIFEST: &str = "scripts/model-fixture-manifest.json";
+pub(super) const MANIFEST: &str = "scripts/model-fixture-manifest.json";
 const VERSION: &str = "0.2.16";
 const SCHEMA: &str = "contracts/model.schema.v0.2.16.json";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct Manifest {
-    documents: BTreeMap<String, String>,
-    fixture_sets: Vec<FixtureSet>,
+pub(super) struct Manifest {
+    pub documents: BTreeMap<String, String>,
+    pub fixture_sets: Vec<FixtureSet>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct FixtureSet {
+pub(super) struct FixtureSet {
     version: String,
     schema: String,
-    fixtures: String,
-    schema_invalid: Vec<String>,
+    pub fixtures: String,
+    pub schema_invalid: Vec<String>,
     schema_valid: Vec<String>,
 }
 
+impl Manifest {
+    pub(super) fn read(bytes: &[u8]) -> Result<Self> {
+        let manifest: Self = serde_json::from_slice(bytes)?;
+        let mut seen = BTreeSet::new();
+        if manifest.fixture_sets.is_empty()
+            || manifest.documents.is_empty()
+            || !manifest.fixture_sets.iter().all(|set| {
+                set.version == VERSION
+                    && set.schema == SCHEMA
+                    && !set.fixtures.is_empty()
+                    && seen.insert(&set.fixtures)
+            })
+        {
+            return Err("invalid Model fixture manifest".into());
+        }
+        Ok(manifest)
+    }
+}
+
 impl FixtureSet {
-    fn check(&self, directories: &[String]) -> Result<()> {
+    pub(super) fn check(&self, directories: &[String]) -> Result<()> {
         let partition = |names: &[String], name: &str| {
             if names.is_empty() || names.iter().any(String::is_empty) {
                 return Err(format!(
@@ -60,7 +79,7 @@ impl FixtureSet {
     }
 }
 
-fn fixtures(path: &Path) -> Result<Vec<String>> {
+pub(super) fn fixtures(path: &Path) -> Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in path.read_dir()? {
         let entry = entry?;
@@ -77,7 +96,10 @@ fn fixtures(path: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
-fn documents(folder: &Path, definitions: &BTreeMap<String, String>) -> Result<Vec<PathBuf>> {
+pub(super) fn documents(
+    folder: &Path,
+    definitions: &BTreeMap<String, String>,
+) -> Result<Vec<PathBuf>> {
     fn walk(
         folder: &Path,
         definitions: &BTreeMap<String, String>,
@@ -103,7 +125,7 @@ fn documents(folder: &Path, definitions: &BTreeMap<String, String>) -> Result<Ve
     Ok(paths)
 }
 
-fn schemas(documents: &BTreeMap<String, String>) -> Result<Contracts> {
+pub(super) fn schemas(documents: &BTreeMap<String, String>) -> Result<Contracts> {
     let resource = SchemaResource::read(repository(), "model", "model.schema.v0.2.16.json", None)?;
     let references: Vec<_> = documents
         .iter()
@@ -123,19 +145,7 @@ fn schemas(documents: &BTreeMap<String, String>) -> Result<Contracts> {
 }
 
 pub fn verify() -> Result<Value> {
-    let manifest: Manifest = serde_json::from_slice(&fs::read(repository().join(MANIFEST))?)?;
-    let mut seen = BTreeSet::new();
-    if manifest.fixture_sets.is_empty()
-        || manifest.documents.is_empty()
-        || !manifest.fixture_sets.iter().all(|set| {
-            set.version == VERSION
-                && set.schema == SCHEMA
-                && !set.fixtures.is_empty()
-                && seen.insert(&set.fixtures)
-        })
-    {
-        return Err("invalid Model fixture manifest".into());
-    }
+    let manifest = Manifest::read(&fs::read(repository().join(MANIFEST))?)?;
     let schemas = schemas(&manifest.documents)?;
     let mut fixture_cases = 0;
     let mut document_cases = 0;
