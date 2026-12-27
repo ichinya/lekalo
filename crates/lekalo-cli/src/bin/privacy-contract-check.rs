@@ -1,4 +1,8 @@
 //! Maintainer command for on-disk privacy contract custody and decision replay.
+#[cfg(test)]
+#[path = "privacy_contract_check/coherence.rs"]
+mod coherence;
+
 use lekalo_core::privacy::{evaluate_decision, refs, FrozenRefs, TrustedContext};
 use lekalo_core::runtime::digest;
 use percent_encoding::percent_decode_str;

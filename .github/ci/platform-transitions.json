@@ -236,6 +236,10 @@
     ],
     "contracts": [
       {
+        "before": "          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-policy-matrices\n",
+        "after": "          node scripts/test-privacy-coherence.mjs\n          node scripts/test-privacy-decisions.mjs\n          node scripts/test-privacy-schema-parity.mjs\n          node scripts/test-privacy-review-regressions.mjs\n"
+      },
+      {
         "before": "          node scripts/test-privacy-decisions.mjs\n",
         "after": "          node scripts/test-privacy-decisions.mjs\n          node scripts/test-privacy-output-schema.mjs\n"
       },
@@ -281,6 +285,10 @@
       }
     ],
     "contracts-rust": [
+      {
+        "before": "        run: cargo build --workspace --locked\n      - name: Check privacy repository and provenance coherence\n        run: cargo test --locked -p lekalo-cli --bin privacy-contract-check privacy_coherence_matrix\n      # Protocol semantic vectors",
+        "after": "        run: cargo build --workspace --locked\n      # Protocol semantic vectors"
+      },
       {
         "before": "    name: Contracts Rust producer\n    needs: changes\n    if: needs.changes.outputs.contracts_rust == 'true'\n    runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"videos5-lekalo\"]') || 'ubuntu-latest' }}\n    env:\n",
         "after": "    name: Contracts Rust producer\n    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"videos5-lekalo\"]') || 'ubuntu-latest' }}\n    env:\n"

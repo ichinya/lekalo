@@ -160,6 +160,11 @@ grants adapters no new filesystem or network scope.
   optional decision input with the Rust evaluator.
 - `foundation-contract-gates privacy-checker` replays the original CLI
   cases and checks the published decision and startup-error schemas.
+- `foundation-contract-gates privacy-policy-matrices` replays the reviewed
+  disposition and regression inputs captured from the independent evaluator.
+  It validates the 100 schema-parity inputs with a separate schema engine.
+  The checker binary's coherence test exercises the repository and provenance
+  combinations against the original matrix results.
 - `scripts/test-privacy-*.mjs` — the contract corpus gates (Node).
 - `foundation-contract-gates privacy-evaluator-parity` compares the Rust
   evaluator with the recorded outcomes of the independent evaluator on

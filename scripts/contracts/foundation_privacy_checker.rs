@@ -37,6 +37,27 @@ struct Case {
     expected: Value,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PolicyMatrices {
+    format_version: u32,
+    effective_refs: Value,
+    base_changes: BTreeMap<String, Vec<Change>>,
+    decisions: Vec<Value>,
+    suites: BTreeMap<String, Vec<PolicyCase>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PolicyCase {
+    id: Option<String>,
+    base: String,
+    input_changes: Vec<Change>,
+    exit: i32,
+    expected: usize,
+    schema: Option<bool>,
+}
+
 struct Checker<'a> {
     root: &'a Path,
     binary: PathBuf,
@@ -115,15 +136,7 @@ fn replay_cli(checker: &Checker<'_>) -> Result<usize> {
     assert_eq!(oracle.format_version, 1);
     assert_eq!(oracle.cases.len(), 43);
     assert_eq!(checker.run(&[], 0, false)?, oracle.summary);
-    let allowed = checker.fixture("allowed.json")?[0]["decision"].clone();
-    let mut bases = BTreeMap::from([("allowed".to_owned(), allowed.clone())]);
-    for (name, changes) in oracle.base_changes {
-        let mut input = allowed.clone();
-        for change in changes {
-            change.apply(&mut input)?;
-        }
-        assert!(bases.insert(name, input).is_none());
-    }
+    let bases = bases(checker, oracle.base_changes)?;
     let mut identities = BTreeSet::new();
     for (index, case) in oracle.cases.into_iter().enumerate() {
         assert!(
@@ -175,6 +188,81 @@ fn replay_cli(checker: &Checker<'_>) -> Result<usize> {
         );
     }
     Ok(1 + identities.len() + cases.len())
+}
+
+fn bases(
+    checker: &Checker<'_>,
+    variants: BTreeMap<String, Vec<Change>>,
+) -> Result<BTreeMap<String, Value>> {
+    let allowed = checker.fixture("allowed.json")?[0]["decision"].clone();
+    let mut bases = BTreeMap::from([("allowed".to_owned(), allowed.clone())]);
+    for (name, changes) in variants {
+        let mut input = allowed.clone();
+        for change in changes {
+            change.apply(&mut input)?;
+        }
+        assert!(bases.insert(name, input).is_none());
+    }
+    Ok(bases)
+}
+
+pub fn verify_policy_matrices(root: &Path) -> Result<Value> {
+    let schemas = schema_names_at(
+        root,
+        &[("privacy-input", "privacy-export.schema.v0.3.2.json")],
+    )?;
+    let checker = Checker::new(root)?;
+    let mut matrices: PolicyMatrices =
+        serde_json::from_value(checker.fixture("policy-matrices.json")?)?;
+    assert_eq!(matrices.format_version, 1);
+    let bases = bases(&checker, matrices.base_changes)?;
+    for output in &mut matrices.decisions {
+        output["effectiveRefs"] = matrices.effective_refs.clone();
+    }
+    let mut tested = BTreeMap::new();
+    let mut outcomes = BTreeSet::new();
+    for (name, expected_count) in [
+        ("decisions", 102),
+        ("review-regressions", 97),
+        ("schema-parity", 100),
+    ] {
+        let cases = matrices
+            .suites
+            .remove(name)
+            .ok_or("missing privacy policy matrix")?;
+        assert_eq!(cases.len(), expected_count, "{name}");
+        for (index, case) in cases.into_iter().enumerate() {
+            let mut input = bases
+                .get(&case.base)
+                .ok_or("unknown privacy decision base")?
+                .clone();
+            for change in case.input_changes {
+                change.apply(&mut input)?;
+            }
+            let expected = matrices
+                .decisions
+                .get(case.expected)
+                .ok_or("unknown privacy policy outcome")?;
+            let actual = checker.decision(&format!("{name}-{index}.json"), &input, case.exit)?;
+            let id = case.id.unwrap_or_else(|| format!("{name}/{index}"));
+            assert_eq!(actual, *expected, "privacy policy {id}");
+            if name == "schema-parity" {
+                let expected_valid = case.schema.ok_or("missing privacy input schema verdict")?;
+                let validation = schemas.validate("privacy-input", &input);
+                assert_eq!(validation.is_ok(), expected_valid, "{id}: {validation:?}");
+                assert_eq!(
+                    case.exit != 1,
+                    expected_valid,
+                    "{id}: schema and evaluator disagree"
+                );
+            }
+            outcomes.insert(case.expected);
+        }
+        tested.insert(name, expected_count);
+    }
+    assert!(matrices.suites.is_empty());
+    assert_eq!(outcomes.len(), matrices.decisions.len());
+    Ok(json!({"ok":true,"suites":tested,"distinctOutcomes":outcomes.len()}))
 }
 
 fn nonconforming(schemas: &Contracts, output: &Value) {

@@ -106,6 +106,8 @@ jobs:
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - name: Build the checkout CLI for live contract probes
         run: cargo build --workspace --locked
+      - name: Check privacy repository and provenance coherence
+        run: cargo test --locked -p lekalo-cli --bin privacy-contract-check privacy_coherence_matrix
       # Protocol semantic vectors belong to core-lib in Build and test on all
       # three OSes. Do not compile that full unit-test executable again here.
       - name: Package the CLI with its checkout SHA and content digest
@@ -228,10 +230,7 @@ jobs:
           ./target/debug/privacy-contract-check
           node scripts/test-privacy-contracts.mjs
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-checker
-          node scripts/test-privacy-coherence.mjs
-          node scripts/test-privacy-decisions.mjs
-          node scripts/test-privacy-schema-parity.mjs
-          node scripts/test-privacy-review-regressions.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-policy-matrices
           node scripts/test-privacy-authorizing-evidence.mjs
           node scripts/test-privacy-authorization-subject.mjs
           cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance
