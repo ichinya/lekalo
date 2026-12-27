@@ -71,3 +71,7 @@ path = "perf_benchmark.rs"
 [[bin]]
 name = "ci-unix-compile"
 path = "unix_compile.rs"
+
+[[bin]]
+name = "ci-platform"
+path = "platform_ci.rs"

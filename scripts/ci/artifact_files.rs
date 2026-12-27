@@ -12,6 +12,7 @@ use std::{env, fmt};
 
 pub mod external_cache;
 pub mod fixture_process;
+pub mod workflow;
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const MAX_EXACT_WIRE_INTEGER: u64 = (1 << 53) - 1;

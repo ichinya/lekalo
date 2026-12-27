@@ -97,7 +97,7 @@ OS's `build-debug`; `native-execution` needs only `build-release`.
 
 The frozen [gate inventory](../.github/ci/platform-gates.json) retains the exact
 baseline arguments, env, conditions, budgets and artifact settings.
-`node scripts/check-ci-platform.mjs` checks that each gate has one owner and
+`cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform` checks that each gate has one owner and
 that event/fork, lane routing, `ci-gate`, unrelated jobs and release policies
 remain intact. Common setup steps use YAML anchors; each job still provisions
 its own directories.
@@ -137,8 +137,7 @@ guard tests locally with:
 
 ```sh
 cargo test --manifest-path scripts/ci/Cargo.toml --locked
-node --test scripts/ci-platform.test.mjs
-node scripts/check-ci-platform.mjs
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform
 ```
 
 Runtime artifacts contain the CLI and the pinned external service executables.

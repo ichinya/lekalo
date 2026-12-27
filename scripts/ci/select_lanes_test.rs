@@ -146,7 +146,7 @@ fn broad_areas_expand_to_all_lanes() {
         "Cargo.lock",
         "contracts/model.schema.v1.3.6.json",
         "external-tools.lock.json",
-        "scripts/check-ci-platform.mjs",
+        "scripts/ci/platform_ci.rs",
         "tests/fixtures/model/minimal/project.yaml",
         ".github/workflows/ci.yml",
         ".github/dependabot.yml",
