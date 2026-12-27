@@ -1,8 +1,10 @@
 //! Contract assertions against a provisioned CLI and an independent schema engine.
 use boon::{Compiler, Draft, SchemaIndex, Schemas, UrlLoader};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::error::Error;
+use std::fmt::Write as _;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -12,6 +14,23 @@ use tempfile::TempDir;
 use wait_timeout::ChildExt;
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
+pub const FIELD_VERTICAL: &str = "tests/fixtures/change/field-vertical";
+
+pub fn repository() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .expect("repository root")
+}
+
+pub fn sha256(bytes: impl AsRef<[u8]>) -> String {
+    let mut digest = String::with_capacity(71);
+    digest.push_str("sha256:");
+    for byte in Sha256::digest(bytes) {
+        write!(digest, "{byte:02x}").expect("write to string");
+    }
+    digest
+}
 
 struct Offline;
 
@@ -35,10 +54,10 @@ impl Contracts {
         let mut schemas = Schemas::new();
         let mut sources = Vec::new();
         for name in names {
-            let file = if *name == "legacy-model" {
-                "model.schema.v0.2.16.json".into()
-            } else {
-                format!("{name}.schema.v0.8.0.json")
+            let (file, fragment) = match *name {
+                "legacy-model" => ("model.schema.v0.2.16.json".into(), ""),
+                "effect" => ("effect-graph.schema.v0.8.0.json".into(), "#/$defs/effect"),
+                _ => (format!("{name}.schema.v0.8.0.json"), ""),
             };
             let schema: Value =
                 serde_json::from_slice(&fs::read(root.join("contracts").join(&file))?)?;
@@ -47,7 +66,7 @@ impl Contracts {
                 .ok_or_else(|| format!("{file}: missing schema ID"))?
                 .to_owned();
             compiler.add_resource(&uri, schema)?;
-            sources.push((name.to_string(), uri));
+            sources.push((name.to_string(), uri + fragment));
         }
         let mut indices = BTreeMap::new();
         for (name, uri) in sources {
@@ -115,10 +134,11 @@ fn capture_pipe(reader: impl Read) -> io::Result<Vec<u8>> {
 
 impl Project {
     pub fn field_vertical(names: &[&str], no_cache: bool) -> Result<Self> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .ancestors()
-            .nth(2)
-            .expect("repository root");
+        Self::fixture(FIELD_VERTICAL, names, no_cache)
+    }
+
+    pub fn fixture(fixture: &str, names: &[&str], no_cache: bool) -> Result<Self> {
+        let root = repository();
         let binary = match env::var_os("LEKALO_BIN") {
             Some(binary) => std::path::absolute(binary)?,
             None => root
@@ -129,10 +149,7 @@ impl Project {
             return Err(format!("Build the checkout CLI first: {}", binary.display()).into());
         }
         let home = tempfile::tempdir()?;
-        copy_source(
-            &root.join("tests/fixtures/change/field-vertical"),
-            home.path(),
-        )?;
+        copy_source(&root.join(fixture), home.path())?;
         Ok(Self {
             home,
             binary,
@@ -144,6 +161,13 @@ impl Project {
 
     pub fn path(&self, relative: &str) -> PathBuf {
         self.home.path().join(relative)
+    }
+
+    pub fn copy_fixture(&self, source: &str, destination: &str) -> Result<()> {
+        let destination = self.path(destination);
+        fs::create_dir_all(&destination)?;
+        copy_source(&repository().join(source), &destination)?;
+        Ok(())
     }
 
     pub fn read(&self, path: &str) -> io::Result<String> {
@@ -160,14 +184,36 @@ impl Project {
     }
 
     pub fn promote_with_crlf(&self, paths: &[&str]) -> Result<()> {
+        self.promote(paths, true)
+    }
+
+    pub fn promote(&self, paths: &[&str], crlf: bool) -> Result<()> {
         for path in paths {
             let source = self.read(path)?.replace("0.2.16", "0.8.0");
-            self.write(path, source.replace("\r\n", "\n").replace('\n', "\r\n"))?;
+            let source = if crlf {
+                source.replace("\r\n", "\n").replace('\n', "\r\n")
+            } else {
+                source
+            };
+            self.write(path, source)?;
         }
         Ok(())
     }
 
     pub fn run(&mut self, args: &[&str], expected: i32) -> Result<Value> {
+        self.run_at("", args, expected)
+    }
+
+    pub fn run_at(&mut self, path: &str, args: &[&str], expected: i32) -> Result<Value> {
+        Ok(self.run_wire(path, args, expected)?.1)
+    }
+
+    pub fn run_wire(
+        &mut self,
+        path: &str,
+        args: &[&str],
+        expected: i32,
+    ) -> Result<(String, Value)> {
         self.calls += 1;
         let mut command = Command::new(&self.binary);
         command.args(args).args(["--project", "."]);
@@ -176,7 +222,7 @@ impl Project {
         }
         command
             .arg("--json")
-            .current_dir(self.home.path())
+            .current_dir(self.path(path))
             .env("LEKALO_PROJECT", "");
         let mut child = command
             .stdin(Stdio::null())
@@ -234,14 +280,18 @@ impl Project {
             };
             self.contracts.validate(schema, &doc)?;
         }
-        Ok(doc)
+        Ok((String::from_utf8(primary.to_vec())?, doc))
     }
 
     pub fn request(&mut self, operations: Value, flags: &[&str], expected: i32) -> Result<Value> {
         let doc =
             json!({"schemaVersion": "lekalo/change-request/v0.8.0", "operations": operations});
         self.contracts.validate("change-request", &doc)?;
-        self.write_json("request.json", &doc)?;
+        self.send_request(&doc, flags, expected)
+    }
+
+    pub fn send_request(&mut self, doc: &Value, flags: &[&str], expected: i32) -> Result<Value> {
+        self.write_json("request.json", doc)?;
         let mut args = vec!["change", "request", "--request", "request.json"];
         args.extend_from_slice(flags);
         self.run(&args, expected)

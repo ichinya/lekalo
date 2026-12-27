@@ -45,7 +45,8 @@ Run it with `node --test scripts/privacy-runtime-helpers.test.mjs`.
 The [Rust Change contract gates](contracts/change.rs) drive the provisioned CLI
 through planning, application, replay and refusal cases. Boon validates checked-in
 schemas independently of the CLI. Run a gate against the debug artifact or set
-`LEKALO_BIN` to an absolute executable path.
+`LEKALO_BIN` to an absolute executable path. The `bindings` gate uses the
+pinned TypeScript sources installed by the external fixture provisioner.
 
 ```sh
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- defaults

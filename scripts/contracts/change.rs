@@ -1,8 +1,14 @@
+mod change_bindings;
 mod change_command_results;
 mod change_defaults;
+mod change_emissions;
 mod change_enum_wire;
+mod change_errors;
 mod change_extended;
+mod change_query_inputs;
+mod change_symbols;
 mod harness;
+mod query_input_bindings;
 
 use harness::Result;
 use serde_json::Value;
@@ -21,6 +27,14 @@ const DECLARATIONS: &[&str] = &[
     "lekalo/modules/tasks/entities.yaml",
 ];
 const ENTITIES: &str = "lekalo/modules/tasks/entities.yaml";
+const CHANGE_WIRE: &[&str] = &["change-request", "change-plan", "change-receipt"];
+const CHANGE_HISTORY_WIRE: &[&str] = &[
+    "change-request",
+    "change-plan",
+    "change-receipt",
+    "change-history",
+];
+const HISTORY: &str = "lekalo/change-history.json";
 
 fn run() -> Result<Value> {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -30,9 +44,15 @@ fn run() -> Result<Value> {
             "defaults" => change_defaults::run(),
             "enum-wire" => change_enum_wire::run(),
             "command-results" => change_command_results::run(),
+            "bindings" => change_bindings::run(),
+            "errors" => change_errors::run(),
+            "symbols" => change_symbols::run(),
+            "query-inputs" => change_query_inputs::run(),
+            "emissions" => change_emissions::run(),
+            "query-input-bindings" => query_input_bindings::run(),
             _ => Err(format!("Unknown Change contract gate: {gate}").into()),
         },
-        _ => Err("Usage: change-contract-gates extended|defaults|enum-wire|command-results".into()),
+        _ => Err("Usage: change-contract-gates <extended|defaults|enum-wire|command-results|bindings|errors|symbols|query-inputs|emissions|query-input-bindings>".into()),
     }
 }
 
