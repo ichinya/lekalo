@@ -38,6 +38,8 @@ mod foundation_run_history;
 mod foundation_run_history_cli;
 mod foundation_scenario;
 mod foundation_search;
+mod foundation_search_bench;
+mod foundation_search_scoring;
 mod foundation_semantic_diff;
 mod foundation_storage;
 mod foundation_storage_binding;
@@ -142,6 +144,7 @@ fn run() -> Result<Value> {
             "semantic-diff" => foundation_semantic_diff::verify(),
             "scenario" => foundation_scenario::verify(),
             "search-contracts" => foundation_search::verify(&env::current_dir()?),
+            "search-benchmark" => foundation_search_bench::verify(&env::current_dir()?),
             "storage-mysql-binding" => foundation_storage_binding::verify(&env::current_dir()?),
             "storage-engine" => foundation_storage::engine(),
             "storage-projection" => foundation_storage::projection(),
@@ -176,7 +179,7 @@ fn run() -> Result<Value> {
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|client-sdk|transport|classification|classification-cli|domain-workspace|",
-            "search-contracts|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
+            "search-contracts|search-benchmark|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),
     }

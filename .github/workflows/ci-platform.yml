@@ -375,7 +375,7 @@ jobs:
         run: |
           set -euo pipefail
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-search-cli.mjs
-          node scripts/bench-search.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- search-benchmark
       - name: Run the semantic change contract and live CLI gates (issue #73)
         env:
           LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules

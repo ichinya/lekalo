@@ -188,8 +188,11 @@ The contract gate checks the search schemas, registry, and recorded evidence.
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- search-contracts
 ```
 
-The live CLI and benchmark gates run through `scripts/test-search-cli.mjs`
-and `scripts/bench-search.mjs`.
-The benchmark gate records the reproducible `rg` comparison with
-pre-authored answer sets; its timings are local-run distributions,
-never universal claims.
+The live CLI gate runs through `scripts/test-search-cli.mjs`. The benchmark
+compares against `rg` using pre-authored answer sets and reports local timing
+distributions for both tools. Run it with the built CLI, pinned Taskhub fixture
+and discovery service, and `rg` on `PATH`.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- search-benchmark
+```

@@ -252,6 +252,11 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
     .replace('run: |\n          set -euo pipefail\n          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-run-history-cli.mjs',`run: ${command}`);
   }
+  if(gate.id==='build-test-037'){
+   const command=`${foundationContracts} search-benchmark`;
+   assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+   expected=expected.replace('node scripts/bench-search.mjs',command);
+  }
   if(gate.id==='build-test-045'){
    const command=`${foundationContracts} provider --require-binary`;
    assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);

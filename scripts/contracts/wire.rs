@@ -50,6 +50,22 @@ pub fn checkout_binary() -> Result<PathBuf> {
     })
 }
 
+pub fn physical_project_path(path: &Path) -> Result<PathBuf> {
+    let path = fs::canonicalize(path)?;
+    #[cfg(windows)]
+    {
+        // Resolve 8.3 temporary-directory aliases and use ordinary drive spelling.
+        if let Some(drive_path) = path
+            .to_str()
+            .and_then(|path| path.strip_prefix(r"\\?\"))
+            .filter(|path| path.as_bytes().get(1) == Some(&b':'))
+        {
+            return Ok(PathBuf::from(drive_path));
+        }
+    }
+    Ok(path)
+}
+
 pub struct SchemaResource<'a> {
     pub name: &'a str,
     pub uri: String,

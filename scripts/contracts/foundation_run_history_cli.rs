@@ -1,7 +1,9 @@
 use crate::{foundation_run_history::RECORD, schema_names};
-use lekalo_contract_gates::{capture, capture_with_input, check_status, checkout_binary, Result};
+use lekalo_contract_gates::{
+    capture, capture_with_input, check_status, checkout_binary, physical_project_path, Result,
+};
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Duration;
 use std::{env, fs};
@@ -58,22 +60,6 @@ fn observation() -> Value {
         "status": {"outcome": "pass", "coverageState": "complete"},
         "dataSensitivity": "internal",
     })
-}
-
-fn physical_project(path: &Path) -> Result<PathBuf> {
-    let path = fs::canonicalize(path)?;
-    #[cfg(windows)]
-    {
-        // Resolve an 8.3 temporary-directory alias and use the ordinary drive spelling.
-        if let Some(drive_path) = path
-            .to_str()
-            .and_then(|path| path.strip_prefix(r"\\?\"))
-            .filter(|path| path.as_bytes().get(1) == Some(&b':'))
-        {
-            return Ok(PathBuf::from(drive_path));
-        }
-    }
-    Ok(path)
 }
 
 struct Offline<'a> {
@@ -253,7 +239,7 @@ pub(super) fn verify() -> Result<Value> {
     let temp = tempfile::Builder::new()
         .prefix("lekalo-history-cli-")
         .tempdir()?;
-    let project = physical_project(temp.path())?;
+    let project = physical_project_path(temp.path())?;
     let offline = Offline {
         binary: &binary,
         project: &project,
