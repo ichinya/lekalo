@@ -35,7 +35,7 @@ rmSync(sandboxBase, { recursive: true, force: true });
 mkdirSync(sandboxBase, { recursive: true });
 const project = join(sandboxBase, "proj");
 cpSync(join(root, FIXTURE), project, { recursive: true });
-const scanner = join(root, S, "scanner/adoption-scanner.mjs");
+const scanner = join(root, "target/test-fixtures/debug", process.platform === "win32" ? "typescript-scan-adapter.exe" : "typescript-scan-adapter");
 const spec = join(root, S, "verification/verification-spec.json");
 
 // The canonical JSON + digest recipes (independently implemented, the
@@ -92,7 +92,7 @@ const patchDocument = (symbol, files) => {
 // ---------------------------------------------------------------------------
 // Bootstrap: scan, module analysis, and the second canonical feature.
 // ---------------------------------------------------------------------------
-if (run(["--json", "scan", "--target", "node-typescript", "--profile", "default", "--project", ".", "node", scanner]).status !== 0) {
+if (run(["--json", "scan", "--target", "node-typescript", "--profile", "default", "--project", ".", scanner, "--scan-mjs"]).status !== 0) {
   fail("scan");
 }
 const analysisPath = save("analysis-module.json", run([
@@ -402,7 +402,7 @@ const unusedContent = `// Synthetic out-of-evidence module the hybrid gate delet
 export const UNUSED_MARKER = true;
 `;
 writeFileSync(join(project, "src/unused.mjs"), unusedContent);
-if (run(["--json", "scan", "--target", "node-typescript", "--profile", "default", "--project", ".", "node", scanner]).status !== 0) {
+if (run(["--json", "scan", "--target", "node-typescript", "--profile", "default", "--project", ".", scanner, "--scan-mjs"]).status !== 0) {
   fail("rescan");
 }
 const unusedPatch = patchDocument("taskboard.complete_task", [

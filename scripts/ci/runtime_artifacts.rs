@@ -23,6 +23,7 @@ const FIXTURES: &[&str] = &[
     "watch-selective-adapter",
     "watch-cli-probe",
     "orchestration-adapter",
+    "typescript-scan-adapter",
 ];
 
 #[derive(Clone, Serialize)]

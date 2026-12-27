@@ -361,7 +361,7 @@ fn validate_producer(job: &Job, profile: &str) -> Result<()> {
     let target = "--target-dir target/test-fixtures --locked";
     let fixture_command=[
         format!("cargo test --manifest-path {manifest} --bin watch-cli-probe {target}"),
-        format!("cargo build --manifest-path {manifest} --bin watch-adapter --bin watch-selective-adapter --bin orchestration-adapter {target}"),
+        format!("cargo build --manifest-path {manifest} --bin watch-adapter --bin watch-selective-adapter --bin orchestration-adapter --bin typescript-scan-adapter {target}"),
         format!("cargo build --manifest-path {manifest} --bin watch-cli-probe --features watch-contract-probes {target}"),
     ].join("\n");
     let fixtures = job

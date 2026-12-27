@@ -73,7 +73,7 @@ jobs:
       - name: Build native test fixtures
         run: |
           cargo test --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --target-dir target/test-fixtures --locked
-          cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin orchestration-adapter --target-dir target/test-fixtures --locked
+          cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin orchestration-adapter --bin typescript-scan-adapter --target-dir target/test-fixtures --locked
           cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --features watch-contract-probes --target-dir target/test-fixtures --locked
       - name: Verify native CI helpers on the platform runner
         run: cargo test --manifest-path scripts/ci/Cargo.toml --locked
@@ -427,13 +427,11 @@ jobs:
         # freshness, executed provenance joins, recovery deferral), and
         # the tutorial replay (the documented walkthrough runs
         # verbatim). All need the binary built above.
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         timeout-minutes: 20
         run: |
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- discovery-schema --check
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- discovery
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-adoption-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- adoption-gate --check
           node scripts/test-adoption-refactor.mjs
           node scripts/test-adoption-hybrid.mjs
           node scripts/test-adoption-tutorial.mjs

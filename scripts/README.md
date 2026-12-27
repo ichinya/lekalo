@@ -2,7 +2,7 @@
 
 Platform CI uses [the Rust runtime handoff](ci/runtime_artifacts.rs) to package
 and verify the debug/release CLI files, the watch test adapters and driver,
-and the orchestration adapter on Linux, Windows and macOS. Its manifest binds source/run/producer attempt,
+and the orchestration and TypeScript scan adapters on Linux, Windows and macOS. Its manifest binds source/run/producer attempt,
 OS/architecture/runner label/hosted `ImageOS` family/profile and every file's
 size and SHA-256. Verification
 rejects unknown files, unsafe paths, symlinks and missing or mismatched data
@@ -14,7 +14,7 @@ debug CLI and run the checks from the repository root.
 
 ```sh
 cargo build -p lekalo-cli --bin lekalo --locked
-cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin orchestration-adapter --target-dir target/test-fixtures --locked
+cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin orchestration-adapter --bin typescript-scan-adapter --target-dir target/test-fixtures --locked
 cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --features watch-contract-probes --target-dir target/test-fixtures --locked
 ./target/test-fixtures/debug/watch-cli-probe platform
 ./target/test-fixtures/debug/watch-cli-probe boundaries
@@ -71,6 +71,8 @@ Seal the two independently authored mapping examples with
 Verify the ten Adoption schemas with
 `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- adoption --check`.
 The same command with `--write` publishes the reviewed shapes in [the Adoption schema declarations](contracts/adoption_schema_shapes.json).
+Run `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- adoption-gate --check`
+to check the registry and exercise Adoption against the built CLI and scanner.
 
 Scripts here are maintained repository tools. Use [contributing](../docs/contributing.md) for setup and check selection. This page inventories script roles. A fixture writer may be required even when CI invokes only its verifier.
 

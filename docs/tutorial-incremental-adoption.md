@@ -6,6 +6,8 @@ This tutorial walks one existing project from a read-only analysis through one s
 
 Working copy: the fixture staged into `.adoption-tutorial/app` (all commands run from `.adoption-tutorial/` with `--project app`, so the derived documents land beside the project, never inside the tree a verified plan pins).
 
+Build the scanner first with `cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin typescript-scan-adapter --target-dir target/test-fixtures --locked`.
+
 On Windows the replay gate needs native Git Bash. If `bash` on `PATH` selects
 the WSL launcher, set `LEKALO_TUTORIAL_BASH` to the Git Bash executable before
 running `node scripts/test-adoption-tutorial.mjs`; script paths use forward
@@ -20,7 +22,9 @@ cp -r tests/fixtures/adoption/app .adoption-tutorial/app
 cp tests/fixtures/adoption/verification/verification-spec.json .adoption-tutorial/verification-spec.json
 cp tests/fixtures/adoption/refactor/candidate-patch.json .adoption-tutorial/candidate-patch.json
 cp tests/fixtures/adoption/contracts/declaration.json .adoption-tutorial/declaration-legacy.json
-cp tests/fixtures/adoption/scanner/adoption-scanner.mjs .adoption-tutorial/adoption-scanner.mjs
+scanner=target/test-fixtures/debug/typescript-scan-adapter
+if [ -f "$scanner.exe" ]; then scanner="$scanner.exe"; fi
+cp "$scanner" .adoption-tutorial/
 cd .adoption-tutorial
 ```
 
@@ -29,7 +33,9 @@ cd .adoption-tutorial
 Every adoption command accepts `--project DIR` and honors it; the analysis is a derived proposal and never writes.
 
 ```sh
-lekalo --json scan --target node-typescript --profile default --project app node adoption-scanner.mjs > scan.json
+scanner=./typescript-scan-adapter
+if [ -f "$scanner.exe" ]; then scanner="$scanner.exe"; fi
+lekalo --json scan --target node-typescript --profile default --project app "$scanner" --scan-mjs > scan.json
 lekalo --no-cache --json adoption analyze --use-case complete_case --target node-typescript --profile default --project app > analysis.json
 ```
 

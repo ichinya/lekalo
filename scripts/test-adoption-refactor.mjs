@@ -65,8 +65,8 @@ writeFileSync(
 
 // Bootstrap: scan, analysis, and the selective confirmation of the
 // reviewed definition (the prerequisite reviewed semantics).
-const scanner = join(root, "tests/fixtures/adoption/scanner/adoption-scanner.mjs");
-if (run(["--json", "scan", "--target", "node-typescript", "--profile", "default", "--project", ".", "node", scanner]).status !== 0) {
+const scanner = join(root, "target/test-fixtures/debug", process.platform === "win32" ? "typescript-scan-adapter.exe" : "typescript-scan-adapter");
+if (run(["--json", "scan", "--target", "node-typescript", "--profile", "default", "--project", ".", scanner, "--scan-mjs"]).status !== 0) {
   fail("scan");
 }
 const analysisPath = save("analysis.json", run([

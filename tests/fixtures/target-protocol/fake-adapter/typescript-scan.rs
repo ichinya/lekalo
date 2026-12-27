@@ -1,4 +1,4 @@
-//! Test adapter for the closed set of TypeScript exports used in binding fixtures.
+//! Test adapter for the exports used in the binding and adoption fixtures.
 use lekalo_fake_adapter::request_bytes;
 use regex::Regex;
 use serde::Serialize;
@@ -53,7 +53,7 @@ fn read_source(path: &Path) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn source_paths(directory: &Path, relative: &str, paths: &mut Vec<String>) {
+fn source_paths(directory: &Path, relative: &str, suffix: &str, paths: &mut Vec<String>) {
     if !fs::symlink_metadata(directory).is_ok_and(|metadata| metadata.is_dir()) {
         return;
     }
@@ -77,14 +77,14 @@ fn source_paths(directory: &Path, relative: &str, paths: &mut Vec<String>) {
         };
         let path = format!("{relative}/{name}");
         if kind.is_dir() {
-            source_paths(&entry.path(), &path, paths);
-        } else if kind.is_file() && name.ends_with(".ts") {
+            source_paths(&entry.path(), &path, suffix, paths);
+        } else if kind.is_file() && name.ends_with(suffix) {
             paths.push(path);
         }
     }
 }
 
-fn scan() -> Result<Value, &'static str> {
+fn scan(suffix: &str) -> Result<Value, &'static str> {
     let package = read_source(Path::new("package.json"))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
@@ -96,7 +96,7 @@ fn scan() -> Result<Value, &'static str> {
         .ok_or("package.json name is missing or not a module id")?;
 
     let mut files = Vec::new();
-    source_paths(Path::new("src"), "src", &mut files);
+    source_paths(Path::new("src"), "src", suffix, &mut files);
     let bytes: BTreeMap<_, _> = files
         .iter()
         .filter_map(|path| {
@@ -121,7 +121,7 @@ fn scan() -> Result<Value, &'static str> {
         let Some(source) = bytes.get(path.as_str()) else {
             continue;
         };
-        let test_path = format!("{}.test.ts", path.strip_suffix(".ts").unwrap());
+        let test_path = format!("{}.test{suffix}", path.strip_suffix(suffix).unwrap());
         let test_text = bytes
             .get(test_path.as_str())
             .map(|file| String::from_utf8_lossy(file));
@@ -159,6 +159,11 @@ fn scan() -> Result<Value, &'static str> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let request: Value = serde_json::from_slice(&request_bytes()?)?;
+    let suffix = if std::env::args_os().skip(1).any(|arg| arg == "--scan-mjs") {
+        ".mjs"
+    } else {
+        ".ts"
+    };
     let adapter = json!({
         "id": "lekalo-target-node-typescript",
         "version": VERSION,
@@ -186,7 +191,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 });
                 Ok(())
             }
-            Some("scan") => scan()
+            Some("scan") => scan(suffix)
                 .map(|result| reply["result"] = result)
                 .map_err(|message| ("scan-project-id", message)),
             _ => Err(("operation", "unsupported operation")),

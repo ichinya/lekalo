@@ -1,3 +1,4 @@
+mod adoption_gate;
 mod adoption_schemas;
 mod ai_lint_evidence_gate;
 mod ai_lint_fixture;
@@ -182,6 +183,7 @@ fn run() -> Result<Option<Value>> {
         _ => return Err(format!("Unknown schema mode: {mode}").into()),
     };
     match family.as_str() {
+        "adoption-gate" if check => return adoption_gate::verify(&std::env::current_dir()?).map(Some),
         "adoption" => {
             let report = adoption_schemas::generate(&std::env::current_dir()?, check)?;
             if check {
