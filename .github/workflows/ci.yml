@@ -49,18 +49,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
       - name: Verify lane-selection policy tests
-        run: node --test scripts/ci-select-lanes.test.mjs
+        run: cargo test --manifest-path scripts/ci/Cargo.toml --locked
       - name: Compute affected areas and CI lanes
         id: select
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           GITHUB_REF: ${{ github.ref }}
-        run: node scripts/ci-select-lanes.mjs --github-output "$GITHUB_OUTPUT"
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked -- --github-output "$GITHUB_OUTPUT"
 
   release-version:
     name: Release tag and Cargo version parity
@@ -428,12 +425,9 @@ jobs:
     runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
       - name: Verify every selected lane passed and no lane failed or was cancelled
         env:
           GITHUB_REF: ${{ github.ref }}
           NEEDS_JSON: ${{ toJSON(needs) }}
-        run: node scripts/ci-select-lanes.mjs --verify-gate
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked -- --verify-gate

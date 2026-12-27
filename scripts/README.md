@@ -22,12 +22,13 @@ cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.to
 [check-ci-platform.mjs](check-ci-platform.mjs) checks the reusable job graph,
 runtime handoff, path-filter lane routing, `ci-gate` aggregator, original gate
 inventory and unchanged event/release policies.
-[ci-select-lanes.mjs](ci-select-lanes.mjs) computes affected areas on pull
+[The Rust lane selector](ci/select_lanes.rs) computes affected areas on pull
 requests (fail-closed to a full run for unclassified paths or non-PR events)
 and verifies every selected lane in `ci-gate`.
 [lib/ci-workflow.mjs](lib/ci-workflow.mjs) reads the repository's strict block
 layout and complete setup-step aliases; actionlint validates the YAML itself.
-Run `node --test scripts/ci-runtime-artifacts.test.mjs scripts/ci-platform.test.mjs scripts/ci-select-lanes.test.mjs`
+Run `cargo test --manifest-path scripts/ci/Cargo.toml --locked` for the lane policy.
+Run `node --test scripts/ci-runtime-artifacts.test.mjs scripts/ci-platform.test.mjs`
 for the handoff, lane-selection and negative graph controls. See the [contributor guide](../docs/contributing.md#platform-ci-lanes)
 for owners, prerequisites, cache separation and rerun procedure. The separate
 Linux/x64 Contracts helper keeps its existing ABI and artifact contract.

@@ -104,7 +104,7 @@ its own directories.
 
 ### Pull request path filters and CI gate
 
-On pull requests, the `changes` job runs [ci-select-lanes.mjs](../scripts/ci-select-lanes.mjs)
+On pull requests, the `changes` job runs the [Rust lane selector](../scripts/ci/select_lanes.rs)
 over `git diff --name-only -z --no-renames HEAD^1 HEAD` (against the synthetic
 merge commit fetched with `fetch-depth: 2`) and enables only the affected lanes.
 Filtering is disabled on pushes to `main`, release tags (`refs/tags/v*`), and
@@ -129,14 +129,15 @@ their satellite repositories; root npm Dependabot PRs (`package.json`,
 
 The final `CI gate` (`ci-gate`) job depends on every other job in
 [ci.yml](../.github/workflows/ci.yml) with `if: always()` and invokes
-`node scripts/ci-select-lanes.mjs --verify-gate`. It serves as the single
+`cargo run --manifest-path scripts/ci/Cargo.toml --locked -- --verify-gate`. It serves as the single
 required status check for branch protection: unselected lanes ending as
 `skipped` pass, while any `failure`, `cancelled` job, failed `changes` step,
 or selected lane ending as `skipped` fails the gate. Verify the matrix and
 guard tests locally with:
 
 ```sh
-node --test scripts/ci-select-lanes.test.mjs scripts/ci-platform.test.mjs
+cargo test --manifest-path scripts/ci/Cargo.toml --locked
+node --test scripts/ci-platform.test.mjs
 node scripts/check-ci-platform.mjs
 ```
 

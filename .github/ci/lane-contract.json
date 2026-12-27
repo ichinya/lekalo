@@ -1,0 +1,26 @@
+{
+  "lanes": [
+    "full",
+    "rust_checks",
+    "contracts_rust",
+    "contracts",
+    "runtime_packages",
+    "platform",
+    "run_cli_core",
+    "run_docs",
+    "run_mcp",
+    "run_rust",
+    "run_native_execution"
+  ],
+  "jobs": [
+    "changes",
+    "release-version",
+    "contracts-rust",
+    "contracts",
+    "fmt",
+    "clippy",
+    "msrv",
+    "platform",
+    "runtime-packages"
+  ]
+}
