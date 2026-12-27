@@ -12,6 +12,7 @@ default-run = "ci-select-lanes"
 path = "artifact_files.rs"
 
 [dependencies]
+jiff = { version = "0.2", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
@@ -58,3 +59,7 @@ path = "external_tool.rs"
 [[bin]]
 name = "materialize-reference-project"
 path = "reference_export.rs"
+
+[[bin]]
+name = "ci-perf-report"
+path = "perf_report.rs"

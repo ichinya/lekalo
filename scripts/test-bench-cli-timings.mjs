@@ -12,10 +12,6 @@ import {
   stageProjectTemplate,
   summarizeNumbers,
 } from './bench-cli-timings.mjs';
-import {
-  buildCombinedReport,
-  renderCombinedMarkdown,
-} from './perf-baseline-report.mjs';
 
 test('summarizeNumbers computes exact median, mean, min, p95, max', () => {
   const stats = summarizeNumbers([50, 10, 30, 20, 40]);
@@ -74,82 +70,26 @@ test('stageProjectTemplate stages small and medium fixtures cleanly without .lek
   }
 });
 
-test('buildCombinedReport aggregates 3 OSes, computes main deltas, and ranks top phases', () => {
-  const makeOsReport = (osLabel, scale, sha) => {
-    const results = [
-      {
-        project: 'large',
-        command: 'validate',
-        mode: 'cold',
-        iterations: 3,
-        wall_ms: { median: 100 * scale },
-        cli_total_ms: { median: 90 * scale },
-        startup_overhead_ms: 10 * scale,
-        unaccounted_ms: 2 * scale,
-        phases: [
-          { phase: 'parse.yaml', calls: 141, self_ms: 50 * scale, total_ms: 50 * scale, pct_self: 55.56, pct_total: 55.56 },
-          { phase: 'ir.compile', calls: 1, self_ms: 25 * scale, total_ms: 25 * scale, pct_self: 27.78, pct_total: 27.78 },
-          { phase: 'fs.read_files', calls: 1, self_ms: 13 * scale, total_ms: 13 * scale, pct_self: 14.44, pct_total: 14.44 },
-        ],
-        top_phases: [
-          { phase: 'parse.yaml', calls: 141, self_ms: 50 * scale, total_ms: 50 * scale, pct_self: 55.56, pct_total: 55.56 },
-        ],
-      },
-      {
-        project: 'large',
-        command: 'scan',
-        mode: 'cold',
-        iterations: 3,
-        wall_ms: { median: 300 * scale },
-        cli_total_ms: { median: 290 * scale },
-        startup_overhead_ms: 10 * scale,
-        unaccounted_ms: 5 * scale,
-        phases: [
-          { phase: 'scan.adapter_exchange', calls: 2, self_ms: 220 * scale, total_ms: 220 * scale, pct_self: 75.86, pct_total: 75.86 },
-          { phase: 'parse.yaml', calls: 141, self_ms: 50 * scale, total_ms: 50 * scale, pct_self: 17.24, pct_total: 17.24 },
-        ],
-        top_phases: [
-          { phase: 'scan.adapter_exchange', calls: 2, self_ms: 220 * scale, total_ms: 220 * scale, pct_self: 75.86, pct_total: 75.86 },
-        ],
-      },
-    ];
-    return {
-      schema: 'lekalo.perf-baseline/v1',
-      git_sha: sha,
-      environment: { os_label: osLabel, platform: osLabel, arch: 'x64', cpu_count: 4 },
-      invariance_verified: true,
-      projects: [{ id: 'large', source: 'synthetic:20m-141f', yamlFiles: 141, yamlBytes: 180000, symbol: 'mod_10.item' }],
-      results,
-      global_top_phases: computeGlobalTopPhases(results, 5),
-    };
-  };
-
-  const current = new Map([
-    ['windows-latest', makeOsReport('windows-latest', 2.0, 'head111')],
-    ['ubuntu-26.04', makeOsReport('ubuntu-26.04', 1.0, 'head111')],
-    ['macos-latest', makeOsReport('macos-latest', 1.2, 'head111')],
-  ]);
-  const baseline = new Map([
-    ['ubuntu-26.04', makeOsReport('ubuntu-26.04', 1.25, 'main000')],
-    ['macos-latest', makeOsReport('macos-latest', 1.2, 'main000')],
-    ['windows-latest', makeOsReport('windows-latest', 2.0, 'main000')],
-  ]);
-
-  const combined = buildCombinedReport(current, baseline);
-  assert.deepEqual(combined.os_labels, ['ubuntu-26.04', 'macos-latest', 'windows-latest']);
-  assert.equal(combined.baseline_git_sha, 'main000');
-
-  const validateRow = combined.matrix.find((row) => row.command === 'validate');
-  assert.equal(validateRow.cells['ubuntu-26.04'].wall_vs_main.delta_pct, -20);
-  assert.equal(combined.top_phases_all_commands[0].phase, 'scan.adapter_exchange');
-  assert.equal(combined.top_phases_core_commands[0].phase, 'parse.yaml');
-
-  const singleMd = renderSingleOsMarkdown(current.get('ubuntu-26.04'));
-  assert.match(singleMd, /Lekalo CLI Performance Baseline \(ubuntu-26\.04\)/);
-
-  const md = renderCombinedMarkdown(combined);
-  assert.match(md, /Command × Project × OS Matrix/);
-  assert.match(md, /-20\.0%/);
-  assert.match(md, /`scan\.adapter_exchange`/);
-  assert.match(md, /`parse\.yaml`/);
+test('renderSingleOsMarkdown displays the runner and ranked phases', () => {
+  const results = [{
+    project: 'large',
+    command: 'validate',
+    mode: 'cold',
+    wall_ms: { median: 100 },
+    cli_total_ms: { median: 90 },
+    startup_overhead_ms: 10,
+    phases: [{ phase: 'parse.yaml', self_ms: 50, pct_self: 55.56 }],
+    top_phases: [{ phase: 'parse.yaml', self_ms: 50, pct_self: 55.56 }],
+  }];
+  const output = renderSingleOsMarkdown({
+    schema: 'lekalo.perf-baseline/v1',
+    git_sha: 'head111',
+    environment: { os_label: 'ubuntu-26.04', platform: 'linux', arch: 'x64', cpu_count: 4 },
+    invariance_verified: true,
+    projects: [],
+    results,
+    global_top_phases: computeGlobalTopPhases(results, 5),
+  });
+  assert.match(output, /Lekalo CLI Performance Baseline \(ubuntu-26\.04\)/);
+  assert.match(output, /`parse\.yaml`/);
 });
