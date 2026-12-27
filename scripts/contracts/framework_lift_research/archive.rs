@@ -146,6 +146,18 @@ impl Archive {
         Ok(&self.entry(path)?.sha256)
     }
 
+    pub(super) fn find_arm(&self, pin: &str) -> Option<&str> {
+        let pin = pin.strip_prefix("sha256:")?;
+        self.files
+            .values()
+            .find(|entry| {
+                entry.path.starts_with("admitted/")
+                    && entry.path.ends_with("-arm.json")
+                    && entry.sha256 == pin
+            })
+            .map(|entry| entry.path.as_str())
+    }
+
     pub(super) fn bytes(&self, path: &str) -> Result<Vec<u8>> {
         verify_file(&self.root, self.entry(path)?)
     }

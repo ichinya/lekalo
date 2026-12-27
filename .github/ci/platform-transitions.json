@@ -8,6 +8,10 @@
       {
         "before": "\n          node --test scripts/research/test-framework-lift-public-result.mjs",
         "after": ""
+      },
+      {
+        "before": "\n          node --test scripts/research/test-framework-lift-history-preview.mjs",
+        "after": ""
       }
     ],
     "build-test-004": [

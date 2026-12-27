@@ -5,6 +5,8 @@ mod admission_probe;
 mod archive;
 #[path = "framework_lift_research/canonical.rs"]
 mod canonical;
+#[path = "framework_lift_research/history.rs"]
+mod history;
 #[path = "framework_lift_research/import.rs"]
 mod import;
 #[path = "framework_lift_research/public_result.rs"]
@@ -35,6 +37,9 @@ fn public(root: &Path, pin: &str, output: Option<&Path>) -> Result<Value> {
 
 fn run(args: &[String]) -> Result<Value> {
     match args {
+        [command, root, pin, original, output] if command == "history-preview" => {
+            history::run(Path::new(root), pin, Path::new(original), Path::new(output))
+        }
         [command, root, pin, output] if command == "import" => {
             import::run(Path::new(root), pin, Path::new(output))
         }
@@ -58,7 +63,7 @@ fn run(args: &[String]) -> Result<Value> {
             )
         }
         _ => Err(
-            "Usage: framework-lift-research public-result ROOT MANIFEST_SHA256 [NEW_OUTPUT_JSON]\n       framework-lift-research research-report ORIGINAL ORIGINAL_SHA256 ADMISSION ADMISSION_SHA256 NEW_OUTPUT_JSON [RECIPE_VERSION]\n       framework-lift-research admission-probe [NEW_OUTPUT_JSON]\n       framework-lift-research import ROOT MANIFEST_SHA256 NEW_OUTPUT_DIRECTORY".into(),
+            "Usage: framework-lift-research public-result ROOT MANIFEST_SHA256 [NEW_OUTPUT_JSON]\n       framework-lift-research research-report ORIGINAL ORIGINAL_SHA256 ADMISSION ADMISSION_SHA256 NEW_OUTPUT_JSON [RECIPE_VERSION]\n       framework-lift-research admission-probe [NEW_OUTPUT_JSON]\n       framework-lift-research import ROOT MANIFEST_SHA256 NEW_OUTPUT_DIRECTORY\n       framework-lift-research history-preview ADMISSION ADMISSION_SHA256 ORIGINAL NEW_PROJECT".into(),
         ),
     }
 }

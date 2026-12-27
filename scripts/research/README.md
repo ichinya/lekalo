@@ -95,15 +95,15 @@ not semantic Model conformance or human review. Private export rules stay intact
 
 ## Actual history / privacy preview
 
-`framework-lift-history-preview.mjs` verifies both immutable evidence manifests,
+`framework-lift-research history-preview` verifies both immutable evidence manifests,
 projects the representable metrics of all eight admitted arms into a fresh #121
 history store, checks exact input/output/total parity and executor completion,
 then calls the existing #102 `metrics export --dry-run` twice. No source archive,
 history schema, aggregation recipe, consent evidence or minimum sample is changed.
 
 ```text
-node scripts/research/framework-lift-history-preview.mjs ADMISSION_ARCHIVE ADMISSION_MANIFEST_SHA256 ORIGINAL_ARCHIVE NEW_PROJECT
-node --test scripts/research/test-framework-lift-history-preview.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research -- history-preview ADMISSION_ARCHIVE ADMISSION_MANIFEST_SHA256 ORIGINAL_ARCHIVE NEW_PROJECT
+cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research
 ```
 
 This is an explicitly limited compatibility projection, not full 1.1.0 history
