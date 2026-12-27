@@ -7,10 +7,12 @@ mod foundation_diagnostics;
 mod foundation_discovery;
 mod foundation_domain;
 mod foundation_effects;
+mod foundation_errors;
 mod foundation_format;
 mod foundation_format_cli;
 mod foundation_lock;
 mod foundation_model;
+mod foundation_scenario;
 
 use lekalo_contract_gates::{repository, Contracts, Result, SchemaResource};
 use serde_json::Value;
@@ -65,10 +67,12 @@ fn run() -> Result<Value> {
             "target-profile" => foundation_attachments::target_profile(),
             "authorization" => foundation_authorization::verify(),
             "effect-graph" => foundation_effects::verify(),
+            "error-contracts" => foundation_errors::verify(),
             "format-contracts" => foundation_format::contracts(),
             "format-cli" => foundation_format_cli::verify(),
             "format-portability" => foundation_format::portability(),
             "model" => foundation_model::verify(),
+            "scenario" => foundation_scenario::verify(),
             "discovery" => foundation_discovery::verify(),
             "domain-workspace" => foundation_domain::verify(),
             "lock" => foundation_lock::verify(),
@@ -82,8 +86,8 @@ fn run() -> Result<Value> {
         }
         _ => Err(concat!(
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
-            "artifact-manifest|implementation|target-profile|authorization|effect-graph|",
-            "format-contracts|format-cli|format-portability|model|discovery|domain-workspace|",
+            "artifact-manifest|implementation|target-profile|authorization|effect-graph|error-contracts|",
+            "format-contracts|format-cli|format-portability|model|scenario|discovery|domain-workspace|",
             "lock|lock-schema|discovery-schema [--check|--write]",
         )
         .into()),

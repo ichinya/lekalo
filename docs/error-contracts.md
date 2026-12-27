@@ -173,10 +173,15 @@ closed. Permutation of any array is normalized before comparison.
 
 ## Testing
 
-The pinned Ajv 8.20.0 gate (`scripts/test-error-contracts.mjs`,
-Node 18 and 24) validates both schemas, the registry instance, the
-golden bindings, and the invalid matrix with the schema-inexpressible
-invariants. The Rust integration suite
+The contract gate validates both schemas, the registry instance, the
+golden bindings and the refusal fixtures. It also checks the registry
+invariants that the schemas cannot express.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- error-contracts
+```
+
+The Rust integration suite
 (`crates/lekalo-core/tests/error_contract.rs`) byte-compares the
 embedded registry, asserts the exact refusal rule per invalid fixture,
 covers the validation seam, the outcome channels, the diff classes, and

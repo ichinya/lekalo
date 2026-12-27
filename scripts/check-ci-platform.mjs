@@ -340,9 +340,10 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${docsMaintenance} -- examples --static`,'node scripts/test-docs-examples.mjs --static')
      .replace(`${foundationContracts} model`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-model-ajv.mjs')
      .replace(`${foundationContracts} format-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-format-contracts.mjs')
+     .replace(`${foundationContracts} error-contracts`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-error-contracts.mjs')
      .replace(`${foundationContracts} lock-schema`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-lockfile-ajv.mjs')
      .replace(`${foundationContracts} lock\n`,'node scripts/test-lockfile-contracts.mjs\n');
-    for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache','authorization','target-profile','implementation']){
+    for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache','authorization','target-profile','implementation','scenario']){
      const script=gate==='diagnostics'?'diagnostic':gate;
      raw=raw.replace(`${foundationContracts} ${gate}`,`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${script}-contracts.mjs`);
     }
