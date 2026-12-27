@@ -111,11 +111,10 @@ planner happy / error / idempotency scenarios execute in memory over
 the committed board fixtures, transaction rollback and invariant
 failures are deterministic, given-order permutation keeps state and
 effects byte-stable, durable-key replays never duplicate effects, and
-the goldens are byte-identical. The independent Node gate
-(`scripts/test-reference-evaluation-contracts.mjs` with exact
-Ajv 8.20.0 on Node 18 and 24, part of the CI pinned-Ajv list)
-re-validates every golden against the published schema, re-derives
-the canonical form, and verifies the digest manifest.
+the goldens are byte-identical. The independent Boon gate validates every
+golden against the published schema, verifies its canonical form, and
+checks the digest manifest. Run it with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- reference-evaluation`.
 
 ## Boundaries
 

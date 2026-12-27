@@ -157,10 +157,10 @@ order preserved, no trailing LF, bounded at 1 MiB. No filesystem,
 network, process, wall-clock, randomness, locale, or host value ever
 enters an evaluation. The same pinned scenario, IR, attachment, and
 registry produce byte-identical traces on every host; the committed
-goldens are re-proven byte-identical by the Rust suite and the
-independent Node gate (`scripts/test-reference-evaluation-contracts.mjs`
-with exact Ajv 8.17.1, added to the CI pinned-Ajv list), which also
-re-derives the canonical form and verifies the digest manifest.
+goldens are checked byte-for-byte by the Rust suite. The independent
+Boon gate checks the canonical form and verifies the digest manifest.
+Run it with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- reference-evaluation`.
 
 ### 6. No production-equivalence claim
 

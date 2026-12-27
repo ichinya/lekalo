@@ -1563,7 +1563,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-semantic-diff-contracts.mjs",
+          "gate": "crates/lekalo-cli/tests/diff.rs",
           "note": "unknown profile name asserts the rule"
         }
       ]

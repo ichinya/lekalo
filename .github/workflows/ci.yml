@@ -181,7 +181,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- ci-report
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- impact
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- context
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-semantic-diff-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- semantic-diff
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- transaction-concurrency
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- format-contracts
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- watch-gate --check
@@ -191,7 +191,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- extended-effects
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- invariant-transition
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-task-links-contracts.mjs --schema-only
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-reference-evaluation-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- reference-evaluation
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- storage-projection
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- storage-engine-profile
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- storage-introspection

@@ -334,7 +334,7 @@ const testWitness = {
   "diff.export-limit": [["crates/lekalo-core/tests", "over-limit export asserts the rule"]],
   "diff.history-invalid": [["crates/lekalo-core/tests", "invalid rename history asserts the rule"]],
   "diff.input-invalid": [["crates/lekalo-core/tests", "invalid input asserts the rule"]],
-  "diff.profile-invalid": [["scripts/test-semantic-diff-contracts.mjs", "unknown profile name asserts the rule"]],
+  "diff.profile-invalid": [["crates/lekalo-cli/tests/diff.rs", "unknown profile name asserts the rule"]],
   "diff.seed-limit": [["crates/lekalo-core/tests", "over-limit seeds assert the rule"]],
   "diff.subject-limit": [["crates/lekalo-core/tests", "over-limit subjects assert the rule"]],
   "error.binding-invalid": [["crates/lekalo-core/tests", "invalid binding asserts the rule"]],
