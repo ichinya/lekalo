@@ -597,7 +597,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           set -euo pipefail
-          node scripts/test-docs-ownership.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance
           node scripts/test-fixture-git.mjs
           node scripts/test-docs-examples.mjs
       - *ci-setup-104

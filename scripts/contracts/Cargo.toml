@@ -9,6 +9,8 @@ publish = false
 
 [dependencies]
 boon = "0.6.1"
+percent-encoding = "2"
+regex = "1"
 serde = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
@@ -34,3 +36,7 @@ path = "foundation.rs"
 [[bin]]
 name = "protocol-schema-tool"
 path = "protocol_schemas.rs"
+
+[[bin]]
+name = "docs-maintenance"
+path = "docs_maintenance.rs"

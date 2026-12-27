@@ -290,7 +290,7 @@ limits and the distinction between dependency and build caches.
 For prose and metadata validation without executing examples:
 
 ```sh
-node scripts/test-docs-ownership.mjs --static
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance -- --static
 node scripts/test-docs-examples.mjs --static
 ```
 
@@ -299,7 +299,7 @@ Ownership checks validate reference owners, source digests and required page lin
 After building the matching CLI, verify live help and run the affected replay lane:
 
 ```sh
-node scripts/test-docs-ownership.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance
 node scripts/test-docs-examples.mjs --lane portable
 ```
 
@@ -308,7 +308,7 @@ Planner and MySQL examples use `--lane planner` and `--lane mysql` after tutoria
 When commands, schemas or protocols change, explicitly refresh from the newly built CLI, review the diff and rerun verification:
 
 ```sh
-node scripts/update-docs-owners.mjs --write
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance -- --write
 ```
 
 Do not run the writer with an old binary. Prose-only edits need no regeneration. [Documentation maintenance](README.md#documentation-maintenance) defines page responsibilities; [script maintenance](../scripts/README.md) distinguishes writers from verifiers.

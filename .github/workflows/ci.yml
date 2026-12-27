@@ -248,7 +248,7 @@ jobs:
           node scripts/test-schema-json.mjs
       - name: Validate documentation ownership and replay metadata (issue #105)
         run: |
-          node scripts/test-docs-ownership.mjs --static
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance -- --static
           node scripts/test-docs-examples.mjs --static
       - name: Run the golden fixture suite catalog gates (issue #90)
         # Catalog/hygiene/adapter-shared are Node-only. The

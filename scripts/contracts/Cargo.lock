@@ -347,6 +347,8 @@ name = "lekalo-contract-gates"
 version = "0.0.0"
 dependencies = [
  "boon",
+ "percent-encoding",
+ "regex",
  "serde",
  "serde_json",
  "sha2",

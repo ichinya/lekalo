@@ -27,6 +27,7 @@ const changeContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --
 const traceContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates --';
 const foundationContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates --';
 const protocolSchemas='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool --';
+const docsMaintenance='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance';
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const legacyReleaseNode='      - uses: actions/setup-node@v7\n        with:\n          node-version: 24.x\n          package-manager-cache: false\n';
 const expr=s=>'${{ '+s+' }}';
@@ -219,6 +220,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   if(gate.id==='build-test-058')expected=expected
    .replace('node scripts/gen-discovery-scope-contracts.mjs --check',`${foundationContracts} discovery-schema --check`)
    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-discovery-scope-contracts.mjs',`${foundationContracts} discovery`);
+  if(gate.id==='build-test-059')expected=expected.replace('node scripts/test-docs-ownership.mjs',docsMaintenance);
   if(gate.id==='build-test-014')expected=expected
     .replace('node scripts/test-watch-faults.mjs','./target/test-fixtures/debug/watch-cli-probe faults')
     .replace('node scripts/test-watch-successor.mjs','./target/test-fixtures/debug/watch-cli-probe successor');
@@ -322,6 +324,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${traceContracts} evidence`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-evidence-contracts.mjs')
      .replace(`${traceContracts} assessment`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-assessment-contracts.mjs')
      .replace(`${protocolSchemas} watch-gate --check`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-contracts.mjs')
+     .replace(`${docsMaintenance} -- --static`,'node scripts/test-docs-ownership.mjs --static')
      .replace(`${foundationContracts} lock-schema`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-lockfile-ajv.mjs')
      .replace(`${foundationContracts} lock\n`,'node scripts/test-lockfile-contracts.mjs\n');
     for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache']){

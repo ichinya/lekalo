@@ -6064,7 +6064,7 @@
     {
       "id": "protocol:docs:owners",
       "kind": "protocol",
-      "source": "scripts/test-docs-ownership.mjs",
+      "source": "scripts/contracts/docs_maintenance.rs",
       "owner": "docs/architecture.md",
       "status": "implemented"
     },
