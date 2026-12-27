@@ -63,6 +63,11 @@ cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-con
 Verify the versioned ownership schemas with `ownership-contracts`. Append
 `--write` to regenerate the published schema files.
 
+Regenerate Module API goldens with the built CLI and
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- module-api-fixtures --write`.
+Seal the two independently authored mapping examples with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- module-mapping-fixtures --write`.
+
 Scripts here are maintained repository tools. Use [contributing](../docs/contributing.md) for setup and check selection. This page inventories script roles. A fixture writer may be required even when CI invokes only its verifier.
 
 | Family | Purpose and entry points |
