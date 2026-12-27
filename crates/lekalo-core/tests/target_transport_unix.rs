@@ -14,31 +14,31 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "../../../tests/fixtures/target-protocol/fake-adapter/binaries.rs"]
+mod adapters;
+
 fn run_guarded(mode: &str) {
     let root = tempfile::tempdir().unwrap();
-    let script = root.path().join("process.mjs");
-    let code = r#"
-import {spawn} from 'node:child_process';
-import {writeFileSync} from 'node:fs';
-const mode=process.argv[2];
-if(mode==='permission') {
- const {statSync,readFileSync}=await import('node:fs');
- const index=process.argv.indexOf('--lekalo-request-file');
- const path=process.argv[index+1];
- process.stdout.write(JSON.stringify({mode:statSync(path).mode&0o777,body:readFileSync(path,'utf8'),path}));
-} else {
- const child=spawn(process.execPath,['-e',"setTimeout(()=>require('fs').writeFileSync('descendant-survived','bad'),1600);setTimeout(()=>{},2200)"],{stdio:['ignore','inherit','inherit']});
- writeFileSync('owned-child',String(child.pid));
- if(mode==='output') process.stdout.write('x'.repeat(10240));
- else if(mode==='stderr') process.stderr.write('x'.repeat(10240));
- if(mode==='parent-exit') process.exit(0);
- setTimeout(()=>{},2200);
-}
-"#;
-    std::fs::write(&script, code).unwrap();
+    let program = std::env::var_os("LEKALO_OWNED_UNIX_TRANSPORT_BINARY").unwrap();
+    if mode == "control" {
+        // Without group cleanup, the inherited pipes stay open until the
+        // descendant writes its marker. Prove that the negative checks below
+        // would actually detect a survivor.
+        let result = std::process::Command::new(program)
+            .arg("parent-exit")
+            .current_dir(root.path())
+            .output()
+            .unwrap();
+        assert!(result.status.success());
+        assert_eq!(
+            std::fs::read(root.path().join("descendant-survived")).unwrap(),
+            b"bad"
+        );
+        return;
+    }
     let command = AdapterCommand {
-        program: "node".into(),
-        args: vec![script.to_string_lossy().into_owned(), mode.into()],
+        program: program.into(),
+        args: vec![mode.into()],
     };
     let cancel = Arc::new(AtomicBool::new(false));
     let flag = cancel.clone();
@@ -108,7 +108,10 @@ fn unix_timeout_cancel_output_and_descendant_pipes_are_bounded() {
         run_guarded(&mode);
         return;
     }
+    // Build once, before any of the independent watchdogs start.
+    let binary = adapters::binary("unix-transport");
     for mode in [
+        "control",
         "timeout",
         "cancel",
         "output",
@@ -123,6 +126,7 @@ fn unix_timeout_cancel_output_and_descendant_pipes_are_bounded() {
                 "--nocapture",
             ])
             .env("LEKALO_OWNED_UNIX_TRANSPORT_CASE", mode)
+            .env("LEKALO_OWNED_UNIX_TRANSPORT_BINARY", binary)
             .spawn()
             .unwrap();
         let deadline = Instant::now() + Duration::from_secs(8);

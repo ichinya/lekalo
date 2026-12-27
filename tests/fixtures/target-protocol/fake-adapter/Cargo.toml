@@ -30,6 +30,10 @@ path = "observed-evidence.rs"
 name = "file-only-adapter"
 path = "file-only.rs"
 
+[[bin]]
+name = "unix-transport"
+path = "unix-transport.rs"
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
