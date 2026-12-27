@@ -17,6 +17,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
 syn = { version = "2", features = ["full"] }
 tempfile = "3"
+unicode-normalization = "0.1"
 wait-timeout = "0.2"
 
 [lib]

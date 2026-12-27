@@ -477,7 +477,7 @@ jobs:
         timeout-minutes: 20
         run: |
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- run --verify
-          node scripts/test-golden-normalization.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- normalization
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- determinism
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- diagnostic-coverage
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- planner-e2e

@@ -10,7 +10,7 @@
 // The coverage index enumerates EVERY registry rule with an explicit
 // evidence state (suite-pair / family-fixture / test-witness /
 // interaction-only). The mapping below is hand-maintained evidence:
-// the gate (test-golden-catalog.mjs) verifies every referenced path
+// the golden fixture catalog gate verifies every referenced path
 // still exists and every rule is still in the registry, so stale or
 // dishonest entries fail the suite. Deterministic; run through the
 // reviewed update flow.

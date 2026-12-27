@@ -76,8 +76,8 @@ cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fix
 
 | Gate | Responsibility |
 | --- | --- |
-| `scripts/test-golden-catalog.mjs` | catalog/schema/provenance validation, exact case inventory, unique IDs, path safety |
-| `scripts/test-golden-normalization.mjs` | LF/newline/path normalization vectors and byte-policy controls |
+| `golden-fixture-gates catalog` | catalog/schema/provenance validation, exact case inventory, unique IDs, path safety |
+| `golden-fixture-gates normalization` | LF/newline/path normalization vectors and byte-policy controls |
 | `golden-fixture-gates run --verify` | read-only verifier: materialize, execute, compare bytes, emit receipts |
 | `golden-fixture-gates determinism` | byte stability across three isolated replays and comparison to the committed manifest |
 | `golden-fixture-gates diagnostic-coverage` | registry-to-case coverage index for every active rule |

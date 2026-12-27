@@ -8,7 +8,7 @@ pub(super) const VERSION: &str = "1.0.0";
 pub(super) const SCHEMA: &str = "dev.lekalo.fixture@1.0.0";
 pub(super) const REGISTRY: &str = "contracts/diagnostic-registry.v0.6.4.json";
 pub(super) const REGISTRY_ID: &str = "dev.lekalo.diagnostic-registry@0.6.4";
-const RUNNERS: &[&str] = &[
+pub(super) const RUNNERS: &[&str] = &[
     "cli-validate",
     "cli-load",
     "cli-load-ir",
@@ -24,7 +24,7 @@ const RUNNERS: &[&str] = &[
     "protocol-echo",
     "static-recipe",
 ];
-const RECIPES: &[&str] = &[
+pub(super) const RECIPES: &[&str] = &[
     "update-golden-case",
     "update-golden-run-manifest",
     "update-golden-checksums",

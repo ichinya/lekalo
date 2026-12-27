@@ -1,9 +1,11 @@
 mod golden_adapter_shared;
 mod golden_catalog;
+mod golden_catalog_gate;
 mod golden_checksums;
 mod golden_determinism;
 mod golden_diagnostic_coverage;
 mod golden_hygiene;
+mod golden_normalization;
 mod golden_planner;
 mod golden_run;
 
@@ -73,8 +75,14 @@ fn files(directory: &Path) -> Result<Vec<PathBuf>> {
 
 fn logical(root: &Path, file: &Path) -> Result<String> {
     let relative = file.strip_prefix(root)?;
-    let path = relative.to_str().ok_or("fixture path is not UTF-8")?;
-    Ok(path.replace('\\', "/"))
+    relative
+        .iter()
+        .map(|part| {
+            part.to_str()
+                .ok_or_else(|| "fixture path is not UTF-8".into())
+        })
+        .collect::<Result<Vec<_>>>()
+        .map(|parts| parts.join("/"))
 }
 
 fn write_json(file: &Path, document: &Value) -> Result<()> {
@@ -94,6 +102,8 @@ fn write_json(file: &Path, document: &Value) -> Result<()> {
 fn run(args: &[String]) -> Result<(bool, Value)> {
     let root = env::current_dir()?;
     match args {
+        [gate] if gate == "catalog" => golden_catalog_gate::verify(&root),
+        [gate] if gate == "normalization" => golden_normalization::verify(&root),
         [gate] if gate == "adapter-shared" => golden_adapter_shared::verify(&root),
         [gate] if gate == "hygiene" => golden_hygiene::verify(&root),
         [gate] if gate == "diagnostic-coverage" => golden_diagnostic_coverage::verify(&root),
@@ -105,7 +115,7 @@ fn run(args: &[String]) -> Result<(bool, Value)> {
             golden_run::run(&root, golden_run::Options::parse(args)?)
         }
         _ => {
-            Err("Usage: golden-fixture-gates adapter-shared|hygiene|run|diagnostic-coverage|determinism|planner-e2e|run-manifest --write|checksums --write".into())
+            Err("Usage: golden-fixture-gates catalog|normalization|adapter-shared|hygiene|run|diagnostic-coverage|determinism|planner-e2e|run-manifest --write|checksums --write".into())
         }
     }
 }

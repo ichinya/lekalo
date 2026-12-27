@@ -259,7 +259,7 @@ jobs:
           LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-golden-catalog.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- catalog
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- hygiene
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- adapter-shared
           node scripts/check-structure.mjs
