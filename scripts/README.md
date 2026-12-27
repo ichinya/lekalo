@@ -79,11 +79,20 @@ Scripts here are maintained repository tools. Use [contributing](../docs/contrib
 | Documentation writer | [docs-maintenance](contracts/docs_maintenance.rs) with `--write` refreshes the ownership inventory and CLI index from the matching built CLI. See [the contributor commands](../docs/contributing.md#documentation-changes). |
 | Fixture and contract writers | `gen-*.mjs`, `regen-*.mjs`, and [golden-fixture-gates](contracts/golden_fixture_gates.rs). Check each tool's arguments, versions, output paths and provenance before writing. |
 | Shared helpers | `lib/`, privacy helpers, [registry-union.mjs](registry-union.mjs) and [model-fixture-manifest.mjs](model-fixture-manifest.mjs). |
-| Benchmarks and integrations | [Search benchmark](contracts/foundation_search_bench.rs), [ci-perf-benchmark](ci/perf_benchmark.rs), [bench-parallel-208.mjs](bench-parallel-208.mjs), [ci-perf-report](ci/perf_report.rs), [benchmark-ai-workspace-context.mjs](benchmark-ai-workspace-context.mjs), [ai-workspace-hook.mjs](ai-workspace-hook.mjs) and [pilot-brownfield-ts.mjs](pilot-brownfield-ts.mjs); use the owning reference's declared scope. |
+| Benchmarks and integrations | [Search benchmark](contracts/foundation_search_bench.rs), [ci-perf-benchmark](ci/perf_benchmark.rs), [ci-parallel-benchmark](ci/parallel_benchmark.rs), [ci-perf-report](ci/perf_report.rs), [benchmark-ai-workspace-context.mjs](benchmark-ai-workspace-context.mjs), [ai-workspace-hook.mjs](ai-workspace-hook.mjs) and [pilot-brownfield-ts.mjs](pilot-brownfield-ts.mjs); use the owning reference's declared scope. |
 | Release tooling | [Rust release helper](ci/release.rs), [release tests](ci/release_test.rs) and [release maintainer guide](../docs/releasing.md). |
 | CI artifact handoff | [ci-contracts-cli](ci/contracts_cli.rs) packages and verifies the Contracts Linux CLI and services against the checkout SHA and content digests. `prepare <directory> --strip` strips the staged copies before hashing. The [handoff tests](ci/contracts_cli_test.rs) exercise matching and invalid artifacts, including real Linux executables. |
 
 Do not use fixture generators as a way to make failing gates pass. Keep committed schemas, goldens and manifests as reviewed inputs. Runtime output, logs, per-run reviews and temporary helper scripts belong under ignored `target/`, outside public fixture trees.
+
+Run the parallel scaling benchmark against a built checkout binary:
+
+```sh
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-parallel-benchmark -- --bin target/release/lekalo --sizes 1k --iterations 1
+```
+
+The default run covers both size profiles and 1, 2, 4 and 8 threads.
+Use `--out-json` and `--out-md` to write the reports to files.
 
 The [reference-project quickstart](../examples/README.md) owns `test-reference-projects.mjs` (static pins or real HTTP/PostgreSQL), `test-reference-model.mjs` (production CLI and standalone exports), `test-reference-contract.mjs` (actual maintained reference bindings and drift refusals), `materialize-reference-project.mjs` (explicit new-directory export) and `update-reference-projects.mjs` (explicit reviewed source/adapter lock writer). Provision application dependencies and the isolated database before verification; verifiers never run the updater or installers.
 

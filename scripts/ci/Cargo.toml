@@ -75,3 +75,7 @@ path = "unix_compile.rs"
 [[bin]]
 name = "ci-platform"
 path = "platform_ci.rs"
+
+[[bin]]
+name = "ci-parallel-benchmark"
+path = "parallel_benchmark.rs"
