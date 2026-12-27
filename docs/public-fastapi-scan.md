@@ -103,7 +103,7 @@ generation, factories and executing Python remain outside this provider.
 
 ```text
 node --test tests/external/lekalo-python/tests/fastapi.test.mjs
-node scripts/gen-http-scan-protocol.mjs --check
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- http-scan --check
 node scripts/test-public-fastapi-scan.mjs
 ```
 

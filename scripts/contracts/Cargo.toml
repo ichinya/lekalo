@@ -29,3 +29,7 @@ path = "trace.rs"
 [[bin]]
 name = "foundation-contract-gates"
 path = "foundation.rs"
+
+[[bin]]
+name = "protocol-schema-tool"
+path = "protocol_schemas.rs"

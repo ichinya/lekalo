@@ -825,7 +825,7 @@ jobs:
           LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           set -euo pipefail
-          node scripts/gen-native-execution-protocol.mjs --check
-          node scripts/gen-native-execution-contracts.mjs --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- native-protocol --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- native-contracts --check
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-native-execution.mjs
       - *ci-setup-104

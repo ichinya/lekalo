@@ -1,0 +1,110 @@
+mod protocol_native;
+mod protocol_predecessors;
+mod protocol_scans;
+
+use lekalo_contract_gates::Result;
+use serde_json::{json, Value};
+use std::fs;
+use std::path::Path;
+use std::process::ExitCode;
+
+const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
+
+fn read(path: &str) -> Result<Value> {
+    Ok(serde_json::from_slice(&fs::read(path)?)?)
+}
+
+fn save(path: &str, value: &Value, check: bool) -> Result<()> {
+    let bytes = serde_json::to_string_pretty(value)? + "\n";
+    if check {
+        if fs::read(Path::new(path))? != bytes.as_bytes() {
+            return Err(format!("{path}: generated protocol schema drift").into());
+        }
+    } else {
+        fs::write(path, bytes)?;
+    }
+    Ok(())
+}
+
+fn target(version: &str) -> String {
+    format!("contracts/target-protocol.schema.v{version}.json")
+}
+
+fn successor(predecessor: &str, version: &str, note: &str) -> Result<Value> {
+    let mut document = read(&target(predecessor))?;
+    document["$id"] = json!(format!(
+        "https://dev.lekalo/target-protocol.schema.v{version}.json"
+    ));
+    let description = document["description"]
+        .as_str()
+        .expect("target protocol description");
+    document["description"] = json!(format!("{description} {note}"));
+    document["$defs"]["protocolVersion"] = json!({"const": version});
+    Ok(document)
+}
+
+fn reference(name: &str) -> Value {
+    json!({"$ref": format!("#/$defs/{name}")})
+}
+
+fn digest() -> Value {
+    json!({"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"})
+}
+
+fn strings(value: &mut Value, replace: &impl Fn(&str) -> Option<String>) {
+    match value {
+        Value::Array(values) => values.iter_mut().for_each(|value| strings(value, replace)),
+        Value::Object(object) => object
+            .values_mut()
+            .for_each(|value| strings(value, replace)),
+        Value::String(value) => {
+            if let Some(replacement) = replace(value) {
+                *value = replacement;
+            }
+        }
+        _ => {}
+    }
+}
+
+fn object(properties: Value) -> Value {
+    let required: Vec<_> = properties.as_object().unwrap().keys().collect();
+    json!({"type": "object", "additionalProperties": false, "required": required, "properties": properties})
+}
+
+fn run() -> Result<Option<Value>> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let [family, mode] = args.as_slice() else {
+        return Err("Usage: protocol-schema-tool <family> --check|--write".into());
+    };
+    let check = match mode.as_str() {
+        "--check" => true,
+        "--write" => false,
+        _ => return Err(format!("Unknown schema mode: {mode}").into()),
+    };
+    match family.as_str() {
+        "ai-lint" => protocol_predecessors::ai_lint(check)?,
+        "watch" => protocol_predecessors::watch(check)?,
+        "public-scan" => protocol_scans::public_scan(check)?,
+        "native-protocol" => protocol_native::protocol(check)?,
+        "native-contracts" => protocol_native::contracts(check)?,
+        "native-symbols" => return protocol_scans::native_symbols(check).map(Some),
+        "http-scan" => return protocol_scans::http_scan(check).map(Some),
+        _ => return Err(format!("Unknown schema family: {family}").into()),
+    }
+    Ok(None)
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(report) => {
+            if let Some(report) = report {
+                println!("{report}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -26,6 +26,7 @@ const materialize=`cargo run ${laneManifest} --bin materialize-reference-project
 const changeContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates --';
 const traceContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates --';
 const foundationContracts='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates --';
+const protocolSchemas='cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool --';
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const legacyReleaseNode='      - uses: actions/setup-node@v7\n        with:\n          node-version: 24.x\n          package-manager-cache: false\n';
 const expr=s=>'${{ '+s+' }}';
@@ -176,7 +177,10 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   // Keep the historical gate inventory intact. The confinement unit tests
   // now compile in the kernel, while integration tests still use the facade.
   expected=expected.replace('cargo test -p lekalo-core --lib unix_confined_', 'cargo test -p lekalo-kernel --lib unix_confined_');
-  if(gate.id==='native-execution-10')expected=expected.replace('          cargo build --release -p lekalo-cli --locked\n','');
+  if(gate.id==='native-execution-10')expected=expected
+   .replace('          cargo build --release -p lekalo-cli --locked\n','')
+   .replace('node scripts/gen-native-execution-protocol.mjs --check',`${protocolSchemas} native-protocol --check`)
+   .replace('node scripts/gen-native-execution-contracts.mjs --check',`${protocolSchemas} native-contracts --check`);
   if(gate.id==='build-test-005')expected=expected.replace('run: node --test scripts/release.test.mjs',`run: ${releaseTest}`);
   if(gate.id==='build-test-004')expected=expected
    .replace('node scripts/test-fixture-git.mjs',fixtureGitTest)
