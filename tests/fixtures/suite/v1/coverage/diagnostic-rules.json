@@ -2795,7 +2795,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-extended-effects-contracts.mjs",
+          "gate": "scripts/contracts/foundation_behavior_attachments.rs",
           "note": "job contract vectors"
         }
       ]

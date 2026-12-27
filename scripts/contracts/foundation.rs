@@ -2,6 +2,7 @@ mod foundation_adapter;
 mod foundation_artifacts;
 mod foundation_attachments;
 mod foundation_authorization;
+mod foundation_behavior_attachments;
 mod foundation_cache;
 mod foundation_ci_report;
 mod foundation_classification;
@@ -95,6 +96,9 @@ fn run() -> Result<Value> {
             "implementation" => foundation_attachments::implementation(),
             "target-profile" => foundation_attachments::target_profile(),
             "authorization" => foundation_authorization::verify(),
+            "extended-effects" => foundation_behavior_attachments::effects(),
+            "invariant-transition" => foundation_behavior_attachments::transition(),
+            "transaction-concurrency" => foundation_behavior_attachments::concurrency(),
             "effect-graph" => foundation_effects::verify(),
             "expressions" => foundation_expressions::verify(),
             "error-contracts" => foundation_errors::verify(),
@@ -130,7 +134,7 @@ fn run() -> Result<Value> {
         }
         _ => Err(concat!(
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
-            "artifact-manifest|implementation|target-profile|authorization|effect-graph|expressions|error-contracts|",
+            "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-cli|format-portability|model|query-model|contracted|scenario|observed|bindings|nfr|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-engine|storage-projection|discovery|doctor|ci-report|classification|domain-workspace|",
             "lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",

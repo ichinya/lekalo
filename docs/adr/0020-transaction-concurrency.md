@@ -266,10 +266,9 @@ equality or compatibility.
   the strict/permissive decision table is normative for them.
 - #31/#47/#56/#107 consume the race vectors through their accepted
   seams; the vectors here stay portable data with closed outcomes.
-- The pinned goldens under `tests/fixtures/transaction-concurrency` are
-  gate-checked with exact Ajv 8.17.1 on Node 18 and 24 by
-  `scripts/test-transaction-concurrency-contracts.mjs` (additive CI line,
-  pinned-Ajv step) and byte-compared by the Rust fixture suite.
+- The Rust fixture suite byte-compares the pinned goldens under
+  `tests/fixtures/transaction-concurrency`. The independent Boon CI gate runs with
+  `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- transaction-concurrency`.
 
 ## References
 
