@@ -22,7 +22,7 @@ struct Pin {
     sha256: String,
 }
 
-fn pinned_bytes() -> Result<()> {
+pub fn pinned_bytes() -> Result<()> {
     let source = fs::read(repository().join("tests/fixtures/format/portability/manifest.json"))?;
     let manifest: Portability = serde_json::from_slice(&source)?;
     assert_eq!(manifest.files.len(), 2, "portability manifest size");
@@ -47,7 +47,7 @@ fn run(binary: &Path, project: &Path) -> Result<()> {
     check_status(&output, &["format"], 0)
 }
 
-fn copy_fixture(source: &Path, project: &Path) -> Result<()> {
+pub fn copy_fixture(source: &Path, project: &Path) -> Result<()> {
     for name in snapshot_files(source)?.keys() {
         let destination = project.join(name);
         fs::create_dir_all(destination.parent().unwrap())?;

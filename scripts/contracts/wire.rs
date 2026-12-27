@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::Write as _;
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
@@ -170,8 +170,29 @@ pub fn capture(command: &mut Command, limit: u64) -> Result<Output> {
 }
 
 pub fn capture_for(command: &mut Command, limit: u64, timeout: Duration) -> Result<Output> {
+    capture_stdio(command, Stdio::null(), limit, timeout)
+}
+
+pub fn capture_with_input(
+    command: &mut Command,
+    input: &[u8],
+    limit: u64,
+    timeout: Duration,
+) -> Result<Output> {
+    let mut file = tempfile::tempfile()?;
+    file.write_all(input)?;
+    file.rewind()?;
+    capture_stdio(command, Stdio::from(file), limit, timeout)
+}
+
+fn capture_stdio(
+    command: &mut Command,
+    stdin: Stdio,
+    limit: u64,
+    timeout: Duration,
+) -> Result<Output> {
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;

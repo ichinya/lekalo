@@ -32,6 +32,6 @@
 ## Gates
 
 - `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- format-contracts` validates schemas, instances and the registry.
-- `scripts/test-format-cli.mjs` — real-binary check/apply/idempotence/diff.
+- `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- format-cli` checks the CLI's read-only, apply and idempotence behavior and the semantic diff.
 - `scripts/test-format-atomic.mjs` — transaction, recovery, and fail-closed.
 - `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- format-portability` checks byte equality across platforms.
