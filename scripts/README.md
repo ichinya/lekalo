@@ -1,12 +1,23 @@
 # Maintenance scripts
 
 Platform CI uses [ci-runtime-artifacts.mjs](ci-runtime-artifacts.mjs) to package
-and verify debug/release CLI files and the debug TypeScript native example on
+and verify debug/release CLI files and the native watch test adapters on
 Linux, Windows and macOS. Its manifest binds source/run/producer attempt,
 OS/architecture/runner label/hosted `ImageOS` family/profile and every file's
 size and SHA-256. Verification
 rejects unknown files, unsafe paths, symlinks and missing or mismatched data
 before installing anything. Executable permissions are restored afterwards.
+The release handoff omits the watch test adapters.
+
+To run the watch fault and Model successor probes locally, build the test
+adapters alongside a debug CLI and run both checks from the repository root.
+
+```sh
+cargo build -p lekalo-cli --bin lekalo --locked
+cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --target-dir target/watch-fixtures --locked
+node scripts/test-watch-faults.mjs
+node scripts/test-watch-successor.mjs
+```
 
 [check-ci-platform.mjs](check-ci-platform.mjs) checks the reusable job graph,
 runtime handoff, path-filter lane routing, `ci-gate` aggregator, original gate

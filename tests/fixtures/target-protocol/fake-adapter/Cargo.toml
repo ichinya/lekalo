@@ -42,6 +42,14 @@ path = "security.rs"
 name = "native-verifier"
 path = "verifier.rs"
 
+[[bin]]
+name = "watch-adapter"
+path = "watch.rs"
+
+[[bin]]
+name = "watch-selective-adapter"
+path = "watch-selective.rs"
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

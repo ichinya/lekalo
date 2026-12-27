@@ -55,6 +55,9 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   const build=p.steps.findIndex(s=>s.run?.includes('cargo build'));
   assert.equal(p.steps[build].run,profile==='debug'?'cargo build -p lekalo-cli --bin lekalo --locked':'cargo build --release -p lekalo-cli --bin lekalo --locked');
   const pack=p.steps.findIndex(s=>s.run===`node scripts/ci-runtime-artifacts.mjs prepare "$RUNNER_TEMP/runtime-${profile}"`);
+  const watchBuild=p.steps.findIndex(s=>s.run==='cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --target-dir target/watch-fixtures --locked');
+  if(profile==='debug')assert(build<watchBuild&&watchBuild<pack,'Watch fixtures must be built and packaged with the debug CLI');
+  else assert.equal(watchBuild,-1,'Release artifact must exclude watch fixtures');
   const upload=p.steps.findIndex(s=>s.uses==='actions/upload-artifact@v7');
   assert(build<pack&&pack<upload);assert.equal(field(p.steps[pack].raw,'id',8),'package');assert.equal(field(p.steps[upload].raw,'id',8),'upload');
   assert.equal(field(p.steps[upload].raw,'name',10),`runtime-${profile}-${expr('inputs.os')}-${expr('github.run_attempt')}`);

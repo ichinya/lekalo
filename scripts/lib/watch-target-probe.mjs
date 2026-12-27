@@ -3,9 +3,9 @@
 // is used as readiness: edits are driven by stream barriers.
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
-import {cpSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from 'node:fs';
+import {chmodSync,copyFileSync,cpSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename,join} from 'node:path';
 import {StringDecoder} from 'node:string_decoder';
 // Windows can refuse replacement while the watcher holds a read handle.
 // Retry that editor operation only, never the probe or adapter request.
@@ -26,6 +26,15 @@ function inventory(dir,prefix=''){
   return e.isDirectory()?inventory(join(dir,e.name),path+'/'):[[path,readFileSync(join(dir,e.name)).toString('hex')]];
  });
 }
+export function copyWatchAdapter({root,project,env,selective=false}){
+ const suffix=process.platform==='win32'?'.exe':'';
+ const dir=env.LEKALO_WATCH_FIXTURE_DIR??join(root,'target/watch-fixtures/debug');
+ const name=selective?'watch-selective-adapter':'watch-adapter';
+ const entry=join(project,'adapters','fixture'+suffix);
+ copyFileSync(join(dir,name+suffix),entry);
+ if(process.platform!=='win32')chmodSync(entry,0o700);
+ return entry;
+}
 export async function selectiveTargetProbe({root,binary,env,fixture='project'}){
  const project=mkdtempSync(join(tmpdir(),'lekalo-watch-selected-'));
  const staged=project+'.entities-next';
@@ -33,14 +42,13 @@ export async function selectiveTargetProbe({root,binary,env,fixture='project'}){
  try{
   cpSync(join(root,'tests/fixtures/watch',fixture),project,{recursive:true});
   mkdirSync(join(project,'adapters'));mkdirSync(join(project,'src'));
-  const entry=join(project,'adapters/fixture.mjs');
-  writeFileSync(entry,readFileSync(join(root,'tests/fixtures/watch/mock-adapter.mjs'),'utf8').replace('const selective = false','const selective = true'));
+  const entry=copyWatchAdapter({root,project,env,selective:true});
   const control=join(project,'src/control.txt');writeFileSync(control,'unrelated-invalid');
-  const lock=spawnSync(binary,['--no-cache','--json','lock','--',process.execPath,entry],{cwd:project,env,encoding:'utf8',timeout:30000});
+  const lock=spawnSync(binary,['--no-cache','--json','lock','--',entry],{cwd:project,env,encoding:'utf8',timeout:30000});
   assert.ifError(lock.error);assert.equal(lock.status,0,lock.stdout+lock.stderr);
   const source=join(project,'lekalo/modules/planner/entities.yaml'),original=readFileSync(source,'utf8');
   const events=[],completed=[],decoder=new StringDecoder('utf8');let pending='',stderr='',failure,cancelOnStart=false,atomicReplaceRetries=0,expected=inventory(project);
-  // Copied Node launches include macOS loader/codesign startup work. This
+  // Copied executables include macOS loader/codesign startup work. This
   // fixture deadline is independent of the cancellation/read-only assertions.
   const adapterTimeout=process.platform==='darwin'?'15000':'5000';
   const flags=['watch',...(fixture==='project-successor'?['--locked']:[]),'--backend','poll','--poll-interval-ms','100','--reconcile-ms','100','--debounce-ms','30','--max-wait-ms','150','--adapter-timeout-ms',adapterTimeout,'--target','watch-fixture','--validate','--json-lines'];
@@ -116,7 +124,7 @@ export async function selectiveTargetProbe({root,binary,env,fixture='project'}){
    const ir=JSON.parse(loaded.stdout).ir;
    mkdirSync(join(oracle,'.lekalo/cache/ir'),{recursive:true});
    writeFileSync(join(oracle,'.lekalo/cache/ir',ir.project.id+'.json'),JSON.stringify(ir));
-   const clean=spawnSync(binary,['--no-cache','--json','verify','--target','watch-fixture','--report-file',join(oracle,'verification.json'),'--',process.execPath,join(oracle,'adapters/fixture.mjs')],{cwd:oracle,env,encoding:'utf8',timeout:oracleTimeout(),maxBuffer:16*1024*1024});
+   const clean=spawnSync(binary,['--no-cache','--json','verify','--target','watch-fixture','--report-file',join(oracle,'verification.json'),'--',join(oracle,'adapters',basename(entry))],{cwd:oracle,env,encoding:'utf8',timeout:oracleTimeout(),maxBuffer:16*1024*1024});
    assert.ifError(clean.error);const result=JSON.parse(clean.stdout.trim()||clean.stderr.trim());
    assert.equal(result.status,'invalid',JSON.stringify(result));
    const report=JSON.parse(readFileSync(join(oracle,'verification.json'),'utf8'));

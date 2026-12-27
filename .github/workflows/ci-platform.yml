@@ -70,6 +70,8 @@ jobs:
       - name: "Build runtime executables"
         run: |
           cargo build -p lekalo-cli --bin lekalo --locked
+      - name: Build native watch fixtures
+        run: cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --target-dir target/watch-fixtures --locked
       - name: "Package the runtime and bind its source"
         id: package
         run: |

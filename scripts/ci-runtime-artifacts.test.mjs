@@ -18,6 +18,11 @@ function fixture(t,platform='linux',profile='debug'){
  mkdirSync(join(source,'external-services/debug'),{recursive:true});
  for(const name of serviceBinaries)writeFileSync(join(source,'external-services/debug',name+suffix),'fixture-service-'+name);
  writeFileSync(join(source,profile,'lekalo'+suffix),'fixture-cli');
+ if(profile==='debug'){
+  mkdirSync(join(source,'watch-fixtures/debug'),{recursive:true});
+  for(const name of ['watch-adapter','watch-selective-adapter'])
+   writeFileSync(join(source,'watch-fixtures/debug',name+suffix),name);
+ }
  const r=prepare({source,destination:directory,...c});
  const options={directory,destination,manifestSha256:r.manifestSha256,...c};
  return {root,c,source,directory,destination,suffix,options,verify:()=>verify(options),mutate(fn){const m=JSON.parse(readFileSync(join(directory,'runtime.json')));fn(m);const b=JSON.stringify(m);writeFileSync(join(directory,'runtime.json'),b);options.manifestSha256=hash(b);}};
@@ -26,7 +31,14 @@ for(const platform of ['linux','win32','darwin'])for(const profile of ['debug','
  const f=fixture(t,platform,profile);f.verify();
  assert.equal(readFileSync(join(f.destination,profile,'lekalo'+f.suffix),'utf8'),'fixture-cli');
  if(platform===process.platform&&process.platform!=='win32')assert.equal(statSync(join(f.destination,profile,'lekalo')).mode&0o777,0o755);
- assert.deepEqual(readdirSync(f.destination).sort(),[profile,'external-services'].sort());
+ const dirs=[profile,'external-services'];
+ if(profile==='debug'){
+  dirs.push('watch-fixtures');
+  for(const name of ['watch-adapter','watch-selective-adapter']){
+   assert.equal(readFileSync(join(f.destination,'watch-fixtures/debug',name+f.suffix),'utf8'),name);
+  }
+ }
+ assert.deepEqual(readdirSync(f.destination).sort(),dirs.sort());
  assert.throws(f.verify,/existing executable/);
 });
 for(const key of ['sourceSha','runId','attempt','platform','arch','image','imageOS','profile'])test(`rejects mismatched ${key} before installing`,t=>{

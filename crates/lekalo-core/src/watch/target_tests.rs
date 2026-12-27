@@ -9,6 +9,13 @@ use crate::watch::{
     snapshot::{self, CapturePolicy},
     RunContext, WatchService,
 };
+#[path = "../../../../tests/fixtures/target-protocol/fake-adapter/binaries.rs"]
+mod adapters;
+
+#[cfg(windows)]
+const ENTRY: &str = "adapters/fixture.exe";
+#[cfg(not(windows))]
+const ENTRY: &str = "adapters/fixture";
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[path = "target_selective_tests.rs"]
@@ -30,15 +37,12 @@ fn project_version(selective: bool, successor: bool) -> tempfile::TempDir {
     snapshot::materialize(&snapshot::capture(&fixture, false).unwrap(), root.path()).unwrap();
     std::fs::create_dir(root.path().join("adapters")).unwrap();
     std::fs::create_dir(root.path().join("src")).unwrap();
-    let script = include_str!("../../../../tests/fixtures/watch/mock-adapter.mjs").replace(
-        "const selective = false",
-        if selective {
-            "const selective = true"
-        } else {
-            "const selective = false"
-        },
-    );
-    std::fs::write(root.path().join("adapters/fixture.mjs"), script.as_bytes()).unwrap();
+    let adapter = adapters::binary(if selective {
+        "watch-selective-adapter"
+    } else {
+        "watch-adapter"
+    });
+    std::fs::copy(adapter, root.path().join(ENTRY)).unwrap();
     std::fs::write(root.path().join("src/control.txt"), "ok").unwrap();
     use crate::lockfile::{
         resolution::{CandidateAdapter, CandidateSet},
@@ -51,7 +55,7 @@ fn project_version(selective: bool, successor: bool) -> tempfile::TempDir {
     };
     let digest = Sha256Digest::parse(&format!(
         "sha256:{}",
-        crate::digest::sha256_hex(script.as_bytes())
+        crate::digest::sha256_hex(&std::fs::read(adapter).unwrap())
     ))
     .unwrap();
     let manifest = AdapterCompatibilityManifest::new(
@@ -81,7 +85,7 @@ fn project_version(selective: bool, successor: bool) -> tempfile::TempDir {
         ComponentId::parse("watch-fixture").unwrap(),
         SemVer::parse("0.8.0").unwrap(),
         digest.clone(),
-        SourceRef::new(SourceKind::Project, "adapters/fixture.mjs", digest.clone()).unwrap(),
+        SourceRef::new(SourceKind::Project, ENTRY, digest.clone()).unwrap(),
         vec![ArtifactPin::new(Platform::parse("any").unwrap(), digest)],
         manifest,
     );
@@ -136,7 +140,7 @@ fn scan_and_validation_are_ephemeral_and_read_only_including_write_probe() {
     let root = project();
     let policy = policy(root.path());
     assert!(policy.target_roots.contains("src"));
-    assert!(policy.target_roots.contains("adapters/fixture.mjs"));
+    assert!(policy.target_roots.contains(ENTRY));
     assert!(!policy
         .target_roots
         .iter()
@@ -249,14 +253,10 @@ fn crash_timeout_invalid_scan_and_later_recovery_do_not_destroy_core_results() {
 fn checksum_refusal_precedes_execution_and_capture_cannot_fall_back_to_live_entry() {
     let root = project();
     let policy = CapturePolicy {
-        target_roots: BTreeSet::from(["src".to_owned(), "adapters/fixture.mjs".to_owned()]),
+        target_roots: BTreeSet::from(["src".to_owned(), ENTRY.to_owned()]),
         ..CapturePolicy::default()
     };
-    std::fs::write(
-        root.path().join("adapters/fixture.mjs"),
-        "throw new Error('must never execute');",
-    )
-    .unwrap();
+    std::fs::write(root.path().join(ENTRY), b"tampered test executable").unwrap();
     let refused = execute(root.path(), &policy, 5000, false);
     assert_eq!(refused.status, Status::Denied);
     assert!(refused

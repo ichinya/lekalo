@@ -321,6 +321,9 @@ terminates/reaps the owned process, with no ambient fallback. Successful CI
 execution does not strengthen sampled supervision into a hard resource cap.
 
 The executable and a first-argument script are copied into a private runtime.
+On Unix, a watch capture records the owner execute bit for explicitly selected
+files and restores it on their private copies. The lockfile still pins the
+adapter bytes. A change to this bit is visible as a source revision change.
 Additional external runtime assets/packages need an explicit bundle
 contract (**Planned**) and receive no implicit host grant. Node's preserve-symlinks flags
 avoid reading host ancestors of the already link-free copied script.

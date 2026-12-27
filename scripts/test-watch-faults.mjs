@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {StringDecoder} from 'node:string_decoder';
-import {selectiveTargetProbe} from './lib/watch-target-probe.mjs';
+import {copyWatchAdapter,selectiveTargetProbe} from './lib/watch-target-probe.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const binary=process.env.LEKALO_BIN??join(root,'target/debug',process.platform==='win32'?'lekalo.exe':'lekalo');
 const env={...process.env};delete env.LEKALO_PROJECT;
@@ -22,9 +22,9 @@ function inventory(dir,prefix='') {
 try {
  cpSync(join(root,'tests/fixtures/watch/project'),project,{recursive:true});
  mkdirSync(join(project,'adapters'));mkdirSync(join(project,'src'));
- cpSync(join(root,'tests/fixtures/watch/mock-adapter.mjs'),join(project,'adapters/fixture.mjs'));
+ const entry=copyWatchAdapter({root,project,env});
  const control=join(project,'src/control.txt');writeFileSync(control,'ok');
- const lock=spawnSync(binary,['--no-cache','--json','lock','--',process.execPath,join(project,'adapters/fixture.mjs')],{cwd:project,env,encoding:'utf8',timeout:30000});
+ const lock=spawnSync(binary,['--no-cache','--json','lock','--',entry],{cwd:project,env,encoding:'utf8',timeout:30000});
  assert.ifError(lock.error);assert.equal(lock.status,0,lock.stdout+lock.stderr);
  let expected=inventory(project),pending='',stderr='',failure,staleStarted=false,editOnStart=false;
  const events=[],completed=[],decoder=new StringDecoder('utf8');
