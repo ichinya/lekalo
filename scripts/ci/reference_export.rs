@@ -306,7 +306,6 @@ fn update_lock(root: &Path) -> Result<()> {
         "examples/compose.yaml",
         "examples/extraction.compose.yaml",
         "scripts/ci/reference_export.rs",
-        "scripts/lib/reference-clock-probe.mjs",
     ] {
         files.insert(path.into(), json!(digest(&fs::read(root.join(path))?)));
     }

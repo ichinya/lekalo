@@ -19,8 +19,7 @@
     "examples/planner-shared/schema.sql": "sha256:b9630ba9fbae5a8003ed01a6034b80301317660bfb9c2ae36823a55e1e76440d",
     "examples/planner-shared/seed.sql": "sha256:e3e6a5cca6efa8a8840664332f15c8efed9eb2226f9e6e96be233ce5654e5308",
     "examples/planner-shared/workflow.md": "sha256:43bb57e8f02041389814437ecd44a2d182b32b36295e7b8028503951e07870fb",
-    "scripts/ci/reference_export.rs": "sha256:451f7994b27aa5a0bf20e5e48e711244bea5b6d7d430627a296a67ec218a3bec",
-    "scripts/lib/reference-clock-probe.mjs": "sha256:e39c4668b02baaae5ca0f0906118f9354fbfefc103605c124e20fb8b152a2cde"
+    "scripts/ci/reference_export.rs": "sha256:3f748250238fbe7b7bdc734150ee8d529fe4c7c3223a0ea327ee573de9950b96"
   },
   "adapters": {
     "tests/external/lekalo-typescript/adapters/node-typescript/adapter.manifest.json": "sha256:e1b02db66599aff1dd2da545f467a2c67505884a60ace07a7823b62e34d1959b",
