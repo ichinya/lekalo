@@ -136,6 +136,7 @@ fn binaries(context: &Context) -> Result<Vec<Binary>> {
             .map(|name| (name, home.clone())),
     );
     if context.profile == "debug" {
+        launchers.push(("metrics-export-gate".into(), PathBuf::from("debug")));
         let home = PathBuf::from("test-fixtures").join("debug");
         launchers.extend(FIXTURES.iter().map(|name| ((*name).into(), home.clone())));
     }

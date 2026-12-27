@@ -341,11 +341,16 @@ fn validate_producer(job: &Job, profile: &str) -> Result<()> {
         },
         "checkout CLI build",
     )?;
-    let flags = if profile == "debug" { "" } else { " --release" };
+    let command = if profile == "debug" {
+        concat!(
+            "cargo build -p lekalo-cli --bin lekalo --locked\n",
+            "cargo build -p lekalo-cli --features contract-test-tools --bin metrics-export-gate --locked"
+        )
+    } else {
+        "cargo build --release -p lekalo-cli --bin lekalo --locked"
+    };
     require(
-        job.steps[build].command(&format!(
-            "cargo build{flags} -p lekalo-cli --bin lekalo --locked"
-        )),
+        job.steps[build].command(command),
         "Missing producer binary",
     )?;
     let pack = position(

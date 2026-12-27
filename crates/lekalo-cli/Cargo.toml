@@ -24,12 +24,20 @@ path = "src/bin/adapter-sdk-oracle.rs"
 name = "privacy-contract-check"
 path = "src/bin/privacy-contract-check.rs"
 
+[[bin]]
+name = "metrics-export-gate"
+path = "src/bin/metrics-export-gate.rs"
+required-features = ["contract-test-tools"]
+
 # Standalone process for integration tests. Never invoked by the CLI itself.
 [[bin]]
 name = "lekalo_test_provider"
 path = "tests/support/provider.rs"
 test = false
 doc = false
+
+[features]
+contract-test-tools = ["dep:jsonschema", "dep:wait-timeout"]
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["process"] }
@@ -43,6 +51,7 @@ lekalo-core.workspace = true
 # The test provider verifies input digests independently of lekalo-core.
 sha2.workspace = true
 clap.workspace = true
+jsonschema = { workspace = true, optional = true }
 lekalo-core.workspace = true
 rusqlite.workspace = true
 serde = { workspace = true }
@@ -50,6 +59,7 @@ serde_json.workspace = true
 notify.workspace = true
 percent-encoding = "2"
 tempfile.workspace = true
+wait-timeout = { version = "0.2", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security"] }

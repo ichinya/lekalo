@@ -30,7 +30,8 @@ The normative files are:
   exit-1 protocol; it is not an `ExportDecisionOutput`;
 - `contracts/privacy-export.schema.v0.2.16.classification.json`: classification-ref
   schema `0.2.16`;
-- `scripts/check-privacy.mjs`: dependency-free reference evaluator.
+- `crates/lekalo-core/src/privacy/evaluate.rs`: the evaluator, covered by the
+  reference decision corpus under `tests/fixtures/privacy`.
 
 The ADR is [ADR-0002](adr/0002-privacy-export-policy.md). If explanatory prose
 and the machine-readable accepted contract differ, consumers must stop; prose cannot
@@ -317,7 +318,7 @@ systems.
 
 ## Offline evaluator and evidence boundary
 
-After startup custody loading, `evaluateDecision(input, context)` is a pure
+After startup custody loading, `evaluate_decision(input, context)` is a pure
 metadata evaluator. It reads only the declared input and preloaded immutable
 contract context; it performs no filesystem, network or private-repository
 access. Synthetic fixtures and subprocess tests exercise `allow`, `deny`, and

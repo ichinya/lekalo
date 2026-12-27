@@ -139,8 +139,8 @@ freshness remains the existing declared `current/stale/expired` contract;
 the CLI has no issuer authenticity or wall-clock expiry service. No AIFHub
 service integration is claimed here.
 
-Run `scripts/test-metrics-export-contracts.mjs --family FAMILY` after
-`cargo build --locked -p lekalo-cli`, with exact Ajv 8.20.0 provisioned
-through `NODE_PATH`. Each CI family gate compiles closed schemas, validates
-goldens, and executes the real offline binary against synthetic records,
-including preview, confirmation, uncertainty, denial and deletion cases.
+Build the CLI with `cargo build --locked -p lekalo-cli --bin lekalo`.
+Run `cargo run --locked -p lekalo-cli --features contract-test-tools --bin metrics-export-gate -- --family FAMILY`
+or omit `--family` to cover all families. The gate compiles the closed schemas,
+validates the golden files, and runs the offline binary against synthetic
+records covering preview, confirmation, uncertainty, denial and deletion.

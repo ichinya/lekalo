@@ -1,8 +1,7 @@
 //! The Rust evaluator: the exact port of the frozen #120 decision
 //! semantics (issue #119, plan S2).
 //!
-//! [`evaluate_decision`] ports `evaluateDecision` from
-//! `scripts/check-privacy.mjs` rule for rule: the validator
+//! [`evaluate_decision`] preserves the reference evaluator's validator
 //! (`validate_decision_input`), the authorizing-evidence semantics
 //! (`authorizing_evidence_semantic_error`), the context coherence
 //! checks, the derived-artifact validation, the path and value rules,

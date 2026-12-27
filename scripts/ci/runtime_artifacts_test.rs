@@ -81,7 +81,7 @@ fn installs_the_exact_set_for_each_platform_and_profile() {
             let manifest = fixture.verify().unwrap();
             let files = manifest["files"].as_array().unwrap();
             let expected =
-                1 + service_binaries().unwrap().len() + if profile == "debug" { 5 } else { 0 };
+                1 + service_binaries().unwrap().len() + if profile == "debug" { 6 } else { 0 };
             assert_eq!(files.len(), expected);
             for binary in binaries(&fixture.context).unwrap() {
                 let path = fixture.destination.join(binary.target);

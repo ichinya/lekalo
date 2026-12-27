@@ -70,6 +70,7 @@ jobs:
       - name: "Build runtime executables"
         run: |
           cargo build -p lekalo-cli --bin lekalo --locked
+          cargo build -p lekalo-cli --features contract-test-tools --bin metrics-export-gate --locked
       - name: Build native test fixtures
         run: |
           cargo test --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --target-dir target/test-fixtures --locked
@@ -385,12 +386,10 @@ jobs:
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-managed-cli.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-managed-planner-e2e.mjs
       - name: Run the public metrics contract and live CLI gates (issue #102)
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           set -euo pipefail
           for family in evaluation-export-input metrics-aggregation-definition public-metrics metrics-export-manifest metrics-export-preview; do
-            NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-metrics-export-contracts.mjs --family "$family"
+            ./target/debug/metrics-export-gate --family "$family"
           done
       - name: Run the workflow-provider discovery boundary gate (issue #34)
         run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- provider --require-binary

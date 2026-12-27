@@ -134,6 +134,12 @@
         "after": "          set -euo pipefail\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed --check\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed-gate --check\n          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-managed-cli.mjs\n"
       }
     ],
+    "build-test-044": [
+      {
+        "before": "      - name: Run the public metrics contract and live CLI gates (issue #102)\n        env:\n          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules\n        run: |\n          set -euo pipefail\n          for family in evaluation-export-input metrics-aggregation-definition public-metrics metrics-export-manifest metrics-export-preview; do\n            NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-metrics-export-contracts.mjs --family \"$family\"\n          done",
+        "after": "      - name: Run the public metrics contract and live CLI gates (issue #102)\n        run: |\n          set -euo pipefail\n          for family in evaluation-export-input metrics-aggregation-definition public-metrics metrics-export-manifest metrics-export-preview; do\n            ./target/debug/metrics-export-gate --family \"$family\"\n          done"
+      }
+    ],
     "build-test-045": [
       {
         "before": "      - name: Run the workflow-provider discovery boundary gate (issue #34)\n        env:\n          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules\n        run: |\n          set -euo pipefail\n          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-provider-contracts.mjs",
