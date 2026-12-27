@@ -253,11 +253,7 @@ jobs:
         if: failure() && steps.watch.outcome == 'failure' && runner.os != 'Windows'
         run: cargo test -p lekalo-kernel --lib unix_confined_ --locked -- --nocapture
       - name: Run the live portability contract gate (issue #19)
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
-        run: |
-          set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-portability-contracts.mjs
+        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- portability-gate --check
       - name: Run neutral trace evidence and assessment contracts (issue #35)
         run: |
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- evidence

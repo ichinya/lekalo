@@ -33,6 +33,7 @@ mod metrics_schemas;
 mod module_api_fixtures;
 mod module_api_gate;
 mod portability_fixtures;
+mod portability_gate;
 mod protocol_native;
 mod protocol_predecessors;
 mod protocol_scans;
@@ -239,6 +240,9 @@ fn run() -> Result<Option<Value>> {
         "metrics-export" => return metrics_schemas::generate(check).map(Some),
         "portability-fixtures" => {
             return portability_fixtures::generate(&std::env::current_dir()?, check).map(Some)
+        }
+        "portability-gate" if check => {
+            return portability_gate::verify(&std::env::current_dir()?).map(Some)
         }
         "waiver-contracts" => lint_schemas::waivers(check)?,
         "transport-fixtures" => transport_fixtures::generate(check)?,

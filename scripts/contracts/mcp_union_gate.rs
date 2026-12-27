@@ -22,7 +22,7 @@ const FAMILIES: &[&str] = &[
     "module-api.",
     "mcp.",
 ];
-const NODE_GATES: &[&str] = &["test-mcp-host.mjs", "test-portability-contracts.mjs"];
+const NODE_GATES: &[&str] = &["test-mcp-host.mjs"];
 const GUARD: &str = "LEKALO_REGISTRY_UNION_BIN";
 const PIN: &str = "LEKALO_UNION_BASE";
 const LIMIT: u64 = 8 * 1024 * 1024;
@@ -112,11 +112,7 @@ impl Fixture {
         let stage = physical_project_path(temp.path())?;
         fs::create_dir_all(stage.join("scripts/lib"))?;
         fs::create_dir(stage.join("contracts"))?;
-        for path in NODE_GATES
-            .iter()
-            .copied()
-            .chain(["registry-union.mjs", "lib/registry-union.mjs"])
-        {
+        for path in NODE_GATES.iter().copied().chain(["registry-union.mjs"]) {
             fs::copy(
                 root.join("scripts").join(path),
                 stage.join("scripts").join(path),
@@ -211,6 +207,7 @@ fn gates(root: &Path, stage: &Path, current: &Path) -> Result<Vec<Gate>> {
         .map(|name| Gate::node(name, stage))
         .collect::<Vec<_>>();
     for (name, args) in [
+        ("portability-contracts", ["portability-gate", "--check"]),
         ("module-api-contracts", ["module-api-gate", "--check"]),
         ("adoption-contracts", ["adoption-gate", "--check"]),
         ("mcp-boundaries", ["mcp-boundaries", "--check"]),
