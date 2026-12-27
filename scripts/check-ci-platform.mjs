@@ -171,10 +171,16 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   if(gate.id==='native-execution-10')expected=expected.replace('          cargo build --release -p lekalo-cli --locked\n','');
   if(gate.id==='build-test-005')expected=expected.replace('run: node --test scripts/release.test.mjs',`run: ${releaseTest}`);
   if(gate.id==='build-test-038'){
-   for(const scenario of ['extended','defaults','enum-wire','command-results','bindings','errors','symbols','query-inputs','emissions','ownership']){
+   for(const scenario of ['contracts','extended','defaults','enum-wire','command-results','bindings','errors','symbols','query-inputs','emissions','ownership']){
     expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-change-${scenario}.mjs`,`${changeContracts} ${scenario}`);
    }
    for(const gate of ['query-input-bindings','query-transport-bindings','ownership-contracts']){
+    expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${gate}.mjs`,`${changeContracts} ${gate}`);
+   }
+  }
+  if(gate.id==='build-test-039'){
+   expected=expected.replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'');
+   for(const gate of ['fix-contracts','fix-cli']){
     expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${gate}.mjs`,`${changeContracts} ${gate}`);
    }
   }

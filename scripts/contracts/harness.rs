@@ -23,6 +23,10 @@ pub fn repository() -> &'static Path {
         .expect("repository root")
 }
 
+pub fn read_json(path: &str) -> Result<Value> {
+    Ok(serde_json::from_slice(&fs::read(repository().join(path))?)?)
+}
+
 pub fn sha256(bytes: impl AsRef<[u8]>) -> String {
     let mut digest = String::with_capacity(71);
     digest.push_str("sha256:");
@@ -56,6 +60,7 @@ impl Contracts {
         for name in names {
             let (file, fragment) = match *name {
                 "legacy-model" => ("model.schema.v0.2.16.json".into(), ""),
+                "legacy-diagnostic" => ("diagnostic.schema.v0.2.16.json".into(), ""),
                 "effect" => ("effect-graph.schema.v0.8.0.json".into(), "#/$defs/effect"),
                 name if crate::ownership_contracts::FAMILIES.contains(&name) => {
                     (format!("{name}.schema.v1.0.0.json"), "")
@@ -67,10 +72,14 @@ impl Contracts {
             if crate::ownership_contracts::FAMILIES.contains(name) {
                 crate::ownership_contracts::portable_patterns(&mut schema);
             }
-            let uri = schema["$id"]
-                .as_str()
-                .ok_or_else(|| format!("{file}: missing schema ID"))?
-                .to_owned();
+            let uri = if *name == "legacy-diagnostic" {
+                format!("https://dev.lekalo/{file}")
+            } else {
+                schema["$id"]
+                    .as_str()
+                    .ok_or_else(|| format!("{file}: missing schema ID"))?
+                    .to_owned()
+            };
             compiler.add_resource(&uri, schema)?;
             sources.push((name.to_string(), uri + fragment));
         }
@@ -128,12 +137,13 @@ fn copy_source(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn capture_pipe(reader: impl Read) -> io::Result<Vec<u8>> {
-    const LIMIT: u64 = 1024 * 1024;
+fn capture_pipe(reader: impl Read, limit: u64) -> io::Result<Vec<u8>> {
     let mut buffer = Vec::new();
-    reader.take(LIMIT + 1).read_to_end(&mut buffer)?;
-    if buffer.len() as u64 > LIMIT {
-        return Err(io::Error::other("CLI output exceeded 1 MiB"));
+    reader.take(limit + 1).read_to_end(&mut buffer)?;
+    if buffer.len() as u64 > limit {
+        return Err(io::Error::other(format!(
+            "CLI output exceeded {limit} bytes"
+        )));
     }
     Ok(buffer)
 }
@@ -144,6 +154,17 @@ impl Project {
     }
 
     pub fn fixture(fixture: &str, names: &[&str], no_cache: bool) -> Result<Self> {
+        Self::with_fixture(fixture, names, no_cache, tempfile::tempdir()?)
+    }
+
+    pub fn checkout_fixture(fixture: &str, names: &[&str], prefix: &str) -> Result<Self> {
+        let target = repository().join("target");
+        fs::create_dir_all(&target)?;
+        let home = tempfile::Builder::new().prefix(prefix).tempdir_in(target)?;
+        Self::with_fixture(fixture, names, false, home)
+    }
+
+    fn with_fixture(fixture: &str, names: &[&str], no_cache: bool, home: TempDir) -> Result<Self> {
         let root = repository();
         let binary = match env::var_os("LEKALO_BIN") {
             Some(binary) => std::path::absolute(binary)?,
@@ -154,7 +175,6 @@ impl Project {
         if !binary.is_file() {
             return Err(format!("Build the checkout CLI first: {}", binary.display()).into());
         }
-        let home = tempfile::tempdir()?;
         copy_source(&root.join(fixture), home.path())?;
         Ok(Self {
             home,
@@ -261,11 +281,19 @@ impl Project {
     }
 
     pub fn invoke(&mut self, path: &str, args: &[&str]) -> Result<Output> {
+        self.capture(&self.path(path), args, 1024 * 1024)
+    }
+
+    pub fn invoke_from_checkout(&mut self, args: &[&str]) -> Result<Output> {
+        self.capture(repository(), args, 4 * 1024 * 1024)
+    }
+
+    fn capture(&mut self, cwd: &Path, args: &[&str], limit: u64) -> Result<Output> {
         self.calls += 1;
         let mut command = Command::new(&self.binary);
         command
             .args(args)
-            .current_dir(self.path(path))
+            .current_dir(cwd)
             .env("LEKALO_PROJECT", "");
         let mut child = command
             .stdin(Stdio::null())
@@ -275,8 +303,8 @@ impl Project {
         let stdout = child.stdout.take().unwrap();
         let stderr = child.stderr.take().unwrap();
         let (status, stdout, stderr) = thread::scope(|scope| {
-            let stdout = scope.spawn(|| capture_pipe(stdout));
-            let stderr = scope.spawn(|| capture_pipe(stderr));
+            let stdout = scope.spawn(|| capture_pipe(stdout, limit));
+            let stderr = scope.spawn(|| capture_pipe(stderr, limit));
             let status = child.wait_timeout(Duration::from_secs(30));
             if !matches!(status, Ok(Some(_))) {
                 let _ = child.kill();
