@@ -295,7 +295,7 @@ node scripts/test-mcp-notifications.mjs
 node scripts/test-mcp-boundaries.mjs
 node scripts/test-mcp-host.mjs
 node scripts/test-mcp-union.mjs
-node scripts/test-classification-contracts.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- classification
 cargo test --locked -p lekalo-core --test mcp
 cargo test --locked -p lekalo-cli --test mcp
 cargo test --locked -p lekalo-cli --test mcp_review

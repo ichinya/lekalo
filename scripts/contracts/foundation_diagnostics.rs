@@ -26,14 +26,8 @@ fn sorted_unique(values: &[&str], label: &str) {
     );
 }
 
-pub fn diagnostics() -> Result<Value> {
-    let contracts = schema_names(&[
-        ("diagnostic", "diagnostic.schema.v0.2.16.json"),
-        ("registry", "diagnostic-registry.schema.v0.6.4.json"),
-    ])?;
-    let registry = read_json("contracts/diagnostic-registry.v0.6.4.json")?;
-    contracts.validate("registry", &registry)?;
-    let rules = entries(&registry);
+pub(super) fn registry_rules(registry: &Value) -> BTreeMap<&str, &Value> {
+    let rules = entries(registry);
     sorted_unique(&ids(rules), "registry");
     let codes: BTreeSet<_> = rules
         .iter()
@@ -64,6 +58,17 @@ pub fn diagnostics() -> Result<Value> {
             .collect();
         assert_eq!(names.len(), fields.len(), "{id}: duplicate data field");
     }
+    by_id
+}
+
+pub fn diagnostics() -> Result<Value> {
+    let contracts = schema_names(&[
+        ("diagnostic", "diagnostic.schema.v0.2.16.json"),
+        ("registry", "diagnostic-registry.schema.v0.6.4.json"),
+    ])?;
+    let registry = read_json("contracts/diagnostic-registry.v0.6.4.json")?;
+    contracts.validate("registry", &registry)?;
+    let by_id = registry_rules(&registry);
     const ROOT: &str = "tests/fixtures/diagnostics";
     let mut envelopes = 0;
     let mut checked = 0;
@@ -114,7 +119,7 @@ pub fn diagnostics() -> Result<Value> {
         envelopes += 1;
     }
     Ok(
-        json!({"ok": true, "validator": "boon", "registryEntries": rules.len(),
+        json!({"ok": true, "validator": "boon", "registryEntries": by_id.len(),
         "envelopes": envelopes, "diagnosticItems": checked}),
     )
 }
