@@ -384,7 +384,7 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
      .replace(`${goldenFixtures} hygiene`,'node scripts/test-golden-hygiene.mjs')
      .replace(`${goldenFixtures} adapter-shared`,'node scripts/test-golden-adapter-shared.mjs')
      .replace(`${goldenFixtures} catalog`,'NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-golden-catalog.mjs');
-    for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache','authorization','target-profile','implementation','scenario','storage-engine-profile','storage-introspection','storage-engine','storage-projection','context','impact','requirements','doctor','ci-report','nfr','observed','bindings','classification','graph','query-model','contracted','expressions','extended-effects','invariant-transition','transaction-concurrency','semantic-diff','reference-evaluation','transport','client-sdk']){
+    for(const gate of ['adapter-manifest','diagnostics','validation','effect-graph','artifact-manifest','cache','authorization','target-profile','implementation','scenario','storage-engine-profile','storage-introspection','storage-engine','storage-projection','context','impact','requirements','doctor','ci-report','nfr','observed','bindings','classification','graph','query-model','contracted','expressions','extended-effects','invariant-transition','transaction-concurrency','semantic-diff','reference-evaluation','transport','client-sdk','orchestration']){
      const script=gate==='diagnostics'?'diagnostic':gate;
      raw=raw.replace(`${foundationContracts} ${gate}`,`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${script}-contracts.mjs`);
     }

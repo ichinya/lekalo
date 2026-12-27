@@ -24,6 +24,7 @@ mod foundation_lock;
 mod foundation_model;
 mod foundation_nfr;
 mod foundation_observed;
+mod foundation_orchestration;
 mod foundation_query_model;
 mod foundation_reference_evaluation;
 mod foundation_requirements;
@@ -114,6 +115,7 @@ fn run() -> Result<Value> {
             "contracted" => foundation_contracted::verify(),
             "model" => foundation_model::verify(),
             "observed" => foundation_observed::observed(),
+            "orchestration" => foundation_orchestration::verify(&env::current_dir()?),
             "bindings" => foundation_observed::bindings(),
             "nfr" => foundation_nfr::verify(),
             "reference-evaluation" => foundation_reference_evaluation::verify(),
@@ -148,7 +150,7 @@ fn run() -> Result<Value> {
         _ => Err(concat!(
             "Usage: foundation-contract-gates diagnostics|validation|cache|adapter-manifest|",
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
-            "format-contracts|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
+            "format-contracts|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|client-sdk|transport|classification|domain-workspace|",
             "lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )

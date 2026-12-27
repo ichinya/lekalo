@@ -28,9 +28,8 @@ aggregates the verification phases into one deterministic receipt.
    renders, and maps exits. Both emit closed receipts published as
    `dev.lekalo.orchestration-report@0.2.16`
    (`lekalo/orchestration/v0.2.16`), independent of every other version
-   line, with one gate (`scripts/test-orchestration-contracts.mjs`)
-   validating the schema, the pinned goldens, and the cross-language
-   invariants with exact Ajv 8.17.1.
+   line. The [orchestration gate](../orchestration.md#gate) validates
+   the schema, the pinned goldens and the cross-language invariants.
 
 2. **The catalog seam lives in the lock command.** Adapters are
    operator-supplied programs, never installed by core.
