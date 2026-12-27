@@ -59,10 +59,18 @@ suite/
   deliberate `scripts/update-golden-case.mjs` flow
   (plan -> semantic summary -> digest-bound apply). Metadata artifacts
   (catalog, coverage index, run manifest, checksums, pair projects)
-  are maintained by reviewed regenerators (`gen-suite-coverage.mjs`,
-  `gen-suite-diagnostic-pairs.mjs`, `update-golden-run-manifest.mjs`,
-  `update-golden-checksums.mjs`) whose output the gates verify against
-  the registries and tracked bytes; CI never invokes any of them.
+  have reviewed regenerators. Use `scripts/gen-suite-coverage.mjs` and
+  `scripts/gen-suite-diagnostic-pairs.mjs` for coverage and pair projects.
+  Use `golden-fixture-gates run-manifest --write` and
+  `golden-fixture-gates checksums --write` for the manifest and sidecars.
+  CI verifies their outputs against the registries and tracked bytes.
+
+Run the Rust tool from the repository root. Build the matching Lekalo CLI
+before running any gate that executes a scenario.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- run --verify
+```
 
 ## Gates
 
@@ -70,18 +78,17 @@ suite/
 | --- | --- |
 | `scripts/test-golden-catalog.mjs` | catalog/schema/provenance validation, exact case inventory, unique IDs, path safety |
 | `scripts/test-golden-normalization.mjs` | LF/newline/path normalization vectors and byte-policy controls |
-| `scripts/run-golden.mjs` | read-only verifier: materialize, execute, compare bytes, emit receipts |
-| `scripts/test-golden-determinism.mjs` | repeat-run byte stability (cold cold + warm), run manifest comparison |
-| `scripts/test-golden-diagnostic-coverage.mjs` | registry-to-case coverage index for all 449 active rules |
-| `scripts/test-golden-adapter-shared.mjs` | shared fixture reuse across core/Node/PHP consumers |
+| `golden-fixture-gates run --verify` | read-only verifier: materialize, execute, compare bytes, emit receipts |
+| `golden-fixture-gates determinism` | byte stability across three isolated replays and comparison to the committed manifest |
+| `golden-fixture-gates diagnostic-coverage` | registry-to-case coverage index for every active rule |
+| `golden-fixture-gates adapter-shared` | shared fixture reuse across core/Node/PHP consumers |
 | `scripts/test-golden-planner-e2e.mjs` | the P0 end-to-end chain |
-| `scripts/test-golden-hygiene.mjs` | no secrets / host paths in the tracked suite |
+| `golden-fixture-gates hygiene` | no secrets / host paths in the tracked suite |
 | `scripts/test-golden-update-policy.mjs` | the deliberate update flow behaves as specified |
 
 ## Honest coverage statement
 
-The registry embeds 449 active rules across 51 subsystems. Many of those
-rules are exercised by *other* committed suites (typed-attachment
+The pinned registry defines the active rules. Many are exercised by *other* committed suites (typed-attachment
 negative matrices, runtime gates, Rust unit/integration tests) rather
 than by projects this suite can execute through the CLI. The coverage
 index (`coverage/diagnostic-rules.json`) enumerates **every** rule with

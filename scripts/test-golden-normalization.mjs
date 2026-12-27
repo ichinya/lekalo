@@ -72,7 +72,7 @@ if (divergence.length === 0) {
 }
 // The suite never sorts semantic data with localeCompare: assert the
 // catalog/coverage gates import no locale-sensitive comparator.
-const gateSources = ["test-golden-catalog.mjs", "test-golden-determinism.mjs", "contracts/golden_run.rs", "contracts/golden_catalog.rs", "lib/fixture-catalog.mjs"];
+const gateSources = ["test-golden-catalog.mjs", "contracts/golden_determinism.rs", "contracts/golden_run.rs", "contracts/golden_catalog.rs", "lib/fixture-catalog.mjs"];
 for (const name of gateSources) {
   const source = readFileSync(repoPath(`scripts/${name}`), "utf8");
   if (source.includes("localeCompare")) errors.push(`locale-sensitive-sort: scripts/${name}`);

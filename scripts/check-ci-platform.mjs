@@ -252,7 +252,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
   if(gate.id==='build-test-056')expected=expected.replace('run: node scripts/ci-rust-tests.mjs',`run: ${rustTests} --lane=core`);
   if(gate.id==='build-test-057')expected=expected
    .replace('node scripts/run-golden.mjs --verify',`${goldenFixtures} run --verify`)
-   .replace('node scripts/test-golden-diagnostic-coverage.mjs',`${goldenFixtures} diagnostic-coverage`);
+   .replace('node scripts/test-golden-diagnostic-coverage.mjs',`${goldenFixtures} diagnostic-coverage`)
+   .replace('node scripts/test-golden-determinism.mjs',`${goldenFixtures} determinism`);
   if(gate.id==='build-test-058')expected=expected
    .replace('node scripts/gen-discovery-scope-contracts.mjs --check',`${foundationContracts} discovery-schema --check`)
    .replace('NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-discovery-scope-contracts.mjs',`${foundationContracts} discovery`);

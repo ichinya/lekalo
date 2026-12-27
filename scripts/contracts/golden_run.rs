@@ -231,6 +231,77 @@ pub(super) fn stage_projects(
     Ok(projects)
 }
 
+pub(super) struct Validation {
+    pub status: Value,
+    pub exit: Option<i32>,
+    pub reason_codes: Vec<Value>,
+    pub wanted: Value,
+    pub passed: bool,
+    pub stdout_digest: String,
+    pub stderr_digest: String,
+}
+
+pub(super) fn validation(
+    binary: &Path,
+    case: &Case,
+    role: &str,
+    name: &str,
+    sandbox: &Path,
+    timeout: Duration,
+) -> Result<std::result::Result<Validation, String>> {
+    let output = capture_for(
+        Command::new(binary)
+            .args(["--no-cache", "validate", "--json", "--project", name])
+            .current_dir(sandbox),
+        16 * 1024 * 1024,
+        timeout,
+    )?;
+    let stdout_digest = sha256(&output.stdout);
+    let stderr_digest = sha256(&output.stderr);
+    let mut envelope = output.stdout;
+    envelope.extend(output.stderr);
+    let text = String::from_utf8_lossy(&envelope);
+    let envelope: Value = match serde_json::from_str(text.trim()) {
+        Ok(value) => value,
+        Err(_) => return Ok(Err(text.trim().chars().take(120).collect())),
+    };
+    let expected = &case.descriptor["expectation"];
+    let reason_codes = rows(expected, "reasonCodes");
+    let (status, exit, expected_codes) = match role {
+        "non-trigger" => ("valid", 0, [].as_slice()),
+        "trigger" => (
+            expected["status"].as_str().unwrap_or("invalid"),
+            expected["exit"].as_i64().unwrap_or(1),
+            reason_codes,
+        ),
+        _ => (
+            expected["status"].as_str().unwrap_or("valid"),
+            expected["exit"].as_i64().unwrap_or(0),
+            reason_codes,
+        ),
+    };
+    let codes = rows(&envelope, "reasonCodes");
+    let witness = expected
+        .get("witnessRule")
+        .filter(|value| !value.is_null())
+        .or_else(|| reason_codes.first());
+    let passed = envelope["status"] == status
+        && output.status.code().map(i64::from) == Some(exit)
+        && expected_codes
+            .first()
+            .map_or_else(|| codes.is_empty(), |first| codes.contains(first))
+        && (role != "non-trigger" || witness.is_none_or(|rule| !codes.contains(rule)));
+    Ok(Ok(Validation {
+        status: envelope["status"].clone(),
+        exit: output.status.code(),
+        reason_codes: codes.to_vec(),
+        wanted: json!({"status": status, "exit": exit, "reasonCodes": expected_codes}),
+        passed,
+        stdout_digest,
+        stderr_digest,
+    }))
+}
+
 impl Runner<'_> {
     fn capture(&self, arguments: &[&str], sandbox: &Path, timeout: Duration) -> Result<Output> {
         capture_for(
@@ -291,70 +362,31 @@ impl Runner<'_> {
     }
 
     fn validate(&mut self, case: &Case, project: &Project, sandbox: &Path, timeout: Duration) {
-        let command = [
-            "--no-cache",
-            "validate",
-            "--json",
-            "--project",
-            project.name.as_str(),
-        ];
-        let response = match self.capture(&command, sandbox, timeout) {
-            Ok(output) => output,
-            Err(error) => {
-                self.fail(format!("{}/{}: {error}", case.id, project.name));
-                return;
+        match validation(
+            &self.binary,
+            case,
+            &project.role,
+            &project.name,
+            sandbox,
+            timeout,
+        ) {
+            Ok(Ok(validation)) => {
+                let mut outcome = json!({
+                    "caseId": case.id, "revision": case.revision, "project": project.name,
+                    "status": validation.status, "exit": validation.exit,
+                    "reasonCodes": validation.reason_codes,
+                });
+                if !validation.passed {
+                    outcome["wanted"] = validation.wanted;
+                }
+                self.outcomes.push(outcome);
             }
-        };
-        let mut envelope = response.stdout;
-        envelope.extend(response.stderr);
-        let text = String::from_utf8_lossy(&envelope);
-        let envelope: Value = match serde_json::from_str(text.trim()) {
-            Ok(value) => value,
-            Err(_) => {
-                self.fail(format!(
-                    "{}/{}: envelope unparseable: {}",
-                    case.id,
-                    project.name,
-                    text.trim().chars().take(120).collect::<String>()
-                ));
-                return;
-            }
-        };
-        let expected = &case.descriptor["expectation"];
-        let expected_codes = rows(expected, "reasonCodes");
-        let (status, exit, expected_codes) = match project.role.as_str() {
-            "non-trigger" => ("valid", 0, [].as_slice()),
-            "trigger" => (
-                expected["status"].as_str().unwrap_or("invalid"),
-                expected["exit"].as_i64().unwrap_or(1),
-                expected_codes,
-            ),
-            _ => (
-                expected["status"].as_str().unwrap_or("valid"),
-                expected["exit"].as_i64().unwrap_or(0),
-                expected_codes,
-            ),
-        };
-        let codes = rows(&envelope, "reasonCodes");
-        let witness = expected
-            .get("witnessRule")
-            .filter(|value| !value.is_null())
-            .or_else(|| rows(expected, "reasonCodes").first());
-        let matches = envelope["status"] == status
-            && response.status.code().map(i64::from) == Some(exit)
-            && expected_codes
-                .first()
-                .map_or_else(|| codes.is_empty(), |first| codes.contains(first))
-            && (project.role != "non-trigger" || witness.is_none_or(|rule| !codes.contains(rule)));
-        let mut outcome = json!({
-            "caseId": case.id, "revision": case.revision, "project": project.name,
-            "status": envelope["status"], "exit": response.status.code(), "reasonCodes": codes,
-        });
-        if !matches {
-            outcome["wanted"] =
-                json!({"status": status, "exit": exit, "reasonCodes": expected_codes});
+            Ok(Err(text)) => self.fail(format!(
+                "{}/{}: envelope unparseable: {text}",
+                case.id, project.name
+            )),
+            Err(error) => self.fail(format!("{}/{}: {error}", case.id, project.name)),
         }
-        self.outcomes.push(outcome);
     }
 
     fn verify_role(

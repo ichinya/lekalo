@@ -478,7 +478,7 @@ jobs:
         run: |
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- run --verify
           node scripts/test-golden-normalization.mjs
-          node scripts/test-golden-determinism.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- determinism
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- diagnostic-coverage
           node scripts/test-golden-planner-e2e.mjs
           NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-golden-update-policy.mjs

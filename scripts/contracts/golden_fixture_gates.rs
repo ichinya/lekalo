@@ -1,5 +1,7 @@
 mod golden_adapter_shared;
 mod golden_catalog;
+mod golden_checksums;
+mod golden_determinism;
 mod golden_diagnostic_coverage;
 mod golden_hygiene;
 mod golden_run;
@@ -74,17 +76,34 @@ fn logical(root: &Path, file: &Path) -> Result<String> {
     Ok(path.replace('\\', "/"))
 }
 
+fn write_json(file: &Path, document: &Value) -> Result<()> {
+    let dir = file.parent().ok_or("missing output parent")?;
+    let staging = tempfile::NamedTempFile::new_in(dir)?;
+    fs::write(
+        staging.path(),
+        serde_json::to_string_pretty(document)? + "\n",
+    )?;
+    if let Ok(metadata) = fs::metadata(file) {
+        fs::set_permissions(staging.path(), metadata.permissions())?;
+    }
+    staging.persist(file)?;
+    Ok(())
+}
+
 fn run(args: &[String]) -> Result<(bool, Value)> {
     let root = env::current_dir()?;
     match args {
         [gate] if gate == "adapter-shared" => golden_adapter_shared::verify(&root),
         [gate] if gate == "hygiene" => golden_hygiene::verify(&root),
         [gate] if gate == "diagnostic-coverage" => golden_diagnostic_coverage::verify(&root),
+        [gate] if gate == "determinism" => golden_determinism::verify(&root, false),
+        [gate, mode] if gate == "checksums" && mode == "--write" => golden_checksums::write(&root),
+        [gate, mode] if gate == "run-manifest" && mode == "--write" => golden_determinism::verify(&root, true),
         [gate, args @ ..] if gate == "run" => {
             golden_run::run(&root, golden_run::Options::parse(args)?)
         }
         _ => {
-            Err("Usage: golden-fixture-gates adapter-shared|hygiene|run|diagnostic-coverage".into())
+            Err("Usage: golden-fixture-gates adapter-shared|hygiene|run|diagnostic-coverage|determinism|run-manifest --write|checksums --write".into())
         }
     }
 }
