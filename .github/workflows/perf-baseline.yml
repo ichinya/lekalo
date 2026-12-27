@@ -33,22 +33,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: perf-baseline-release-${{ matrix.os }}
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-
       - name: Build release CLI
         run: cargo build --release -p lekalo-cli --bin lekalo --locked
 
-      - name: Build orchestration adapter fixture
-        run: cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin orchestration-adapter --target-dir target/test-fixtures --locked
+      - name: Build the native benchmark adapters
+        run: cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin orchestration-adapter --bin typescript-scan-adapter --target-dir target/test-fixtures --locked
 
       - name: Run CLI timing baseline
         env:
           PERF_OS_LABEL: ${{ matrix.os }}
         run: |
           mkdir -p "$RUNNER_TEMP/perf-out"
-          node scripts/bench-cli-timings.mjs \
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-perf-benchmark -- \
             --label "${{ matrix.os }}" \
             --out-json "$RUNNER_TEMP/perf-out/perf-${{ matrix.os }}.json" \
             --out-md "$RUNNER_TEMP/perf-out/perf-${{ matrix.os }}.md"

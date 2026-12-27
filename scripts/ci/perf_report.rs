@@ -1,5 +1,8 @@
 //! Combine CI timing artifacts and compare them with the previous main baseline.
+mod perf_output;
+
 use lekalo_ci::Result;
+use perf_output::{fixed, round, write};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -86,36 +89,6 @@ fn rank_os(label: &str) -> u8 {
     } else {
         3
     }
-}
-
-fn round(value: f64, scale: f64) -> f64 {
-    let scaled = value * scale;
-    let floor = scaled.floor();
-    let rounded = if scaled - floor >= 0.5 {
-        floor + 1.0
-    } else {
-        floor
-    };
-    rounded / scale
-}
-
-fn fixed(value: f64, places: usize) -> String {
-    if value == 0.0 {
-        return format!("{:.places$}", 0.0);
-    }
-    // JavaScript toFixed rounds exact decimal half ties away from zero.
-    // Fused multiplication detects exact ties without treating a nearby
-    // representable value as a tie when ordinary multiplication rounds.
-    let magnitude = value.abs();
-    let scale = 10_f64.powi(places as i32);
-    let scaled = magnitude * scale;
-    let exact_tie = scaled.fract() == 0.5 && magnitude.mul_add(scale, -scaled) == 0.0;
-    let adjusted = if exact_tie {
-        magnitude.next_up().copysign(value)
-    } else {
-        value
-    };
-    format!("{adjusted:.places$}")
 }
 
 fn delta(current: f64, baseline: Option<f64>) -> Value {
@@ -403,16 +376,6 @@ fn options(args: impl Iterator<Item = OsString>) -> Result<Options> {
         }
     }
     Ok(options)
-}
-
-fn write(path: &Path, input: &str) -> Result<()> {
-    if let Some(parent) = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-    {
-        fs::create_dir_all(parent)?;
-    }
-    Ok(fs::write(path, input)?)
 }
 
 fn run() -> Result<()> {

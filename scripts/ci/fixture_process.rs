@@ -30,17 +30,28 @@ pub fn isolate_git(command: &mut Command) {
     }
 }
 
-fn capture(file: &mut fs::File) -> io::Result<Vec<u8>> {
+fn output_limit_error(limit: u64) -> io::Error {
+    io::Error::other(format!(
+        "process output exceeds {} MiB",
+        limit / (1024 * 1024)
+    ))
+}
+
+fn capture(file: &mut fs::File, limit: u64) -> io::Result<Vec<u8>> {
     file.seek(SeekFrom::Start(0))?;
     let mut bytes = Vec::new();
-    file.take(OUTPUT_LIMIT + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > OUTPUT_LIMIT {
-        return Err(io::Error::other("process output exceeds 32 MiB"));
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(output_limit_error(limit));
     }
     Ok(bytes)
 }
 
 pub fn run(command: &mut Command, timeout: Duration) -> io::Result<Output> {
+    run_with_limit(command, timeout, OUTPUT_LIMIT)
+}
+
+pub fn run_with_limit(command: &mut Command, timeout: Duration, limit: u64) -> io::Result<Output> {
     // File-backed output prevents a synchronous caller or an inherited
     // descriptor from blocking a reader after the child has exited.
     let mut stdout = tempfile::tempfile()?;
@@ -56,8 +67,8 @@ pub fn run(command: &mut Command, timeout: Duration) -> io::Result<Output> {
         if let Some(status) = child.wait_timeout(remaining.min(POLL_INTERVAL))? {
             break Ok(status);
         }
-        if stdout.metadata()?.len() > OUTPUT_LIMIT || stderr.metadata()?.len() > OUTPUT_LIMIT {
-            break Err(io::Error::other("process output exceeds 32 MiB"));
+        if stdout.metadata()?.len() > limit || stderr.metadata()?.len() > limit {
+            break Err(output_limit_error(limit));
         }
         if remaining.is_zero() {
             break Err(io::Error::new(
@@ -72,8 +83,8 @@ pub fn run(command: &mut Command, timeout: Duration) -> io::Result<Output> {
     }
     Ok(Output {
         status: status?,
-        stdout: capture(&mut stdout)?,
-        stderr: capture(&mut stderr)?,
+        stdout: capture(&mut stdout, limit)?,
+        stderr: capture(&mut stderr, limit)?,
     })
 }
 

@@ -63,3 +63,7 @@ path = "reference_export.rs"
 [[bin]]
 name = "ci-perf-report"
 path = "perf_report.rs"
+
+[[bin]]
+name = "ci-perf-benchmark"
+path = "perf_benchmark.rs"
