@@ -23,7 +23,7 @@ or backend services in this lane.
 From a Lekalo checkout with its CLI built, run:
 
 ```sh
-node scripts/test-domain-workspace.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- domain-workspace
 ```
 
 The gate creates a fresh disposable copy, checks adoption preview purity,

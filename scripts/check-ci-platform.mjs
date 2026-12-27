@@ -226,6 +226,8 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
    .replace('node scripts/test-docs-ownership.mjs',docsMaintenance)
    .replace('node scripts/test-fixture-git.mjs',fixtureGitTest)
    .replace('node scripts/test-docs-examples.mjs',docsReplay);
+  if(gate.id==='build-test-078')expected=expected
+   .replace('node scripts/test-domain-workspace.mjs',`${foundationContracts} domain-workspace`);
   if(gate.id==='build-test-014')expected=expected
     .replace('node scripts/test-watch-faults.mjs','./target/test-fixtures/debug/watch-cli-probe faults')
     .replace('node scripts/test-watch-successor.mjs','./target/test-fixtures/debug/watch-cli-probe successor');
