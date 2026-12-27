@@ -3,6 +3,7 @@ mod coupling_schemas;
 mod framework_lift_fixtures;
 mod framework_lift_schemas;
 mod lint_schemas;
+mod metrics_schemas;
 mod protocol_native;
 mod protocol_predecessors;
 mod protocol_scans;
@@ -22,7 +23,10 @@ fn read(path: &str) -> Result<Value> {
 }
 
 fn save(path: &str, value: &Value, check: bool) -> Result<()> {
-    let bytes = serde_json::to_string_pretty(value)? + "\n";
+    save_bytes(path, &(serde_json::to_string_pretty(value)? + "\n"), check)
+}
+
+fn save_bytes(path: &str, bytes: &str, check: bool) -> Result<()> {
     if check {
         if fs::read(Path::new(path))? != bytes.as_bytes() {
             return Err(format!("{path}: generated schema drift").into());
@@ -135,6 +139,7 @@ fn run() -> Result<Option<Value>> {
         "coupling-fixtures" if !check => return coupling_fixtures::generate().map(Some),
         "framework-lift" => framework_lift_schemas::base(check)?,
         "framework-lift-v11" => return framework_lift_schemas::successor(check).map(Some),
+        "metrics-export" => return metrics_schemas::generate(check).map(Some),
         "waiver-contracts" => lint_schemas::waivers(check)?,
         "watch" => protocol_predecessors::watch(check)?,
         "watch-contracts" => watch_schemas::generate(check)?,
