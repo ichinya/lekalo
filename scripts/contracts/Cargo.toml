@@ -53,6 +53,10 @@ name = "lekalo-ai-workspace-hook"
 path = "ai_workspace_hook.rs"
 
 [[bin]]
+name = "benchmark-ai-workspace-context"
+path = "benchmark_ai_workspace_context.rs"
+
+[[bin]]
 name = "framework-lift-research"
 path = "framework_lift_research.rs"
 

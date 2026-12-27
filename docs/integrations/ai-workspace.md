@@ -425,9 +425,13 @@ database directly or by widening scopes:
 
 ## Context benchmark reproduction
 
-The manual [context benchmark](../../scripts/benchmark-ai-workspace-context.mjs) compares bounded file/grep retrieval with workspace context and CodeGraph on a pinned public core change. It measures cold/warm/changed/deleted phases, repeats retrieval per task and strategy, and asserts staleness and revoked-share refusal. Timing and context bytes do not establish AI answer quality; unavailable token counts remain unknown.
+The manual [context benchmark](../../scripts/contracts/benchmark_ai_workspace_context.rs) compares bounded file/grep retrieval with workspace context and CodeGraph on a pinned public core change. It measures cold, warm, changed and deleted phases, repeats retrieval per task and strategy, and checks staleness and revoked-share refusal. Token counts remain unknown.
 
 Pass the pinned upstream executable and use a private output directory under ignored `target/`. Raw rows can include local paths; stdout is the privacy-confined aggregate. Historical benchmark reports are not retained as current acceptance evidence.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin benchmark-ai-workspace-context -- --upstream /path/to/ai-workspace --out target/ai-workspace-benchmark
+```
 
 ## Reference
 
@@ -437,7 +441,7 @@ Pass the pinned upstream executable and use a private output directory under ign
   `cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates --bin lekalo-ai-workspace-hook --test ai_workspace_hook_gate`.
   Set `AI_WORKSPACE_BIN` to the pinned upstream binary to include the live
   delivery and readback scenarios.
-- Manual benchmark: `scripts/benchmark-ai-workspace-context.mjs`.
+- Manual benchmark: `benchmark-ai-workspace-context`.
 - Privacy runtime the exporter must eventually route through:
   [`docs/privacy-runtime.md`](../privacy-runtime.md)
 - Target protocol (the change surface): [`docs/target-protocol.md`](../target-protocol.md)
