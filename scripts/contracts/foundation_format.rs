@@ -1,7 +1,7 @@
-use crate::schema_names;
+use crate::schema_names_at;
 use lekalo_contract_gates::diagnostic_registry::{entries, id, Registry};
 use lekalo_contract_gates::{
-    capture_for, check_status, checkout_binary, read_json, repository, sha256, snapshot_files,
+    capture_for, check_status, checkout_binary, read_json_at, repository, sha256, snapshot_files,
     Result,
 };
 use serde::Deserialize;
@@ -23,13 +23,17 @@ struct Pin {
 }
 
 pub fn pinned_bytes() -> Result<()> {
-    let source = fs::read(repository().join("tests/fixtures/format/portability/manifest.json"))?;
+    pinned_bytes_at(repository())
+}
+
+fn pinned_bytes_at(root: &Path) -> Result<()> {
+    let source = fs::read(root.join("tests/fixtures/format/portability/manifest.json"))?;
     let manifest: Portability = serde_json::from_slice(&source)?;
     assert_eq!(manifest.files.len(), 2, "portability manifest size");
     for file in manifest.files {
         let expected = format!("sha256:{}", file.sha256);
         assert_eq!(
-            sha256(fs::read(repository().join(&file.path))?),
+            sha256(fs::read(root.join(&file.path))?),
             expected,
             "committed bytes drifted: {}",
             file.path
@@ -125,7 +129,7 @@ pub fn portability() -> Result<Value> {
     )
 }
 
-fn live_registry() -> Result<()> {
+fn live_registry(root: &Path) -> Result<()> {
     let base = std::env::var("LEKALO_UNION_BASE").unwrap_or_default();
     if base.starts_with('-') {
         return Err(
@@ -154,7 +158,7 @@ fn live_registry() -> Result<()> {
         command.args(["--base", &base]);
     }
     let output = capture_for(
-        command.current_dir(repository()),
+        command.current_dir(root),
         1024 * 1024,
         Duration::from_secs(180),
     )?;
@@ -175,14 +179,17 @@ const FORMAT_RULES: [(&str, &[&str]); 11] = [
     ("stdin-loss", &["denied"]),
 ];
 
-pub fn contracts() -> Result<Value> {
-    live_registry()?;
-    let schemas = schema_names(&[
-        ("policy", "format-policy.schema.v0.8.0.json"),
-        ("report", "format-report.schema.v0.8.0.json"),
-        ("registry", "diagnostic-registry.schema.v0.8.0.json"),
-    ])?;
-    let policy = read_json("contracts/format-policy.v0.8.0.json")?;
+pub fn contracts(root: &Path) -> Result<Value> {
+    live_registry(root)?;
+    let schemas = schema_names_at(
+        root,
+        &[
+            ("policy", "format-policy.schema.v0.8.0.json"),
+            ("report", "format-report.schema.v0.8.0.json"),
+            ("registry", "diagnostic-registry.schema.v0.8.0.json"),
+        ],
+    )?;
+    let policy = read_json_at(root, "contracts/format-policy.v0.8.0.json")?;
     schemas.validate("policy", &policy)?;
     assert_eq!(policy["schema_version"], "lekalo/format-policy/v0.8.0");
     assert_eq!(policy["identity"], "dev.lekalo.format-policy@0.8.0");
@@ -196,7 +203,7 @@ pub fn contracts() -> Result<Value> {
     assert_eq!(sets.len(), 1);
     assert_eq!(sets[0]["member"], "modules[].imports");
 
-    let registry = Registry::load()?;
+    let registry = Registry::load_at(root)?;
     let successor = &registry.successor;
     schemas.validate("registry", successor)?;
     assert_eq!(
@@ -231,7 +238,7 @@ pub fn contracts() -> Result<Value> {
         "summary": {"selected": 1, "changed": 1, "unchanged": 0, "applied": 0, "lossCount": 0},
     });
     schemas.validate("report", &report)?;
-    pinned_bytes()?;
+    pinned_bytes_at(root)?;
     Ok(json!({
         "ok": true, "gate": "format-contracts", "policyDigest": policy["policyDigest"],
         "registryEntries": entries(successor).len(), "formatFamily": FORMAT_RULES.len(),

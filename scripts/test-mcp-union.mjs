@@ -13,8 +13,8 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const registryPath = "contracts/diagnostic-registry.v0.8.0.json";
 const registry = JSON.parse(readFileSync(join(root, registryPath), "utf8"));
-const gates = ["test-mcp-contracts.mjs", "test-mcp-boundaries.mjs", "test-mcp-stdio.mjs", "test-mcp-host.mjs",
-  "test-adoption-contracts.mjs", "test-format-contracts.mjs", "test-managed-contracts.mjs",
+const scripts = ["test-mcp-contracts.mjs", "test-mcp-boundaries.mjs", "test-mcp-stdio.mjs", "test-mcp-host.mjs",
+  "test-adoption-contracts.mjs", "test-managed-contracts.mjs",
   "test-portability-contracts.mjs", "test-module-api-contracts.mjs", "test-task-links-contracts.mjs"];
 const families = ["format.", "adoption.", "managed.", "portability.", "tasklink.", "worklog-changelog.", "module-api.", "mcp."];
 const stage = mkdtempSync(join(tmpdir(), "lekalo-mcp-union-r7-"));
@@ -23,7 +23,7 @@ try {
   mkdirSync(join(stage, "scripts"));
   mkdirSync(join(stage, "scripts", "lib"), { recursive: true });
   mkdirSync(join(stage, "contracts"));
-  for (const script of [...gates, "test-mcp-union.mjs", "registry-union.mjs", "gen-managed-contracts.mjs"]) {
+  for (const script of [...scripts, "test-mcp-union.mjs", "registry-union.mjs", "gen-managed-contracts.mjs"]) {
     copyFileSync(join(root, "scripts", script), join(stage, "scripts", script));
   }
   copyFileSync(join(root, "scripts", "lib", "registry-union.mjs"), join(stage, "scripts", "lib", "registry-union.mjs"));
@@ -52,15 +52,27 @@ try {
   git("branch", "ichinya/M8");
   // Positive control: this exact synthetic baseline is a complete union.
   execFileSync(registryUnionBinary, [], { cwd: stage });
+  const target = resolve(root, process.env.CARGO_TARGET_DIR || "scripts/contracts/target");
+  execFileSync("cargo", [
+    "build", "--quiet", "--locked", "--manifest-path", "scripts/contracts/Cargo.toml",
+    "--bin", "foundation-contract-gates", "--target-dir", target,
+  ], { cwd: root });
+  const foundation = join(target, "debug", process.platform === "win32" ? "foundation-contract-gates.exe" : "foundation-contract-gates");
+  const scriptGate = name => ({ name, command: process.execPath, args: [join(stage, "scripts", name)] });
+  const gates = [...scripts.map(scriptGate), {
+    name: "format-contracts",
+    command: foundation,
+    args: ["format-contracts", "--root", stage],
+  }];
   const gateEnvironment = { ...process.env, LEKALO_REGISTRY_UNION_BIN: registryUnionBinary };
   checks += 1;
   // Option-shaped pins must fail at admission, even with a complete
   // registry and no dependencies/binary available. In particular an
   // operand spelled --selftest must never select the guard's test mode.
-  const pinGates = [...gates, "test-mcp-union.mjs", "registry-union.mjs"];
+  const pinGates = [...gates, ...["test-mcp-union.mjs", "registry-union.mjs"].map(scriptGate)];
   for (const pin of ["--selftest", "-bad-ref"]) {
-    for (const gate of pinGates) {
-      const run = spawnSync(process.execPath, [join(stage, "scripts", gate)], {
+    for (const { name: gate, command, args } of pinGates) {
+      const run = spawnSync(command, args, {
         cwd: stage, encoding: "utf8", timeout: 30000,
         env: { ...gateEnvironment, LEKALO_UNION_BASE: pin },
       });
@@ -90,8 +102,8 @@ try {
     // (staged before the drop) owns exactly like the real integration
     // branch does.
     stageAndCommit(`drop ${family}`);
-    for (const gate of gates) {
-      const run = spawnSync(process.execPath, [join(stage, "scripts", gate)], {
+    for (const { name: gate, command, args } of gates) {
+      const run = spawnSync(command, args, {
         cwd: stage, encoding: "utf8", timeout: 120000, maxBuffer: 8 * 1024 * 1024,
         env: { ...gateEnvironment, LEKALO_AJV_NODE_PATH: process.env.LEKALO_AJV_NODE_PATH ?? "", NODE_PATH: process.env.NODE_PATH ?? "" },
       });

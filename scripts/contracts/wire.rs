@@ -25,7 +25,11 @@ pub fn repository() -> &'static Path {
 }
 
 pub fn read_json(path: &str) -> Result<Value> {
-    Ok(serde_json::from_slice(&fs::read(repository().join(path))?)?)
+    read_json_at(repository(), path)
+}
+
+pub fn read_json_at(root: &Path, path: &str) -> Result<Value> {
+    Ok(serde_json::from_slice(&fs::read(root.join(path))?)?)
 }
 
 pub fn sha256(bytes: impl AsRef<[u8]>) -> String {

@@ -34,19 +34,19 @@ mod foundation_transport;
 
 use lekalo_contract_gates::{repository, unique_json, Contracts, Result, SchemaResource};
 use serde_json::Value;
+use std::path::Path;
 use std::process::ExitCode;
 use std::{env, fs};
 
 fn schema_names(names: &[(&str, &str)]) -> Result<Contracts> {
+    schema_names_at(repository(), names)
+}
+
+fn schema_names_at(root: &Path, names: &[(&str, &str)]) -> Result<Contracts> {
     let resources = names
         .iter()
         .map(|(name, file)| {
-            SchemaResource::read(
-                repository(),
-                name,
-                file,
-                Some(format!("https://dev.lekalo/{file}")),
-            )
+            SchemaResource::read(root, name, file, Some(format!("https://dev.lekalo/{file}")))
         })
         .collect::<Result<Vec<_>>>()?;
     Contracts::compile(resources)
@@ -106,7 +106,7 @@ fn run() -> Result<Value> {
             "effect-graph" => foundation_effects::verify(),
             "expressions" => foundation_expressions::verify(),
             "error-contracts" => foundation_errors::verify(),
-            "format-contracts" => foundation_format::contracts(),
+            "format-contracts" => foundation_format::contracts(repository()),
             "format-cli" => foundation_format_cli::verify(),
             "format-portability" => foundation_format::portability(),
             "query-model" => foundation_query_model::verify(),
@@ -134,6 +134,9 @@ fn run() -> Result<Value> {
             "lock-schema" => foundation_lock::schema_vectors(),
             _ => Err(format!("Unknown foundation contract gate: {gate}").into()),
         },
+        [gate, flag, root] if gate == "format-contracts" && flag == "--root" => {
+            foundation_format::contracts(&std::path::absolute(root)?)
+        }
         [gate, flag] if gate == "graph" && flag == "--require-binary" => foundation_graph::verify(true),
         [gate, flag]
             if gate == "discovery-schema" && matches!(flag.as_str(), "--check" | "--write") =>

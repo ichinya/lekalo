@@ -1,6 +1,7 @@
-use crate::{read_json, Result};
+use crate::{read_json_at, repository, Result};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 pub struct Registry {
     pub predecessor: Value,
@@ -9,9 +10,13 @@ pub struct Registry {
 
 impl Registry {
     pub fn load() -> Result<Self> {
+        Self::load_at(repository())
+    }
+
+    pub fn load_at(root: &Path) -> Result<Self> {
         Ok(Self {
-            predecessor: read_json("contracts/diagnostic-registry.v0.6.5.json")?,
-            successor: read_json("contracts/diagnostic-registry.v0.8.0.json")?,
+            predecessor: read_json_at(root, "contracts/diagnostic-registry.v0.6.5.json")?,
+            successor: read_json_at(root, "contracts/diagnostic-registry.v0.8.0.json")?,
         })
     }
 
