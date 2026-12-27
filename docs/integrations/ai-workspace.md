@@ -432,10 +432,12 @@ Pass the pinned upstream executable and use a private output directory under ign
 ## Reference
 
 - Envelope contract: `contracts/ai-workspace-event.schema.v0.6.3.json`
-- Hook: `lekalo-ai-workspace-hook`; gates:
-  `foundation-contract-gates -- ai-workspace-contracts` (CI),
-  `scripts/test-ai-workspace-hook.mjs` (requires pinned upstream binary),
-  `scripts/benchmark-ai-workspace-context.mjs` (manual, pinned)
+- Hook binary: `lekalo-ai-workspace-hook`.
+- Hook qualification:
+  `cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates --bin lekalo-ai-workspace-hook --test ai_workspace_hook_gate`.
+  Set `AI_WORKSPACE_BIN` to the pinned upstream binary to include the live
+  delivery and readback scenarios.
+- Manual benchmark: `scripts/benchmark-ai-workspace-context.mjs`.
 - Privacy runtime the exporter must eventually route through:
   [`docs/privacy-runtime.md`](../privacy-runtime.md)
 - Target protocol (the change surface): [`docs/target-protocol.md`](../target-protocol.md)

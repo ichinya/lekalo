@@ -27,6 +27,11 @@ windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
 [lib]
 path = "wire.rs"
 
+[[test]]
+name = "ai_workspace_hook_gate"
+path = "tests/ai_workspace_hook_gate.rs"
+harness = false
+
 [[bin]]
 name = "change-contract-gates"
 path = "change.rs"
