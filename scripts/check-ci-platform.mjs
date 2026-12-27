@@ -225,6 +225,14 @@ export function checkPlatform({caller=read('.github/workflows/ci.yml'),callee=re
     expected=expected.replace(`NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-${script}-contracts.mjs`,command);
    }
   }
+  if(gate.id==='build-test-030'){
+   const command=`${foundationContracts} context-budget`;
+   assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);
+   expected=expected
+    .replace('        # Needs the binary built above; the schema-only Ajv list in the\n        # contracts job never builds one (R2-B1).\n','')
+    .replace(`        env:\n          LEKALO_AJV_NODE_PATH: ${expr('runner.temp')}/lekalo-ajv-8.20.0/node_modules\n`,'')
+    .replace('run: |\n          set -euo pipefail\n          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-context-budget-contracts.mjs',`run: ${command}`);
+  }
   if(gate.id==='build-test-031'){
    const command=`${protocolSchemas} coupling-gate --check`;
    assert.equal(assertRuntimeCommand(command,{graph}).job,gate.owner);

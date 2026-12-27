@@ -347,13 +347,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- waiver-gate waiver-input --check
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- waiver-gate waiver-audit --check
       - name: Run the context-budget contract gate (issue #75)
-        # Needs the binary built above; the schema-only Ajv list in the
-        # contracts job never builds one (R2-B1).
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
-        run: |
-          set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-context-budget-contracts.mjs
+        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- context-budget
       - name: Run the coupling contract gate (issue #77)
         run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- coupling-gate --check
       - name: Run the module API boundary gate (issue #113)

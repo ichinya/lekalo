@@ -8,6 +8,8 @@ mod foundation_ci_report;
 mod foundation_classification;
 mod foundation_client_sdk;
 mod foundation_context;
+mod foundation_context_budget;
+mod foundation_context_budget_cli;
 mod foundation_contracted;
 mod foundation_diagnostics;
 mod foundation_discovery;
@@ -101,6 +103,7 @@ fn run() -> Result<Value> {
     match args.as_slice() {
         [gate] => match gate.as_str() {
             "context" => foundation_context::verify(),
+            "context-budget" => foundation_context_budget::verify(&env::current_dir()?),
             "graph" => foundation_graph::verify(false),
             "impact" => foundation_impact::verify(),
             "inspect" => foundation_inspect::verify(&env::current_dir()?),
@@ -169,7 +172,7 @@ fn run() -> Result<Value> {
             "artifact-manifest|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|orchestration|bindings|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|client-sdk|transport|classification|domain-workspace|",
-            "inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
+            "context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),
     }
