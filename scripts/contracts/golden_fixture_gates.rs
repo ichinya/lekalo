@@ -14,6 +14,7 @@ mod golden_publication;
 mod golden_run;
 mod golden_update;
 mod golden_update_policy;
+mod golden_watch_author;
 
 use lekalo_contract_gates::Result;
 use serde_json::{json, Value};
@@ -140,13 +141,16 @@ fn run(args: &[String]) -> Result<(bool, Value)> {
         [gate, mode] if gate == "coverage-index" && matches!(mode.as_str(), "--check" | "--write") => {
             golden_coverage_author::generate(&root, mode == "--check").map(|report| (true, report))
         }
+        [gate, mode] if gate == "watch-dependents" && mode == "--write" => {
+            golden_watch_author::generate(&root).map(|report| (true, report))
+        }
         [gate, mode] if gate == "checksums" && mode == "--write" => golden_checksums::write(&root),
         [gate, mode] if gate == "run-manifest" && mode == "--write" => golden_determinism::verify(&root, true),
         [gate, args @ ..] if gate == "run" => {
             golden_run::run(&root, golden_run::Options::parse(args)?)
         }
         _ => {
-            Err("Usage: golden-fixture-gates catalog|normalization|adapter-shared|hygiene|run|diagnostic-coverage|determinism|planner-e2e|update-policy|diagnostic-pairs --check|--write [--force]|coverage-index --check|--write|run-manifest --write|checksums --write|update <plan|apply>".into())
+            Err("Usage: golden-fixture-gates catalog|normalization|adapter-shared|hygiene|run|diagnostic-coverage|determinism|planner-e2e|update-policy|diagnostic-pairs --check|--write [--force]|coverage-index --check|--write|watch-dependents --write|run-manifest --write|checksums --write|update <plan|apply>".into())
         }
     }
 }
