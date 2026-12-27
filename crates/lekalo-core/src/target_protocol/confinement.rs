@@ -1533,65 +1533,43 @@ mod tests {
         assert!(lane_memory_bound(ReadOnlyLane::LinuxNamespace).is_some());
     }
 
-    // Qualification-only evidence from fixed code and owned synthetic data.
-    // Product diagnostics must continue to discard raw backend/provider stderr.
+    // Runtime-specific Node qualification runs in lekalo-typescript's
+    // public scan suite. The core suite exercises both confined transports.
     #[cfg(unix)]
     #[test]
-    fn unix_confined_node_qualification() {
+    fn unix_confined_scan_fixture_qualification() {
         let root = tempfile::tempdir().unwrap();
-        let sandbox = Sandbox::new(root.path(), &[], &[], false, SandboxPolicy::strict()).unwrap();
         let command = transport::AdapterCommand {
-            program: "node".into(),
-            args: vec!["--version".into()],
-        };
-        let limits = transport::TransportLimits {
-            timeout_ms: 5_000,
-            max_output_bytes: 1_024,
-            max_stderr_bytes: 8_192,
-            ..Default::default()
-        };
-        let result = sandbox
-            .run(&command, b"", &limits, false, None, &[])
-            .unwrap();
-        assert_eq!(
-            result.exit_code,
-            0,
-            "private synthetic launch evidence: stderr={:?}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        assert!(result.stdout.starts_with(b"v"), "{:?}", result.stdout);
-
-        // Loading a copied module and reading the request exercise runtime
-        // paths that the version check above does not touch.
-        let sandbox = Sandbox::new(root.path(), &[], &[], false, SandboxPolicy::strict()).unwrap();
-        let command = transport::AdapterCommand {
-            program: "node".into(),
-            args: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../tests/fixtures/bindings/ts-scanner.mjs")
-                .to_string_lossy()
-                .into_owned()],
+            program: super::super::fake_adapter::binary("typescript-scan-adapter").to_owned(),
+            args: vec![],
         };
         let request = include_bytes!(
             "../../../../tests/fixtures/target-protocol/valid/describe-request.json"
         );
+        let sent: serde_json::Value = serde_json::from_slice(request).unwrap();
         let limits = transport::TransportLimits {
+            timeout_ms: 5_000,
             max_output_bytes: 8_192,
-            ..limits
+            max_stderr_bytes: 8_192,
+            ..Default::default()
         };
-        let result = sandbox
-            .run(&command, request, &limits, false, None, &[])
-            .unwrap();
-        assert_eq!(
-            result.exit_code,
-            0,
-            "private synthetic adapter evidence: stderr={:?}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        let response: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
-        assert_eq!(response["operation"], "describe");
-        let request: serde_json::Value = serde_json::from_slice(request).unwrap();
-        assert_eq!(response["request_id"], request["request_id"]);
-        assert_eq!(response["status"], "ok");
+        for file in [false, true] {
+            let sandbox =
+                Sandbox::new(root.path(), &[], &[], false, SandboxPolicy::strict()).unwrap();
+            let result = sandbox
+                .run(&command, request, &limits, file, None, &[])
+                .unwrap();
+            assert_eq!(
+                result.exit_code,
+                0,
+                "private scan fixture stderr: {:?}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            let response: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+            assert_eq!(response["operation"], "describe");
+            assert_eq!(response["request_id"], sent["request_id"]);
+            assert_eq!(response["status"], "ok");
+        }
     }
 
     #[cfg(unix)]
