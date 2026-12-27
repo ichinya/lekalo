@@ -44,10 +44,9 @@ Linux/x64 Contracts helper keeps its existing ABI and artifact contract.
 `--lane=core` and `--lane=process` jobs. The latter owns CLI tests and the bounded
 Windows watch/boundary fixtures; qualifications stay in the former. Use
 `--check-coverage` across all lanes to detect omitted or repeated cases.
-[privacy-runtime-helpers.test.mjs](privacy-runtime-helpers.test.mjs) verifies
-that privacy runtime gates use the required debug handoff with Cargo absent
-and refuse a missing handoff rather than building or using a release binary.
-Run it with `node --test scripts/privacy-runtime-helpers.test.mjs`.
+The Rust privacy runtime gates reuse the verified debug handoff in CI.
+Run `cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates foundation_privacy_runtime::tests`
+to check debug-only selection in CI and the standalone release fallback.
 
 The [Rust Change contract gates](contracts/change.rs) drive the provisioned CLI
 through planning, application, replay and refusal cases. Boon validates checked-in

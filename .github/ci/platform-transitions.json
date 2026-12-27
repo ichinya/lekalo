@@ -199,6 +199,18 @@
         "before": "          set -euo pipefail\n          node scripts/gen-native-execution-protocol.mjs --check\n          node scripts/gen-native-execution-contracts.mjs --check\n          cargo build --release -p lekalo-cli --locked\n          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-native-execution.mjs",
         "after": "          set -euo pipefail\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- native-protocol --check\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- native-contracts --check\n          NODE_PATH=\"$LEKALO_AJV_NODE_PATH\" node scripts/test-native-execution.mjs"
       }
+    ],
+    "build-test-050": [
+      {
+        "before": "run: node scripts/test-privacy-runtime-cli.mjs",
+        "after": "run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-runtime"
+      }
+    ],
+    "build-test-051": [
+      {
+        "before": "run: node scripts/test-privacy-leak-corpus.mjs",
+        "after": "run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-leak-corpus"
+      }
     ]
   },
   "jobs": {

@@ -226,7 +226,7 @@ jobs:
         run: |
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform
           cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform
-          node --test scripts/privacy-runtime-helpers.test.mjs
+          cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates foundation_privacy_runtime::tests
       - name: Reject provenance pipe stalls and unsafe Git custody
         timeout-minutes: 3
         run: |
@@ -397,9 +397,9 @@ jobs:
       - name: Run the privacy evaluator parity gate (issue #119)
         run: node scripts/test-privacy-evaluator-parity.mjs
       - name: Run the privacy runtime CLI gate (issue #119)
-        run: node scripts/test-privacy-runtime-cli.mjs
+        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-runtime
       - name: Run the privacy leak-corpus gate (issue #119)
-        run: node scripts/test-privacy-leak-corpus.mjs
+        run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-leak-corpus
       - name: Run the classification CLI e2e gate (issue #87)
         run: cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- classification-cli
       - name: Run the golden fixture suite gates (issue #90)

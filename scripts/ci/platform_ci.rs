@@ -541,7 +541,7 @@ fn validate_runtime_job(graph: &Jobs, owner: &str) -> Result<()> {
             ..RuntimeGate::default()
         },
     )?;
-    let guard = format!("{TEST} --bin ci-platform\n{RUN} --bin ci-platform\nnode --test scripts/privacy-runtime-helpers.test.mjs");
+    let guard = format!("{TEST} --bin ci-platform\n{RUN} --bin ci-platform\ncargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates foundation_privacy_runtime::tests");
     if owner == "cli-core" {
         let step = position(
             job,
@@ -756,6 +756,8 @@ fn validate_inventory(
                 "search-benchmark",
                 "provider --require-binary",
                 "explain",
+                "privacy-runtime",
+                "privacy-leak-corpus",
             ][..],
         ),
         (

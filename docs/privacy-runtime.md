@@ -162,14 +162,15 @@ grants adapters no new filesystem or network scope.
 - `scripts/test-privacy-evaluator-parity.mjs` — the Rust evaluator
   must reproduce the JS evaluator's outcomes over the full pinned
   corpus (120 vectors).
-- `scripts/test-privacy-runtime-cli.mjs` — the `lekalo privacy`
+- `foundation-contract-gates privacy-runtime` exercises the `lekalo privacy`
   surface end to end, including the written-bytes-are-secret-free
   proofs.
-- `scripts/test-privacy-leak-corpus.mjs` — the synthetic leak corpus
+- `foundation-contract-gates privacy-leak-corpus` exercises the synthetic leak corpus
   (`tests/fixtures/privacy-leaks/`): every declared class must appear
   in the redaction diff, every refusing class must refuse the export
   with its `leak.*` code, and hygiene classes must ship
   pseudonymized.
+- Run both runtime checks with `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- <gate>`.
 - `ci-fixture-provenance` checks that every fixture family is declared
   synthetic or evidence-backed.
 
