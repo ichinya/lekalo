@@ -1,4 +1,6 @@
 //! Offline tools for explicitly pinned Framework Lift evidence.
+#[path = "framework_lift_research/admission_probe.rs"]
+mod admission_probe;
 #[path = "framework_lift_research/archive.rs"]
 mod archive;
 #[path = "framework_lift_research/canonical.rs"]
@@ -31,6 +33,9 @@ fn public(root: &Path, pin: &str, output: Option<&Path>) -> Result<Value> {
 
 fn run(args: &[String]) -> Result<Value> {
     match args {
+        [command, output @ ..] if command == "admission-probe" && output.len() <= 1 => {
+            admission_probe::run(output.first().map(Path::new))
+        }
         [command, root, pin] if command == "public-result" => public(Path::new(root), pin, None),
         [command, root, pin, output] if command == "public-result" => {
             public(Path::new(root), pin, Some(Path::new(output)))
@@ -48,7 +53,7 @@ fn run(args: &[String]) -> Result<Value> {
             )
         }
         _ => Err(
-            "Usage: framework-lift-research public-result ROOT MANIFEST_SHA256 [NEW_OUTPUT_JSON]\n       framework-lift-research research-report ORIGINAL ORIGINAL_SHA256 ADMISSION ADMISSION_SHA256 NEW_OUTPUT_JSON [RECIPE_VERSION]".into(),
+            "Usage: framework-lift-research public-result ROOT MANIFEST_SHA256 [NEW_OUTPUT_JSON]\n       framework-lift-research research-report ORIGINAL ORIGINAL_SHA256 ADMISSION ADMISSION_SHA256 NEW_OUTPUT_JSON [RECIPE_VERSION]\n       framework-lift-research admission-probe [NEW_OUTPUT_JSON]".into(),
         ),
     }
 }

@@ -189,7 +189,7 @@ campaign passes; unknown temperature/top-p/max-output/pricing and an unbounded
 token limit each refuse with `evaluation.protocol-invalid / closed-contract`:
 
 ```text
-node scripts/research/framework-lift-admission-probe.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research -- admission-probe
 ```
 
 At the original disclosure, actual `record-arm/compare` were **NOTRUN**. The 0.6.4 protocol requires
