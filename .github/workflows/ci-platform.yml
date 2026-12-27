@@ -167,16 +167,7 @@ jobs:
             ${{ inputs.os }}-npm-v1-
       - &ci-setup-7
         name: Use physical temporary paths for synthetic project fixtures
-        run: |
-          node --input-type=module <<'NODE'
-          import {appendFileSync, realpathSync} from 'node:fs';
-          import {tmpdir} from 'node:os';
-          // The native Windows resolver also expands 8.3 names.
-          const root = realpathSync.native(tmpdir());
-          for (const name of ['TEMP', 'TMP', 'TMPDIR']) {
-            appendFileSync(process.env.GITHUB_ENV, `${name}=${root}\n`);
-          }
-          NODE
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform -- temp-env
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build-debug.outputs.artifact-id }}

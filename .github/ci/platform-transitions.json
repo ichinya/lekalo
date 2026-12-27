@@ -338,5 +338,13 @@
       "before": "          merge-multiple: true\n      - name: Verify all five archives and write SHA256SUMS.txt\n        run: ./automation/scripts/ci/target/debug/lekalo-release collect\n      - name: Upload assets and verify the downloaded release files\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: ./automation/scripts/ci/target/debug/lekalo-release publish\n",
       "after": "          merge-multiple: true\n      - name: Verify all five archives and write SHA256SUMS.txt\n        run: node automation/scripts/release.mjs collect\n      - name: Upload assets and verify the downloaded release files\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: node automation/scripts/release.mjs publish\n"
     }
-  ]
+  ],
+  "setup": {
+    "7": [
+      {
+        "before": "        run: |\n          node --input-type=module <<'NODE'\n          import {appendFileSync, realpathSync} from 'node:fs';\n          import {tmpdir} from 'node:os';\n          // The native Windows resolver also expands 8.3 names.\n          const root = realpathSync.native(tmpdir());\n          for (const name of ['TEMP', 'TMP', 'TMPDIR']) {\n            appendFileSync(process.env.GITHUB_ENV, `${name}=${root}\\n`);\n          }\n          NODE",
+        "after": "        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform -- temp-env"
+      }
+    ]
+  }
 }

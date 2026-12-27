@@ -10,6 +10,8 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::{env, fs};
 
+mod temp_environment;
+
 #[cfg(test)]
 #[path = "platform_ci_test.rs"]
 mod tests;
@@ -65,6 +67,7 @@ struct Edit {
 #[derive(Deserialize)]
 struct Transitions {
     gates: BTreeMap<String, Vec<Edit>>,
+    setup: BTreeMap<usize, Vec<Edit>>,
     jobs: BTreeMap<String, Vec<Edit>>,
     release: Vec<Edit>,
 }
@@ -650,7 +653,11 @@ fn validate_inventory(
                 .iter()
                 .find(|setup| setup.index == *index)
                 .ok_or_else(|| format!("Unknown setup {index}"))?;
-            let expected = externalize(&setup.raw);
+            let expected = apply(
+                externalize(&setup.raw),
+                transitions.setup.get(index).map_or(&[], Vec::as_slice),
+                &format!("setup {index}"),
+            )?;
             let actual = position(
                 lane,
                 |step| step.raw == expected,
@@ -1152,20 +1159,26 @@ fn validate_release(release: &str, hash: &str, edits: &[Edit]) -> Result<()> {
     hash_matches(&normalized, hash, "Release policy changed")
 }
 
-fn run() -> Result<Value> {
+fn run() -> Result<Option<Value>> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let root = match args.as_slice() {
+        [mode] if mode == "temp-env" => {
+            temp_environment::write()?;
+            return Ok(None);
+        }
         [] => env::current_dir()?,
         [flag, root] if flag == "--root" => std::path::absolute(root)?,
-        _ => return Err("Usage: ci-platform [--root DIRECTORY]".into()),
+        _ => return Err("Usage: ci-platform [--root DIRECTORY|temp-env]".into()),
     };
-    Workflows::load(&root)?.verify()
+    Workflows::load(&root)?.verify().map(Some)
 }
 
 fn main() -> ExitCode {
     match run() {
         Ok(report) => {
-            println!("{report}");
+            if let Some(report) = report {
+                println!("{report}");
+            }
             ExitCode::SUCCESS
         }
         Err(error) => {
