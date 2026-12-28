@@ -75,7 +75,7 @@
     },
     "lekalo-php": {
       "repository": "https://github.com/ichinya/lekalo-php.git",
-      "commit": "ae49d6c318d2af0bd7fcff0a36fdd323f4b65e0e",
+      "commit": "57bbffc9e9c6a4e1a8cedf7f66dc20bd2df112ae",
       "testFixtures": [
         "tests/fixtures/mago"
       ]
@@ -87,6 +87,10 @@
         "tests/fixtures/laravel-migrations",
         "tests/fixtures/php-laravel"
       ]
+    },
+    "lekalo-php-phalcon": {
+      "repository": "https://github.com/ichinya/lekalo-php-phalcon.git",
+      "commit": "21022b01215a3a0a0e2513ea93ab58bbaad30190"
     },
     "lekalo-php-symfony": {
       "repository": "https://github.com/ichinya/lekalo-php-symfony.git",
