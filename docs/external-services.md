@@ -117,9 +117,9 @@ its lock. CI provisions exact commits, builds separate executables with debug
 information and incremental compilation disabled, then includes them in the
 existing digest-checked runtime artifact. Consumer jobs reuse that artifact.
 The default `--service-environment` map matches the native services in CI.
-For owner integration tests, add `--with-packages` to include Java and Ruby
-discovery and the TypeScript renderer. This selects each owner's pinned
-`lekalo.package.json` and requires its declared runtime and libraries.
+Java and Ruby discovery run as standalone Rust executables. For the TypeScript
+renderer integration, add `--with-packages` to select the owner's pinned
+`lekalo.package.json` with its declared runtime and libraries.
 Library tests run in the owner repositories. Host process and confinement
 tests remain here.
 
@@ -153,10 +153,13 @@ validators, incomplete responses and findings before accepting generated writes.
 
 ## Project discovery
 
-Ruby and Java discovery can be selected with `discovery/ruby: gh/ichinya/lekalo-ruby`
-and `discovery/java: gh/ichinya/lekalo-java`. These packages run on Node and inspect
-manifest names, including Gradle settings files at a workspace root. Composer and
-Deno observations come from the PHP and TypeScript discovery services.
+For Ruby and Java, install `crates/discovery` from the respective package with
+`cargo install --locked --path crates/discovery`. Select the command
+`lekalo-ruby-discovery` for `discovery/ruby` or `lekalo-java-discovery` for
+`discovery/java`. Both inspect manifest names only. Gradle settings files
+identify a workspace root. The Git package manifests still select the older
+Node entry points. Composer and Deno observations come from the PHP and
+TypeScript discovery services.
 
 ## Native pilot profiles
 
@@ -173,13 +176,16 @@ stages the verified worker bytes and observes the execution itself.
 
 A project can install one SQL provider for several application components. The
 service source may be a Git package, a local package directory or a command.
-For example, the following entries belong in a `lekalo/runtime-config/v1`
-configuration alongside the component runtimes.
+The example uses the standalone Go binary `lekalo-sql` on PATH. Build it
+in the SQL package with `go build -trimpath -o lekalo-sql .` using Go 1.24
+or later. The alternative Git source `gh/ichinya/lekalo-sql` starts Node.js.
 
 ```yaml
 schema: lekalo/runtime-config/v1
 services:
-  sql: gh/ichinya/lekalo-sql
+  sql:
+    command:
+      - lekalo-sql
 components:
   api:
     path: api
@@ -189,7 +195,9 @@ components:
       dialect: postgres
   app:
     path: app
-    runtime: gh/ichinya/lekalo-typescript
+    runtime:
+      command:
+        - lekalo-rust-check
     sql:
       service: sql
       dialect: sqlite

@@ -439,9 +439,12 @@ its [host CI workflow](https://github.com/ichinya/lekalo-php-laravel/blob/main/.
 
 Select framework rules by their repository coordinate, e.g. `gh/ichinya/lekalo-python-fastapi`,
 `gh/ichinya/lekalo-php-symfony` or `gh/ichinya/lekalo-typescript-drizzle`.
-The PHP and Python runtimes use an installed interpreter. The Go, Rust and
-TypeScript syntax readers use Node and packaged WebAssembly grammars. Each
-package README documents the syntax covered by its evidence.
+The PHP and Python runtimes use an installed interpreter. For native Go
+and Rust checks, install `crates/runtime` with `cargo install --locked --path crates/runtime`
+in the corresponding checkout. Use `runtime.command` with a single entry,
+`lekalo-go-check` or `lekalo-rust-check`, then run `lekalo runtime lock`.
+The Git packages for Go, Rust and TypeScript still use Node and packaged
+WebAssembly grammars. Each package README documents its syntax coverage.
 
 A package may mount pure data or code libraries using
 `"libraries": {"parser": "gh/owner/library#<40-hex-commit>"}`.
