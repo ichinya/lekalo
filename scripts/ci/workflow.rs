@@ -262,8 +262,11 @@ fn job_key(line: &str) -> Option<&str> {
 }
 
 pub fn jobs(text: &str) -> Result<Jobs> {
-    let expanded = expand_setup_steps(text)?;
-    let (_, body) = expanded.split_once("\njobs:\n").ok_or("Missing jobs")?;
+    // Trigger path filters can use the same indentation as steps.
+    let normalized = text.replace("\r\n", "\n");
+    let (_, jobs) = normalized.split_once("\njobs:\n").ok_or("Missing jobs")?;
+    let expanded = expand_setup_steps(jobs)?;
+    let body = expanded.as_str();
     let offsets = line_offsets(body).filter_map(|(offset, line)| job_key(line).map(|_| offset));
     let mut result = BTreeMap::new();
     for raw in blocks(body, offsets) {

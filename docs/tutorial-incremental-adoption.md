@@ -2,7 +2,7 @@
 
 Status: **Implemented** selective adoption, verified refactoring, and hybrid mode. Owner: bootstrap/evidence maintainers. [Issue #136](https://github.com/ichinya/lekalo/issues/136), [adoption reference](adoption.md).
 
-This tutorial walks one existing project from a read-only analysis through one selective confirmation, one contracted legacy command, one verified behavior-preserving refactor, and one new contracted feature. This follows the path described in [adoption modes](adoption.md). Run the commands in a POSIX shell with a built `lekalo` binary on `PATH`. The [TypeScript package's replay](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/host-tests/scripts/test-adoption-tutorial.mjs) uses the [synthetic adoption fixture](../tests/fixtures/adoption/app/package.json).
+This tutorial walks one existing project from a read-only analysis through one selective confirmation, one contracted legacy command, one verified behavior-preserving refactor, and one new contracted feature. This follows the path described in [adoption modes](adoption.md). Run the commands in a POSIX shell with a built `lekalo` binary on `PATH`. The [TypeScript package's replay](https://github.com/ichinya/lekalo-typescript/blob/7c0dac9617cb7edfb8fbf9d86d1ffa6da60905b9/host-tests/scripts/test-adoption-tutorial.mjs) uses the [synthetic adoption fixture](https://github.com/ichinya/lekalo-typescript/blob/7c0dac9617cb7edfb8fbf9d86d1ffa6da60905b9/host-tests/tests/fixtures/adoption/app/package.json).
 
 Working copy: the fixture staged into `.adoption-tutorial/app` (all commands run from `.adoption-tutorial/` with `--project app`, so the derived documents land beside the project, never inside the tree a verified plan pins).
 

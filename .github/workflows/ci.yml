@@ -52,6 +52,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Verify lane-selection policy tests
         run: cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-select-lanes
+      - name: Check all tracked sources before selecting CI lanes
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform -- sources
       - name: Compute affected areas and CI lanes
         id: select
         env:
@@ -325,13 +327,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Check that Python and JavaScript-family sources belong to external packages
-        run: |
-          files=$(git ls-files -- package.json package-lock.json '*.py' '*.pyi' '*.js' '*.jsx' '*.cjs' '*.mjs' '*.ts' '*.tsx' '*.cts' '*.mts')
-          if [[ -n "$files" ]]; then
-            printf 'Move language sources to their owning packages.\n%s\n' "$files" >&2
-            exit 1
-          fi
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v8
         with:

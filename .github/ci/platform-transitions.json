@@ -446,6 +446,10 @@
     ],
     "runtime-packages": [
       {
+        "before": "      - uses: dtolnay/rust-toolchain@stable\n      - uses: actions/download-artifact@v8",
+        "after": "      - name: Check that Python and JavaScript-family sources belong to external packages\n        run: |\n          files=$(git ls-files -- package.json package-lock.json '*.py' '*.pyi' '*.js' '*.jsx' '*.cjs' '*.mjs' '*.ts' '*.tsx' '*.cts' '*.mts')\n          if [[ -n \"$files\" ]]; then\n            printf 'Move language sources to their owning packages.\\n%s\\n' \"$files\" >&2\n            exit 1\n          fi\n      - uses: dtolnay/rust-toolchain@stable\n      - uses: actions/download-artifact@v8"
+      },
+      {
         "before": "cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-self-runtime",
         "after": "bash scripts/test-self-runtime.sh"
       },

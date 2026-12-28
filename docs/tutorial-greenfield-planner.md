@@ -6,6 +6,8 @@ The `greenfield-consumer` is fictional. Reuse the committed target-neutral plann
 
 ## Contract the planner (C)
 
+From the repository root, run `cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision` to install the pinned TypeScript project manifest and test inputs before copying the tutorial project.
+
 Working root: [tests/fixtures/docs/contracted-module](../tests/fixtures/docs/contracted-module). Copy this synthetic tutorial variant into a disposable directory named `contract-planner` and enter that copy's root, which contains `lekalo/project.yaml`, `declarations/initial.json` and `test/native.test.mjs`. With the built `lekalo` on PATH and Node 24, execute every command in [contract one module](adoption.md#contract-one-module) from that root: update the declaration, run the two maintained-code tests, check the missing coverage, attach their IDs, then check clean conformance. The first check deliberately exits **1/stderr** with two `contracted.coverage-missing` findings; running tests alone does not attach evidence. The final check exits **0/stdout**.
 
 The variant omits the original corpus's deliberately unimplemented count query and absent generated support artifact. Its conformance example proves declared shape/effects, exact fingerprints and attached coverage presence; it does not establish Laravel production behavior. Laravel/Eloquent/Vue concepts stay in target configuration/native artifacts.

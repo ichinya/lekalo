@@ -128,6 +128,10 @@ fn caller_keeps_event_policy_lane_routing_and_os_matrix() {
             "os: [ubuntu-26.04, windows-latest]",
         ),
         ("pull_request:", "pull_request_target:"),
+        (
+            "--bin ci-platform -- sources",
+            "--bin ci-platform -- temp-env",
+        ),
         ("fetch-depth: 2", "fetch-depth: 1"),
         ("if: always()", "if: success()"),
         (", runtime-packages]", "]"),
