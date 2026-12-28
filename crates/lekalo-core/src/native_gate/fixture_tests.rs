@@ -853,67 +853,45 @@ fn audit_writes(
 mod fixture_execution_tests {
 
     use super::*;
-    use std::path::PathBuf;
 
-    /// The tool digest the committed fixture catalog pins (the plan was
-    /// authored against this catalog, so the pin is the catalog's declared
-    /// synthetic digest). Real byte-level verification belongs to the
-    /// trusted provisioning step outside the test fixture.
-    fn plan_declared_tool_digest() -> String {
-        let bytes = std::fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../tests/fixtures/node-native-gates/protocol/plan.golden.json"),
-        )
-        .expect("golden plan json");
-        let plan: serde_json::Value = serde_json::from_slice(&bytes).expect("golden plan json");
-        plan["tools"][0]["artifact_digest"]
-            .as_str()
-            .map(|digest| digest.strip_prefix("sha256:").unwrap_or(digest).to_owned())
-            .expect("tool artifact digest")
+    // Keep the approved package order and synthetic catalog pins from the
+    // protocol fixture. The package-owned suite runs the actual JS gates.
+    fn catalog_entry() -> (tempfile::TempDir, FixtureCatalogEntry) {
+        let home = tempfile::tempdir().unwrap();
+        for (package, file, source) in [
+            ("api", "server.ts", "import { planTask } from 'planner'"),
+            ("cli", "main.ts", "import { handle } from 'api'"),
+            ("planner", "plan.ts", "export function planTask() {}"),
+        ] {
+            let root = home.path().join("packages").join(package);
+            std::fs::create_dir_all(root.join("gates")).unwrap();
+            std::fs::create_dir(root.join("src")).unwrap();
+            std::fs::write(root.join("gates/check.txt"), package).unwrap();
+            std::fs::write(root.join("src").join(file), source).unwrap();
+        }
+        let plan: NativePlan = serde_json::from_slice(&golden_plan_bytes()).unwrap();
+        let entry = FixtureCatalogEntry {
+            root: home.path().to_owned(),
+            catalog_digest: plan.tool_catalog_digest,
+            tool_path: crate::target_protocol::fake_adapter::binary("native-gate").to_owned(),
+            tool_id: plan.tools[0].id.clone(),
+            verified_tool_digest: plan.tools[0]
+                .artifact_digest
+                .strip_prefix("sha256:")
+                .expect("pinned tool digest")
+                .to_owned(),
+        };
+        (home, entry)
     }
 
-    /// The committed pnpm-monorepo fixture root and its trusted catalog
-    /// entry: the current Node interpreter stages the gate scripts, the
-    /// same allowlist as the whole test suite.
-    fn catalog_entry() -> Option<FixtureCatalogEntry> {
-        let node = PathBuf::from("node");
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/fixtures/node-native-gates/pnpm-monorepo");
-        let tool = which_node(&node)?;
-        Some(FixtureCatalogEntry {
-            root,
-            catalog_digest: {
-                let plan: serde_json::Value =
-                    serde_json::from_slice(&golden_plan_bytes()).expect("golden plan json");
-                plan["tool_catalog_digest"]
-                    .as_str()
-                    .expect("catalog digest")
-                    .to_owned()
-            },
-            tool_path: tool.clone(),
-            tool_id: "fixture-node".to_owned(),
-            verified_tool_digest: plan_declared_tool_digest(),
+    fn native_fixture_plan() -> (Vec<u8>, String) {
+        modified_plan(|plan| {
+            plan.tools[0].name = "native-gate".into();
+            for command in &mut plan.commands {
+                command.argv[0] = plan.tools[0].name.clone();
+                command.argv[1] = "gates/check.txt".into();
+            }
         })
-    }
-
-    fn which_node(name: &Path) -> Option<PathBuf> {
-        if name.is_absolute() {
-            return name.is_file().then(|| name.to_path_buf());
-        }
-        for dir in std::env::split_paths(&std::env::var_os("PATH")?) {
-            let candidate = dir.join(name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-            #[cfg(windows)]
-            {
-                let candidate = candidate.with_extension("exe");
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
-        }
-        None
     }
 
     fn golden_plan_bytes() -> Vec<u8> {
@@ -932,9 +910,7 @@ mod fixture_execution_tests {
 
     #[test]
     fn an_unapproved_digest_never_spawns_a_command() {
-        let Some(entry) = catalog_entry() else {
-            return;
-        };
+        let (_home, entry) = catalog_entry();
         let outcome = run_fixture_plan(
             &golden_plan_bytes(),
             &format!("sha256:{}", "9".repeat(64)),
@@ -945,15 +921,13 @@ mod fixture_execution_tests {
 
     #[test]
     fn the_approved_fixture_plan_executes_in_a_disposable_copy() {
-        let Some(entry) = catalog_entry() else {
-            return;
-        };
-        let outcome = run_fixture_plan(&golden_plan_bytes(), &approved_digest(), &entry);
-        let receipt = outcome.expect("the approved fixture run completes");
+        let (_home, entry) = catalog_entry();
+        let (bytes, digest) = native_fixture_plan();
+        let receipt = run_fixture_plan(&bytes, &digest, &entry).expect("approved run completes");
         assert_eq!(
             receipt.outcome,
             "passed",
-            "both planned gates pass: {}",
+            "all planned gates pass: {}",
             serde_json::to_string_pretty(&receipt).unwrap()
         );
         assert_eq!(receipt.commands.len(), 3, "planner, api, and cli gates ran");
@@ -970,18 +944,46 @@ mod fixture_execution_tests {
         assert_eq!(receipt.cleanup.state, "complete");
         // Writes stayed in the disposable copy: only marker files.
         assert!(receipt.mutation_summary.unexpected.is_empty());
-        assert!(receipt
-            .mutation_summary
-            .created
-            .iter()
-            .all(|m| m.path.ends_with("gate-markers.txt")));
+        let created = &receipt.mutation_summary.created;
+        assert_eq!(created.len(), 3);
+        for (marker, (package, mode)) in
+            created
+                .iter()
+                .zip([("api", "typecheck"), ("cli", "test"), ("planner", "test")])
+        {
+            assert_eq!(
+                marker.path,
+                format!("packages/{package}/gates/gate-markers.txt")
+            );
+            let expected = format!("{mode}:@fixture/{package}\n");
+            let hash = crate::digest::sha256_hex(expected.as_bytes());
+            assert_eq!(marker.digest, Some(format!("sha256:{hash}")));
+        }
     }
 
-    /// The golden plan in its typed form, for custody-preserving
-    /// tampering: the mutate hook runs before the selection reference
-    /// and plan digest are recomputed, so the tampered plan still
-    /// decodes and the (externally) approved digest names it exactly.
-    fn tampered_plan(mutate: impl FnOnce(&mut NativePlan)) -> (Vec<u8>, String) {
+    #[test]
+    fn a_changed_package_source_fails_the_approved_gate() {
+        let (_home, entry) = catalog_entry();
+        std::fs::write(
+            entry.root.join("packages/api/src/server.ts"),
+            "wrong source",
+        )
+        .unwrap();
+        let (bytes, digest) = native_fixture_plan();
+        let receipt = run_fixture_plan(&bytes, &digest, &entry).unwrap();
+        assert_eq!(receipt.outcome, "failed");
+        assert_eq!(
+            receipt.commands[0].failure_class.as_deref(),
+            Some("assertion")
+        );
+        assert_eq!(receipt.commands[0].exit.as_ref().unwrap().value, Some(1));
+        assert_eq!(receipt.original_verification.state, "unchanged");
+        assert_eq!(receipt.cleanup.state, "complete");
+    }
+
+    /// Recompute selection references and the approval digest for each
+    /// variation so the runner can verify it before launching any command.
+    fn modified_plan(mutate: impl FnOnce(&mut NativePlan)) -> (Vec<u8>, String) {
         let mut plan: NativePlan =
             serde_json::from_slice(&golden_plan_bytes()).expect("golden plan");
         mutate(&mut plan);
@@ -996,9 +998,7 @@ mod fixture_execution_tests {
 
     #[test]
     fn a_tool_custody_drift_produces_a_valid_security_receipt() {
-        let Some(mut entry) = catalog_entry() else {
-            return;
-        };
+        let (_home, mut entry) = catalog_entry();
         // The catalog provisioning digest drifts from the plan's pinned
         // tool digest: the drift fires at the command arm, not at
         // preflight, and must surface as a security receipt that the
@@ -1028,10 +1028,8 @@ mod fixture_execution_tests {
 
     #[test]
     fn a_hostile_script_path_produces_a_valid_security_receipt() {
-        let Some(entry) = catalog_entry() else {
-            return;
-        };
-        let (bytes, digest) = tampered_plan(|plan| {
+        let (_home, entry) = catalog_entry();
+        let (bytes, digest) = modified_plan(|plan| {
             plan.commands[0].argv[1] = "../escape.mjs".to_owned();
         });
         let outcome = run_fixture_plan(&bytes, &digest, &entry);
@@ -1058,9 +1056,7 @@ mod fixture_execution_tests {
 
     #[test]
     fn a_failing_gate_yields_failed_not_passed() {
-        let Some(entry) = catalog_entry() else {
-            return;
-        };
+        let (_home, entry) = catalog_entry();
         let mut plan: serde_json::Value =
             serde_json::from_slice(&golden_plan_bytes()).expect("json");
         // Corrupt the planner's fixture source check by pointing the
