@@ -8,6 +8,8 @@ use std::path::Path;
 use std::process::{self, Command, Stdio};
 use std::time::Instant;
 
+mod managed_replay;
+
 #[cfg(test)]
 #[path = "rust_tests_test.rs"]
 mod tests;
@@ -443,7 +445,7 @@ fn options(args: impl IntoIterator<Item = String>) -> Result<Options> {
 
 fn run_groups(
     groups: &[Group],
-    mut run: impl FnMut(&[String]) -> io::Result<i32>,
+    mut run: impl FnMut(&Group) -> io::Result<i32>,
     mut report: impl FnMut(Value),
 ) -> i32 {
     let mut first_failure = 0;
@@ -451,7 +453,7 @@ fn run_groups(
         let start = Instant::now();
         let command = std::iter::once("cargo").chain(group.args.iter().map(String::as_str));
         report(json!({"group": group.id, "command": command.collect::<Vec<_>>()}));
-        let result = run(&group.args);
+        let result = run(group);
         let status = result.as_ref().copied().unwrap_or(1);
         if first_failure == 0 && status != 0 {
             first_failure = status;
@@ -569,7 +571,13 @@ fn check_coverage(
 }
 
 fn run() -> Result<i32> {
-    let options = options(std::env::args().skip(1))?;
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [file, flag] = args.as_slice() {
+        if flag == managed_replay::ARG {
+            return managed_replay::replay(Path::new(file));
+        }
+    }
+    let options = options(args)?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
@@ -592,17 +600,30 @@ fn run() -> Result<i32> {
             println!("{}", check_coverage(&groups, |args| capture(root, args))?);
             Ok(0)
         }
-        _ => Ok(run_groups(
-            &groups,
-            |args| {
-                Command::new("cargo")
-                    .args(args)
-                    .current_dir(root)
-                    .status()
-                    .map(|status| status.code().unwrap_or(1))
-            },
-            |receipt| println!("{receipt}"),
-        )),
+        _ => {
+            let fixture = if options.lane == "process" {
+                None
+            } else {
+                managed_replay::Fixture::install(root)?
+            };
+            Ok(run_groups(
+                &groups,
+                |group| {
+                    let mut cargo = Command::new("cargo");
+                    if matches!(group.id, "core-lib" | "core-integration") {
+                        if let Some(fixture) = &fixture {
+                            cargo.env("LEKALO_SERVICES", &fixture.services);
+                        }
+                    }
+                    cargo
+                        .args(&group.args)
+                        .current_dir(root)
+                        .status()
+                        .map(|status| status.code().unwrap_or(1))
+                },
+                |receipt| println!("{receipt}"),
+            ))
+        }
     }
 }
 

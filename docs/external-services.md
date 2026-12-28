@@ -120,6 +120,21 @@ The default `--service-environment` map matches the native services in CI.
 Java and Ruby discovery run as standalone Rust executables. For the TypeScript
 renderer integration, add `--with-packages` to select the owner's pinned
 `lekalo.package.json` with its declared runtime and libraries.
+To exercise the core Rust lane after provisioning, run the following commands
+from the repository root.
+
+```sh
+cargo build --locked --bins --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --target-dir target/debug/adapter-fixture
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-rust-tests -- --lane=core
+```
+
+For the kernel and core integration suites, this runner supplies a temporary
+Rust process that replays exact managed requests from the pinned TypeScript
+package's `test/managed-host.json`. The package checks each response and
+refusal against its renderer. The host checks the inspection bytes and rejects
+unknown requests. An explicitly selected managed service takes precedence.
+The fixture is scoped to these tests and is absent from runtime artifacts.
+Use the runner for those suites in a checkout without Node.js.
 Library tests run in the owner repositories. Host process and confinement
 tests remain here.
 
