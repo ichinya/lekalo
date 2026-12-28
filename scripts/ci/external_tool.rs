@@ -358,10 +358,10 @@ fn stage(host: &Path) -> Result<()> {
             .all(|e| e.starts_with(b"100644 ") || e.starts_with(b"100755 ")),
         "Only regular files can enter the integration snapshot",
     )?;
-    let prefix = root
-        .to_str()
-        .ok_or("Expected a UTF-8 staging path")?
-        .replace('\\', "/");
+    let prefix = root.to_str().ok_or("Expected a UTF-8 staging path")?;
+    // On Unix a backslash is a literal part of the scratch directory name.
+    #[cfg(windows)]
+    let prefix = prefix.replace('\\', "/");
     lekalo_ci::fixture_process::git(
         host,
         &["checkout-index", "--all", &format!("--prefix={prefix}/")],

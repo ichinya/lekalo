@@ -319,4 +319,16 @@ fn stages_the_index_and_external_packages_outside_the_checkout() {
     assert!(!fixture.host.join("tests").exists());
     assert!(!fixture.host.join("examples").exists());
     assert!(!fixture.host.join("adapters").exists());
+    #[cfg(unix)]
+    {
+        let parent = fixture._root.path().join(r"folder\with spaces");
+        fs::create_dir(&parent).unwrap();
+        let other = PathBuf::from(stdout(&run(&parent)));
+        assert_eq!(other.parent().unwrap(), physical(&parent).unwrap());
+        assert_eq!(fs::read(other.join("src/tool.rs")).unwrap(), b"staged\n");
+        std::os::unix::fs::symlink("src/tool.rs", fixture.host.join("link")).unwrap();
+        git(&fixture.host, &["add", "link"]);
+        assert!(!run(&parent).status.success());
+        assert_eq!(fs::read_dir(parent).unwrap().count(), 1);
+    }
 }
