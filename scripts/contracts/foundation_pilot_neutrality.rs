@@ -105,10 +105,14 @@ const COMPOUNDS: &[&str] = &[
     "RuntimeException",
 ];
 const WORKLOG_SCRIPTS: &[&str] = &[
-    "scripts/test-worklog-changelog-contracts.mjs",
-    "scripts/test-worklog-changelog-pilot.mjs",
-    "scripts/test-worklog-changelog-impact.mjs",
-    "scripts/test-worklog-changelog-admission.mjs",
+    "scripts/contracts/foundation_worklog.rs",
+    "scripts/contracts/foundation_worklog/contracts.rs",
+    "scripts/contracts/foundation_worklog/pilot.rs",
+    "scripts/contracts/foundation_worklog/observations.rs",
+    "scripts/contracts/foundation_worklog/impact.rs",
+    "scripts/contracts/foundation_worklog/admission.rs",
+    "tests/pilot/worklog-changelog-journal.php",
+    "tests/pilot/worklog-changelog-printer.php",
     "scripts/gen-worklog-changelog-contracts.mjs",
     "scripts/gen-worklog-changelog-attachments.mjs",
     "scripts/gen-worklog-changelog-pilot-fixture.mjs",
@@ -280,7 +284,12 @@ fn check_worklog(path: &str, text: &str, namespaces: &mut BTreeSet<String>) -> R
         namespaces.insert(name.to_owned());
     }
     for name in BRAND.find_iter(&source).map(|m| m.as_str()) {
-        if !COMPOUNDS.contains(&name) {
+        let rust_type = path.ends_with(".rs")
+            && matches!(
+                name,
+                "ExitCode" | "PartialEq" | "PathBuf" | "SchemaResource"
+            );
+        if !rust_type && !COMPOUNDS.contains(&name) {
             return Err(format!("compound-identity: {path}: {name}").into());
         }
     }

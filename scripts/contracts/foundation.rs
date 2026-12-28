@@ -61,6 +61,7 @@ mod foundation_storage_binding;
 mod foundation_task_links;
 mod foundation_temporal;
 mod foundation_transport;
+mod foundation_worklog;
 
 mod privacy_evaluator_corpus;
 
@@ -158,6 +159,7 @@ fn run(args: &[String]) -> Result<Value> {
             "orchestration" => foundation_orchestration::verify(&env::current_dir()?),
             "provider" => foundation_provider::verify(&env::current_dir()?, false),
             "planner-model-neutrality" => foundation_pilot_neutrality::planner(&env::current_dir()?, false),
+            "worklog-changelog-contracts" | "worklog-changelog-admission" | "worklog-changelog-impact" => foundation_worklog::check(gate),
             "worklog-changelog-neutrality" => foundation_pilot_neutrality::worklog(&env::current_dir()?),
             "privacy-checker" => foundation_privacy_checker::verify(&env::current_dir()?),
             "privacy-documents" => foundation_privacy_documents::verify(&env::current_dir()?),
@@ -236,7 +238,7 @@ fn run(args: &[String]) -> Result<Value> {
             "artifact-manifest|ai-workspace-contracts|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-atomic|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|openapi|orchestration|bindings|binding-assessment|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|ci-report-smoke REPORT_DIRECTORY|client-sdk|transport|classification|classification-cli|domain-workspace|",
-            "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|planner-model-neutrality [--write]|worklog-changelog-neutrality|task-links-contracts [--schema-only|--with-engine]|temporal-decisions|privacy-checker|privacy-documents|privacy-evidence|privacy-policy-matrices|privacy-evaluator-parity|privacy-runtime|privacy-leak-corpus|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
+            "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|planner-model-neutrality [--write]|worklog-changelog-{neutrality,contracts,impact,admission}|worklog-changelog-pilot --target php|go --profile strict|permissive [--case ID] [--expect-denied]|task-links-contracts [--schema-only|--with-engine]|temporal-decisions|privacy-checker|privacy-documents|privacy-evidence|privacy-policy-matrices|privacy-evaluator-parity|privacy-runtime|privacy-leak-corpus|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),
     }
@@ -244,6 +246,12 @@ fn run(args: &[String]) -> Result<Value> {
 
 fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
+    if args
+        .first()
+        .is_some_and(|gate| gate == "worklog-changelog-pilot")
+    {
+        return foundation_worklog::run_pilot(&args[1..]);
+    }
     if let [gate, mode] = args.as_slice() {
         let service = match gate.as_str() {
             "binding-assessment-fixture" => Some(binding_assessment_fixture::service(mode)),
