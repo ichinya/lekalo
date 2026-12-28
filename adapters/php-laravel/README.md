@@ -275,15 +275,15 @@ custody rides the workspace product version
 (docs/m5/issue-56-research.md S1), so the adapter-owned sibling
 document is the interim binding.
 
-Runtime proof lives in `scripts/test-php-laravel-scenario-tests.mjs`:
-the planner fixture (`tests/fixtures/php-laravel/planner/`) is
-materialized into a disposable root, the four focus scenarios are
-generated, executed under the pinned Testo suite, and their durable
-run records are validated. Reruns are byte-identical. The concurrency
-scenario records unsupported rows and skips; a lying port produces a
-recorded fail row; a broken bootstrap produces no per-step record at
-all, so assertion failure and infrastructure failure never collapse
-into one outcome.
+Run `php -n scripts/test-php-laravel-scenario-tests.php` in the staged
+host after installing the planner fixture dependencies from
+`tests/fixtures/php-laravel/planner/composer.lock`. The suite generates
+six scenarios and one user-editable test in a disposable copy of the
+fixture. Testo must reproduce all seven run records and the toolchain
+record byte for byte, including after the previous records are removed.
+The concurrency case skips with unsupported rows. A port that drops an
+event produces a failed assertion. A broken bootstrap produces no
+per-step record.
 
 ### Capability matrix (the honest one)
 
