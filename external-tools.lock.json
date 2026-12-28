@@ -3,11 +3,11 @@
   "packages": {
     "lekalo-adapter-sdk": {
       "repository": "https://github.com/ichinya/lekalo-adapter-sdk.git",
-      "commit": "6b698ec6d487a7a823702b4747bf32ed22f42e92"
+      "commit": "6d06cdf87621e1af10c0fb8958ddecf62ad224e3"
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "3f34a33b878dad75ba4ede7c2abf280e548d33c0",
+      "commit": "9844ec181567e121c2ee55afbfc35083a8fac4c9",
       "testFixtures": [
         "tests/fixtures/adoption/app",
         "tests/fixtures/ai-lint/model/src",
@@ -35,31 +35,31 @@
     },
     "lekalo-typescript-hono": {
       "repository": "https://github.com/ichinya/lekalo-typescript-hono.git",
-      "commit": "36576dbde5bad8fc5f4e05d41eb8b8520754f20c"
+      "commit": "d06c910814505d6596ead8316766ca26715273d6"
     },
     "lekalo-typescript-drizzle": {
       "repository": "https://github.com/ichinya/lekalo-typescript-drizzle.git",
-      "commit": "9e10e2948dfc5ab1a6575cea8fe58f0cb2e44c88"
+      "commit": "dcc5e27f3a368105f4c0051feed759c5a3670ee5"
     },
     "lekalo-typescript-zod": {
       "repository": "https://github.com/ichinya/lekalo-typescript-zod.git",
-      "commit": "229fc7321a7290ef39d10ed23f9955fae9e1d591"
+      "commit": "6c92cf5805212e61b5ab8adf232c42dd019abdb7"
     },
     "lekalo-sql": {
       "repository": "https://github.com/ichinya/lekalo-sql.git",
-      "commit": "02254c913d14664992a04dc3c67a2d486cd4e0e2"
+      "commit": "bff5094382b6c3a796ffde544904b09e1c24a531"
     },
     "lekalo-go": {
       "repository": "https://github.com/ichinya/lekalo-go.git",
-      "commit": "a452e194216b06d43253338e6a4155c80eb7e237"
+      "commit": "4cf101bdc38055736a29c7b5a4e4c35011134869"
     },
     "lekalo-rust": {
       "repository": "https://github.com/ichinya/lekalo-rust.git",
-      "commit": "449cc560d0182a44fcb39cdbcb5c877e9be960f7"
+      "commit": "316d03805b9ba386949669d089a24d91bf1dd8a9"
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "6af904b06fda6e39da6782ec40dd7e8a81415c03",
+      "commit": "3635c689e83dbc738bb10b37793caf9b8741edbd",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
@@ -75,14 +75,14 @@
     },
     "lekalo-php": {
       "repository": "https://github.com/ichinya/lekalo-php.git",
-      "commit": "0173ee5e49a7334ca2811bd634784bd8260c085c",
+      "commit": "ae49d6c318d2af0bd7fcff0a36fdd323f4b65e0e",
       "testFixtures": [
         "tests/fixtures/mago"
       ]
     },
     "lekalo-php-laravel": {
       "repository": "https://github.com/ichinya/lekalo-php-laravel.git",
-      "commit": "5a66710aa67c3a0b6676b8d4ba21e6c1a5f5bc63",
+      "commit": "f8b371308a0035ab0bad3a932c322f6525a216ec",
       "testFixtures": [
         "tests/fixtures/laravel-migrations",
         "tests/fixtures/php-laravel"
@@ -90,26 +90,26 @@
     },
     "lekalo-php-symfony": {
       "repository": "https://github.com/ichinya/lekalo-php-symfony.git",
-      "commit": "97e0233f24e85bc7041a32b2e1b99f2e18410568"
+      "commit": "18671b81fc5f428ddba4c86200b7672fd92c304d"
     },
     "lekalo-python-fastapi": {
       "repository": "https://github.com/ichinya/lekalo-python-fastapi.git",
-      "commit": "f9ad258a762e2a39428096b616001f33fa7b764d",
+      "commit": "0f3712b9ae112a3336d8b40e0f4fa75501a46251",
       "testFixtures": [
         "tests/fixtures/python-scan/fastapi"
       ]
     },
     "lekalo-python-fastmcp": {
       "repository": "https://github.com/ichinya/lekalo-python-fastmcp.git",
-      "commit": "0cf62f126552446f64558a56dccf9fd85db99941"
+      "commit": "ab135fc101894d9e550899e7b25aee6428495886"
     },
     "lekalo-ruby": {
       "repository": "https://github.com/ichinya/lekalo-ruby.git",
-      "commit": "80ecdcf7529b45350a9acd44f8c35a4544c57ade"
+      "commit": "c3a2379192e4ec1915fb1b4cceb614e197e0b222"
     },
     "lekalo-java": {
       "repository": "https://github.com/ichinya/lekalo-java.git",
-      "commit": "a7e0ed8522388c4f3cccdd59c03eacff95d2b2f7"
+      "commit": "b7fd876df6e3797e39fb3551ad4320b9e2007fd0"
     }
   },
   "services": {

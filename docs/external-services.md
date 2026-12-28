@@ -172,8 +172,8 @@ For Ruby and Java, install `crates/discovery` from the respective package with
 `cargo install --locked --path crates/discovery`. Select the command
 `lekalo-ruby-discovery` for `discovery/ruby` or `lekalo-java-discovery` for
 `discovery/java`. Both inspect manifest names only. Gradle settings files
-identify a workspace root. The Git package manifests still select the older
-Node entry points. Composer and Deno observations come from the PHP and
+identify a workspace root. The Git packages select the same executables
+from PATH. Composer and Deno observations come from the PHP and
 TypeScript discovery services.
 
 ## Native pilot profiles
@@ -193,7 +193,7 @@ A project can install one SQL provider for several application components. The
 service source may be a Git package, a local package directory or a command.
 The example uses the standalone Go binary `lekalo-sql` on PATH. Build it
 in the SQL package with `go build -trimpath -o lekalo-sql .` using Go 1.24
-or later. The alternative Git source `gh/ichinya/lekalo-sql` starts Node.js.
+or later. The Git source `gh/ichinya/lekalo-sql` uses that same executable.
 
 ```yaml
 schema: lekalo/runtime-config/v1
