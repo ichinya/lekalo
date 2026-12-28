@@ -105,7 +105,8 @@ impl Fixture {
             }
         }).to_string());
         Self {
-            cache: root.path().join("cache"),
+            // Exercise a mixed-separator cache override on Windows.
+            cache: root.path().join("cache/pinned"),
             output: root.path().join("workflow-output"),
             executable: binary(
                 "lekalo-external-tool",

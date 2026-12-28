@@ -42,11 +42,13 @@ fn env_output(entries: &[(&str, String)]) -> Result<()> {
 }
 
 fn link_checkout(cache: &Cache, host: &Path, name: &str) -> Result<PathBuf> {
-    let checkout = cache.source(name)?;
-    let link = host.join("tests/external").join(name);
+    // cmd's mklink parses embedded forward slashes as switches. Resolve the
+    // existing target and build the new path with native separators.
+    let checkout = physical(&cache.source(name)?)?;
+    let link = host.join("tests").join("external").join(name);
     if let Ok(existing) = physical(&link) {
         require(
-            existing == physical(&checkout)?,
+            existing == checkout,
             format!("Refusing to replace existing {}", link.display()),
         )?;
     } else {
@@ -56,7 +58,7 @@ fn link_checkout(cache: &Cache, host: &Path, name: &str) -> Result<PathBuf> {
         #[cfg(windows)]
         {
             let result = Command::new("cmd")
-                .args(["/C", "mklink", "/J"])
+                .args(["/D", "/C", "mklink", "/J"])
                 .args([&link, &checkout])
                 .output()?;
             require(
@@ -239,7 +241,7 @@ fn provision(cache: &Cache, host: &Path) -> Result<()> {
 fn build_services(cache: &Cache, host: &Path) -> Result<()> {
     let mut built = BTreeSet::new();
     let build_target = target(host).join("external-service-build");
-    let destination = target(host).join("external-services/debug");
+    let destination = target(host).join("external-services").join("debug");
     for (_, spec) in cache.services() {
         let Service::Native {
             package,
