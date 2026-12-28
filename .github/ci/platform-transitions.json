@@ -446,6 +446,14 @@
     ],
     "runtime-packages": [
       {
+        "before": "cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- remove",
+        "after": "bash ./.github/ci/bwrap-apparmor.sh remove"
+      },
+      {
+        "before": "cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- load",
+        "after": "bash ./.github/ci/bwrap-apparmor.sh load"
+      },
+      {
         "before": "      - uses: dtolnay/rust-toolchain@stable\n      - uses: actions/download-artifact@v8",
         "after": "      - name: Check that Python and JavaScript-family sources belong to external packages\n        run: |\n          files=$(git ls-files -- package.json package-lock.json '*.py' '*.pyi' '*.js' '*.jsx' '*.cjs' '*.mjs' '*.ts' '*.tsx' '*.cts' '*.mts')\n          if [[ -n \"$files\" ]]; then\n            printf 'Move language sources to their owning packages.\\n%s\\n' \"$files\" >&2\n            exit 1\n          fi\n      - uses: dtolnay/rust-toolchain@stable\n      - uses: actions/download-artifact@v8"
       },
@@ -534,6 +542,18 @@
       {
         "before": "        shell: pwsh\n        run: ./.github/ci/install-ripgrep.ps1",
         "after": "        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-install-ripgrep"
+      }
+    ],
+    "10": [
+      {
+        "before": "bash .github/ci/bwrap-apparmor.sh load",
+        "after": "cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- load"
+      }
+    ],
+    "104": [
+      {
+        "before": "bash .github/ci/bwrap-apparmor.sh remove",
+        "after": "cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- remove"
       }
     ]
   }

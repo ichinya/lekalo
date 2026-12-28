@@ -88,3 +88,7 @@ path = "self_runtime.rs"
 [[bin]]
 name = "ci-install-ripgrep"
 path = "install_ripgrep.rs"
+
+[[bin]]
+name = "ci-apparmor"
+path = "apparmor.rs"

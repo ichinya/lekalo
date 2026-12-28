@@ -9,8 +9,7 @@ fn allowed(path: &str) -> bool {
     // Existing infrastructure only. Never exclude a whole directory.
     if matches!(
         path,
-        ".github/ci/bwrap-apparmor.sh"
-            | ".github/runners/videos5/Dockerfile"
+        ".github/runners/videos5/Dockerfile"
             | ".github/runners/videos5/cleanup.sh"
             | ".github/runners/videos5/entrypoint.sh"
             | ".github/runners/videos5/prepare.sh"
