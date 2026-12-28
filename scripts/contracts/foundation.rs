@@ -207,6 +207,9 @@ fn run(args: &[String]) -> Result<Value> {
         [gate, flag] if gate == "planner-model-neutrality" && flag == "--write" => {
             foundation_pilot_neutrality::planner(&env::current_dir()?, true)
         }
+        [gate, flag] if gate == "task-links-contracts" && flag == "--with-engine" => {
+            foundation_task_links::with_engine(&env::current_dir()?)
+        }
         [gate, flag] if gate == "task-links-contracts" && flag == "--schema-only" => {
             foundation_task_links::verify(&env::current_dir()?, true)
         }
@@ -233,7 +236,7 @@ fn run(args: &[String]) -> Result<Value> {
             "artifact-manifest|ai-workspace-contracts|implementation|target-profile|authorization|effect-graph|extended-effects|invariant-transition|transaction-concurrency|expressions|error-contracts|",
             "format-contracts|format-atomic|format-cli|format-portability|model|query-model|contracted|semantic-diff|scenario|observed|openapi|orchestration|bindings|binding-assessment|nfr|reference-evaluation|requirements|context|impact|storage-engine-profile|",
             "storage-introspection|storage-mysql-binding|storage-engine|storage-projection|discovery|doctor|ci-report|ci-report-smoke REPORT_DIRECTORY|client-sdk|transport|classification|classification-cli|domain-workspace|",
-            "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|planner-model-neutrality [--write]|worklog-changelog-neutrality|task-links-contracts [--schema-only]|temporal-decisions|privacy-checker|privacy-documents|privacy-evidence|privacy-policy-matrices|privacy-evaluator-parity|privacy-runtime|privacy-leak-corpus|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
+            "search-contracts|search-benchmark|search-cli|context-budget|inspect|provider [--require-binary]|run-history-contracts|run-history-cli|native-gate-contracts|planner-model-neutrality [--write]|worklog-changelog-neutrality|task-links-contracts [--schema-only|--with-engine]|temporal-decisions|privacy-checker|privacy-documents|privacy-evidence|privacy-policy-matrices|privacy-evaluator-parity|privacy-runtime|privacy-leak-corpus|lock|lock-schema|graph [--require-binary]|discovery-schema [--check|--write]",
         )
         .into()),
     }
