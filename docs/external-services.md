@@ -99,17 +99,27 @@ contracts. This extraction does not make every legacy format extensible.
 `external-tools.lock.json` pins the owner repositories and service build targets.
 The native service build needs Rust and Go 1.24 with its local toolchain.
 CI uses the same SQL executable for the named catalog service and the legacy
-storage provider. To reproduce the setup in a clean checkout with Bash,
-load the environment emitted by the provisioning step.
+storage provider.
+
+For local integration tests, `--stage` exports the Git index to a new temporary
+directory, provisions package inputs there and prints its path. Staged changes
+are included. Unstaged edits, untracked files and Git history stay in the
+original checkout. The directory is created under `BB_THREAD_STORAGE` when set
+or the system temporary directory otherwise. Keep the directory for repeat
+runs or remove it when finished. Pinned package checkouts stay in their cache.
 
 ```sh
 settings=$(mktemp)
-GITHUB_ENV="$settings" cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
+snapshot=$(GITHUB_ENV="$settings" cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --stage) || exit 1
+cd "$snapshot" || exit 1
 cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
 while IFS= read -r setting; do export "$setting"; done < "$settings"
 rm -f -- "$settings"
 cargo test --locked -p lekalo-core --test requirements --test trace_assessment --test init_adopt_boundary
 ```
+
+CI and checks that require Git history use `--provision` in a disposable
+checkout. This writes the package files directly into that checkout.
 
 The explicit `LEKALO_SERVICES` JSON Source map is for development/embedding and
 bypasses project selection/lock. Production projects should use `lekalo.yaml` and

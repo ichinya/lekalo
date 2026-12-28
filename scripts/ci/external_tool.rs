@@ -334,10 +334,52 @@ fn service_environment(cache: &Cache, host: &Path, with_packages: bool) -> Resul
     Ok(())
 }
 
+/// Keep foreign sources out of a developer checkout. Use the Git index so
+/// ignored build products and local credentials never enter the snapshot.
+fn stage(host: &Path) -> Result<()> {
+    let parent = env::var_os("BB_THREAD_STORAGE")
+        .filter(|value| !value.is_empty())
+        .map_or_else(env::temp_dir, PathBuf::from);
+    let parent = physical(&parent)?;
+    require(
+        !parent.starts_with(host),
+        "Use a temporary directory outside the host",
+    )?;
+    let scratch = tempfile::Builder::new()
+        .prefix("lekalo-integration-")
+        .tempdir_in(parent)?;
+    let root = scratch.path();
+    let entries =
+        lekalo_ci::fixture_process::git(host, &["ls-files", "--stage", "-z"], "stage inputs")?;
+    require(
+        entries
+            .split(|b| *b == 0)
+            .filter(|e| !e.is_empty())
+            .all(|e| e.starts_with(b"100644 ") || e.starts_with(b"100755 ")),
+        "Only regular files can enter the integration snapshot",
+    )?;
+    let prefix = root
+        .to_str()
+        .ok_or("Expected a UTF-8 staging path")?
+        .replace('\\', "/");
+    lekalo_ci::fixture_process::git(
+        host,
+        &["checkout-index", "--all", &format!("--prefix={prefix}/")],
+        "stage checkout",
+    )?;
+    let cache = Cache::from_env(root)?;
+    provision(&cache, root)?;
+    println!("{}", scratch.keep().display());
+    Ok(())
+}
+
 fn run() -> Result<()> {
     let host = physical(&env::current_dir()?)?;
-    let cache = Cache::from_env(&host)?;
     let args: Vec<_> = env::args_os().skip(1).collect();
+    if matches!(args.as_slice(), [arg] if arg == "--stage") {
+        return stage(&host);
+    }
+    let cache = Cache::from_env(&host)?;
     match args.as_slice() {
         [arg] if arg == "--provision" => provision(&cache, &host)?,
         [arg] if arg == "--provision-php" => provision_php(&cache, &host)?,
@@ -347,7 +389,7 @@ fn run() -> Result<()> {
             service_environment(&cache, &host, true)?
         }
         [name] => println!("{}", cache.source(entry_text(name)?)?.display()),
-        _ => return Err("Usage: lekalo-external-tool --provision|--provision-php|--build-services|--service-environment [--with-packages]|<package>".into()),
+        _ => return Err("Usage: lekalo-external-tool --stage|--provision|--provision-php|--build-services|--service-environment [--with-packages]|<package>".into()),
     }
     Ok(())
 }
