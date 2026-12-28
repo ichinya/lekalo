@@ -39,6 +39,10 @@ for declaration in Response ResultRecord; do
     END { print previous; if (removed != 1) exit 1 }
   ' "$root/$component/mod.rs" > "$project/$component/mod.rs"
 
+  # A same-named struct outside the protocol boundary cannot repair this omission.
+  printf '\n#[cfg(test)] mod decoy { #[serde(deny_unknown_fields)] struct %s {} }\n' \
+    "$declaration" >> "$project/$component/mod.rs"
+
   status=0
   run validate --strict > "$scratch/out.json" 2> "$scratch/refusal.json" || status=$?
   if [[ "$status" != 1 ]]; then

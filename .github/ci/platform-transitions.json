@@ -442,6 +442,10 @@
     ],
     "runtime-packages": [
       {
+        "before": "--rev \"$(jq -er '.packages[\"lekalo-rust\"].commit' external-tools.lock.json)\"",
+        "after": "--rev fa2fa022c4ce44d07fab3cbb8e869734af4d9b5f"
+      },
+      {
         "before": "          files=$(git ls-files -- package.json package-lock.json '*.py' '*.pyi' '*.js' '*.jsx' '*.cjs' '*.mjs' '*.ts' '*.tsx' '*.cts' '*.mts')",
         "after": "          files=$(git ls-files -- '*.py' '*.pyi' '*.js' '*.jsx' '*.cjs' '*.mjs' '*.ts' '*.tsx' '*.cts' '*.mts')"
       },

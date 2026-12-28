@@ -361,7 +361,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo install --locked --debug --git https://github.com/ichinya/lekalo-rust.git \
-            --rev fa2fa022c4ce44d07fab3cbb8e869734af4d9b5f --root "$RUNNER_TEMP/lekalo-rust-check" lekalo-rust-check
+            --rev "$(jq -er '.packages["lekalo-rust"].commit' external-tools.lock.json)" --root "$RUNNER_TEMP/lekalo-rust-check" lekalo-rust-check
           PATH="$RUNNER_TEMP/lekalo-rust-check/bin:$PATH" bash scripts/test-self-runtime.sh
       # The platform Rust process lane already runs every lekalo-cli test.
       # external_protocol also hides bubblewrap in a private mount namespace (#287).
