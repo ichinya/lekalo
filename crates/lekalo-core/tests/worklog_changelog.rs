@@ -520,9 +520,10 @@ fn engine_receipts() -> std::collections::BTreeMap<String, NativeExecutionReceip
 /// bytes the engine executes).
 fn admitted_backends() -> std::collections::BTreeMap<String, BackendProvenance> {
     let mut provenance = std::collections::BTreeMap::new();
-    let lane = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/pilot/worklog-changelog/php/run.php");
-    let bytes = std::fs::read(lane).expect("the committed php lane reads");
+    let lane =
+        workspace_root().join("tests/external/lekalo-php-laravel/pilots/worklog-changelog/run.php");
+    let bytes =
+        std::fs::read(lane).expect("provision the pinned Laravel package before running the pilot");
     provenance.insert(
         "php".to_owned(),
         BackendProvenance {
