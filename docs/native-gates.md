@@ -152,10 +152,10 @@ lanes. Other OS results report unsupported and do not qualify execution.
 ## Declared Vitest, TypeScript and Vite tools
 
 Status: **Implemented** for the same Windows x64 / pinned Node 24 profile.
-The reproducible [npm workspace](../tests/fixtures/node-native-tools/project/package.json)
+The reproducible [npm workspace](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/tests/fixtures/node-native-tools/project/package.json)
 has core and web packages, four explicit scripts, no HTTP server and no database.
 The acceptance lane pins Vitest 5.0.5, TypeScript 5.9.3 and Vite 8.3.5 with the
-[committed toolchain lock](../tests/fixtures/node-native-tools/toolchain-lock.json).
+[committed toolchain lock](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/tests/fixtures/node-native-tools/toolchain-lock.json).
 Vitest uses a threads pool with explicit preserve-symlinks worker arguments
 and disables its filesystem module cache; Vite loads
 native configuration and uses its in-process build backend. Both configure
@@ -169,10 +169,11 @@ subprocess configurations require their own qualification.
 Provision dependencies explicitly before planning, in a dedicated tool store.
 Execution does not run npm or use workspace node_modules. Inspect the locked
 package list and complete installation first. The pinned TypeScript package
-provides the catalog writer for the physical tool tree.
+provides the catalog writer for the physical tool tree. Run it from that
+package checkout.
 
 ~~~sh
-cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- lekalo-typescript scripts/create-node-tool-catalog.mjs /physical/tool-store/node_modules > controls/native-tools.json
+node scripts/create-node-tool-catalog.mjs /physical/tool-store/node_modules > controls/native-tools.json
 ~~~
 
 The helper only reads bytes and emits JSON. The production host independently
@@ -252,11 +253,12 @@ cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation
 ```
 
 The TypeScript qualification lane uses the release CLI, pinned Ajv and a
-maintainer-owned directory set in `LEKALO_NODE_TOOLS_HOME`. Run the pinned
-TypeScript package's test from the host checkout.
+maintainer-owned directory set in `LEKALO_NODE_TOOLS_HOME`. Set `LEKALO_BIN`
+to the absolute release CLI path and run the [acceptance test](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/scripts/test-node-native-tools.mjs)
+from the TypeScript package checkout.
 
 ```sh
-cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- lekalo-typescript scripts/test-node-native-tools.mjs --provision
+node scripts/test-node-native-tools.mjs --provision
 ```
 
 The lane executes all four tools and checks

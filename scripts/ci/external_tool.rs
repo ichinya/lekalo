@@ -1,6 +1,6 @@
 //! Prepare pinned packages and their test inputs for the host checkout.
 use lekalo_ci::external_cache::{physical, Cache};
-use lekalo_ci::{plain, require, service_commands, sha256, storage_provider, Result};
+use lekalo_ci::{plain, require, service_commands, sha256, storage_provider, Result, Service};
 use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::env;
@@ -10,7 +10,6 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
-const TYPESCRIPT: &str = "lekalo-typescript";
 const PHP: &str = "lekalo-php";
 const LARAVEL: &str = "lekalo-php-laravel";
 
@@ -225,20 +224,13 @@ fn provision(cache: &Cache, host: &Path) -> Result<()> {
         }
     }
     if env::var_os("GITHUB_ENV").is_some_and(|path| !path.is_empty()) {
-        let ts = cache.source(TYPESCRIPT)?;
-        let services = service_commands(
-            cache.services(),
-            &target(host),
-            &host.join("tests/external"),
-            false,
-        )?;
+        let services = service_commands(cache.services(), &target(host));
         env_output(&[
             ("LEKALO_SERVICES", services.to_string()),
             (
                 "LEKALO_STORAGE_PROVIDER",
                 storage_provider(&services)?.to_string(),
             ),
-            ("LEKALO_TYPESCRIPT_ROOT", ts.display().to_string()),
         ])?;
     }
     Ok(())
@@ -249,14 +241,17 @@ fn build_services(cache: &Cache, host: &Path) -> Result<()> {
     let build_target = target(host).join("external-service-build");
     let destination = target(host).join("external-services/debug");
     for (_, spec) in cache.services() {
-        if spec.script.is_some() {
+        let Service::Native {
+            package,
+            manifest,
+            binary,
+        } = spec
+        else {
             continue;
-        }
-        let binary = spec.binary.as_deref().ok_or("Missing service executable")?;
+        };
         if !built.insert(binary) {
             continue;
         }
-        let manifest = spec.manifest.as_deref().ok_or("Missing service manifest")?;
         require(
             binary
                 .as_bytes()
@@ -268,7 +263,7 @@ fn build_services(cache: &Cache, host: &Path) -> Result<()> {
                 && relative(manifest),
             "Invalid service build specification",
         )?;
-        let source = cache.source(&spec.package)?;
+        let source = cache.source(package)?;
         let file = format!("{binary}{}", env::consts::EXE_SUFFIX);
         let output = build_target.join("debug").join(&file);
         let mut build = if manifest == "go.mod" {
@@ -300,10 +295,7 @@ fn build_services(cache: &Cache, host: &Path) -> Result<()> {
             cargo
         };
         let status = build.current_dir(&source).status()?;
-        require(
-            status.success(),
-            format!("Service build failed: {}", spec.package),
-        )?;
+        require(status.success(), format!("Service build failed: {package}"))?;
         let bytes = plain(&output)?;
         fs::create_dir_all(&destination)?;
         let mut copy = tempfile::NamedTempFile::new_in(&destination)?;
@@ -326,66 +318,21 @@ fn entry_text(arg: &OsString) -> Result<&str> {
         .ok_or_else(|| "Invalid external tool argument".into())
 }
 
-fn execute(cache: &Cache, host: &Path, name: &str, script: &str, args: &[OsString]) -> Result<i32> {
-    let package = cache.source(name)?;
-    require(
-        script.starts_with("scripts/") && relative(script) && !script.contains(".."),
-        "Invalid tool entry",
-    )?;
-    let profile = env::var("RUNTIME_PROFILE").unwrap_or_else(|_| {
-        if script == "scripts/test-node-native-tools.mjs" {
-            "release".into()
-        } else {
-            "debug".into()
-        }
-    });
-    require(
-        matches!(profile.as_str(), "debug" | "release"),
-        "Invalid host build profile",
-    )?;
-    let target = env::var_os("CARGO_TARGET_DIR")
-        .filter(|value| !value.is_empty())
-        .map_or_else(|| target(host), |value| host.join(value));
-    let suffix = env::consts::EXE_SUFFIX;
-    let binary = env::var_os("LEKALO_BIN")
-        .unwrap_or_else(|| target.join(&profile).join(format!("lekalo{suffix}")).into());
-    let oracle = env::var_os("LEKALO_SDK_ORACLE");
-    if script == "scripts/test-adapter-sdk-vectors.mjs"
-        && oracle.as_ref().is_none_or(|value| value.is_empty())
-    {
-        let status = Command::new("cargo")
-            .args([
-                "build",
-                "--locked",
-                "-p",
-                "lekalo-cli",
-                "--bin",
-                "adapter-sdk-oracle",
-            ])
-            .current_dir(host)
-            .status()?;
-        if !status.success() {
-            return Ok(status.code().unwrap_or(1));
+fn service_environment(cache: &Cache, host: &Path, with_packages: bool) -> Result<()> {
+    let mut services = service_commands(cache.services(), &target(host));
+    if with_packages {
+        for (role, spec) in cache.services() {
+            if let Service::Package { package } = spec {
+                let root = cache.source(package)?;
+                services[role] = format!("path:{}", root.display()).into();
+            }
         }
     }
-    let oracle = oracle.unwrap_or_else(|| {
-        target
-            .join("debug")
-            .join(format!("adapter-sdk-oracle{suffix}"))
-            .into()
-    });
-    let status = Command::new("node")
-        .arg(package.join(script))
-        .args(args)
-        .current_dir(package)
-        .env("LEKALO_TYPESCRIPT_ROOT", cache.source(TYPESCRIPT)?)
-        .env("LEKALO_BIN", binary)
-        .env("LEKALO_SDK_ORACLE", oracle)
-        .status()?;
-    Ok(status.code().unwrap_or(1))
+    println!("{services}");
+    Ok(())
 }
 
-fn run() -> Result<i32> {
+fn run() -> Result<()> {
     let host = physical(&env::current_dir()?)?;
     let cache = Cache::from_env(&host)?;
     let args: Vec<_> = env::args_os().skip(1).collect();
@@ -393,23 +340,19 @@ fn run() -> Result<i32> {
         [arg] if arg == "--provision" => provision(&cache, &host)?,
         [arg] if arg == "--provision-php" => provision_php(&cache, &host)?,
         [arg] if arg == "--build-services" => build_services(&cache, &host)?,
-        [arg] if arg == "--service-environment" => println!(
-            "{}",
-            service_commands(cache.services(), &target(&host), &host.join("tests/external"), true)?
-        ),
+        [arg] if arg == "--service-environment" => service_environment(&cache, &host, false)?,
+        [arg, option] if arg == "--service-environment" && option == "--with-packages" => {
+            service_environment(&cache, &host, true)?
+        }
         [name] => println!("{}", cache.source(entry_text(name)?)?.display()),
-        [name, script, extra @ ..] => return execute(&cache, &host, entry_text(name)?, entry_text(script)?, extra),
-        _ => return Err("Usage: lekalo-external-tool --provision|--provision-php|--build-services|--service-environment|<package> [script]".into()),
+        _ => return Err("Usage: lekalo-external-tool --provision|--provision-php|--build-services|--service-environment [--with-packages]|<package>".into()),
     }
-    Ok(0)
+    Ok(())
 }
 
 fn main() {
-    match run() {
-        Ok(status) => process::exit(status),
-        Err(error) => {
-            eprintln!("{error}");
-            process::exit(1);
-        }
+    if let Err(error) = run() {
+        eprintln!("{error}");
+        process::exit(1);
     }
 }

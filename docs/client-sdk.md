@@ -155,12 +155,12 @@ cargo test --locked -p lekalo-cli --test cli_suite client_sdk::
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- client-sdk
 ```
 
-The pinned TypeScript package owns the adapter runtime check. Provision its
-compiler and package dependencies through the
-[CI setup](../.github/workflows/ci.yml), then run:
+The [TypeScript package](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/scripts/test-node-client-sdk.mjs) owns
+the adapter runtime check. Run it in the package checkout after installing
+the package's compiler dependencies and the Go toolchain.
 
 ```sh
-cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- lekalo-typescript scripts/test-node-client-sdk.mjs
+node --test scripts/test-node-client-sdk.mjs
 ```
 
 Golden regeneration is an explicit authoring operation, separate from the

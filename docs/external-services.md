@@ -116,9 +116,10 @@ bypasses project selection/lock. Production projects should use `lekalo.yaml` an
 its lock. CI provisions exact commits, builds separate executables with debug
 information and incremental compilation disabled, then includes them in the
 existing digest-checked runtime artifact. Consumer jobs reuse that artifact.
-Automatic CI service maps contain the native executables. The explicit
-`--service-environment` command also lists script-backed services for
-integration tests in the owning packages.
+The default `--service-environment` map matches the native services in CI.
+For owner integration tests, add `--with-packages` to include Java and Ruby
+discovery and the TypeScript renderer. This selects each owner's pinned
+`lekalo.package.json` and requires its declared runtime and libraries.
 Library tests run in the owner repositories. Host process and confinement
 tests remain here.
 

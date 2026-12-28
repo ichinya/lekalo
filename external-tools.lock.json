@@ -174,16 +174,13 @@
       "binary": "lekalo-php-discovery"
     },
     "discovery/ruby": {
-      "package": "lekalo-ruby",
-      "script": "bin/discovery.cjs"
+      "package": "lekalo-ruby"
     },
     "discovery/java": {
-      "package": "lekalo-java",
-      "script": "bin/discovery.cjs"
+      "package": "lekalo-java"
     },
     "managed/node-typescript": {
-      "package": "lekalo-typescript",
-      "script": "runtime/managed-render.cjs"
+      "package": "lekalo-typescript"
     },
     "storage-catalog/mysql": {
       "package": "lekalo-sql",

@@ -38,11 +38,17 @@ pub fn platform_arch() -> (&'static str, &'static str) {
 }
 
 #[derive(Deserialize)]
-pub struct Service {
-    pub package: String,
-    pub binary: Option<String>,
-    pub script: Option<String>,
-    pub manifest: Option<String>,
+#[serde(untagged, deny_unknown_fields)]
+pub enum Service {
+    Native {
+        package: String,
+        manifest: String,
+        binary: String,
+    },
+    // The owner supplies its own command via lekalo.package.json.
+    Package {
+        package: String,
+    },
 }
 
 pub fn service_specs() -> Result<Vec<(String, Service)>> {
@@ -60,29 +66,18 @@ fn parse_services(services: &Map<String, Value>) -> Result<Vec<(String, Service)
         .collect()
 }
 
-pub fn service_commands(
-    specs: &[(String, Service)],
-    output: &Path,
-    checkouts: &Path,
-    include_scripts: bool,
-) -> Result<Value> {
+pub fn service_commands(specs: &[(String, Service)], output: &Path) -> Value {
     let suffix = env::consts::EXE_SUFFIX;
-    let services = specs
-        .iter()
-        .filter(|(_, spec)| include_scripts || spec.script.is_none())
-        .map(|(name, spec)| {
-            let command = if let Some(script) = &spec.script {
-                json!(["node", checkouts.join(&spec.package).join(script)])
-            } else {
-                let binary = spec.binary.as_deref().ok_or("Missing service executable")?;
-                json!([output
-                    .join("external-services/debug")
-                    .join(format!("{binary}{suffix}"))])
-            };
-            Ok((name.clone(), json!({"command": command})))
-        })
-        .collect::<Result<Map<String, Value>>>()?;
-    Ok(Value::Object(services))
+    let mut services = Map::new();
+    for (name, spec) in specs {
+        if let Service::Native { binary, .. } = spec {
+            let path = output
+                .join("external-services/debug")
+                .join(format!("{binary}{suffix}"));
+            services.insert(name.clone(), json!({"command":[path]}));
+        }
+    }
+    Value::Object(services)
 }
 
 /// Use the same verified SQL executable for legacy and configured consumers.
@@ -95,7 +90,10 @@ pub fn storage_provider(services: &Value) -> Result<&Value> {
 pub fn service_binaries() -> Result<BTreeSet<String>> {
     service_specs()?
         .into_iter()
-        .filter_map(|(_, service)| service.binary)
+        .filter_map(|(_, service)| match service {
+            Service::Native { binary, .. } => Some(binary),
+            Service::Package { .. } => None,
+        })
         .map(|name| {
             require(
                 !name.is_empty()

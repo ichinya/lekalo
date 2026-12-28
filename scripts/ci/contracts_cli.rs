@@ -5,7 +5,6 @@ use lekalo_ci::{
     MAX_EXACT_WIRE_INTEGER,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::BTreeMap;
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -186,15 +185,6 @@ fn verify(artifact: &Path, source_sha: &str, platform: &str, arch: &str) -> Resu
     Ok(manifest)
 }
 
-fn service_environment(artifact: &Path) -> Result<Value> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .expect("repository root");
-    let checkouts = root.join("tests/external");
-    service_commands(&service_specs()?, artifact, &checkouts, false)
-}
-
 fn run() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let valid = args.get(1).is_some_and(|path| !path.is_empty());
@@ -233,7 +223,7 @@ fn run() -> Result<()> {
         let manifest = verify(&artifact, &source_sha, platform, arch)?;
         if let Some(output) = env::var_os("GITHUB_ENV").filter(|output| !output.is_empty()) {
             let mut file = OpenOptions::new().append(true).create(true).open(output)?;
-            let services = service_environment(&artifact)?;
+            let services = service_commands(&service_specs()?, &artifact);
             writeln!(file, "LEKALO_SERVICES={services}")?;
             writeln!(
                 file,

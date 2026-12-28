@@ -10,7 +10,7 @@ use support::{binary, git};
 use tempfile::TempDir;
 
 struct Fixture {
-    root: TempDir,
+    _root: TempDir,
     source: PathBuf,
     host: PathBuf,
     cache: PathBuf,
@@ -45,9 +45,6 @@ impl Fixture {
         fs::create_dir(&host).unwrap();
         git(&source, &["init", "--quiet"]);
         write(&source, "payload.txt", "pinned bytes\n");
-        for script in ["scripts/probe.mjs", "scripts/test-node-native-tools.mjs"] {
-            write(&source, script, "external entry fixture");
-        }
         write(&source, "host-tests/tests/fixtures/demo/model.json", "{}\n");
         write(&source, "examples/demo/package.json", "{}\n");
         let adapter = "synthetic PHP entry\n";
@@ -104,7 +101,7 @@ impl Fixture {
             "services":{
                 "fixture/native": {"package":"fixture","manifest":"Cargo.toml","binary":"fixture-service"},
                 "storage-catalog/mysql": {"package":"fixture","manifest":"Cargo.toml","binary":"fixture-service"},
-                "fixture/script": {"package":"fixture","script":"scripts/probe.mjs"}
+                "fixture/package": {"package":"fixture"}
             }
         }).to_string());
         Self {
@@ -114,7 +111,7 @@ impl Fixture {
                 "lekalo-external-tool",
                 option_env!("CARGO_BIN_EXE_lekalo-external-tool"),
             ),
-            root,
+            _root: root,
             source,
             host,
         }
@@ -206,9 +203,6 @@ fn provisions_fixtures_and_builds_independent_native_service_files() {
             .unwrap(),
     )
     .unwrap();
-    assert!(env
-        .lines()
-        .any(|line| line.starts_with("LEKALO_TYPESCRIPT_ROOT=")));
     let services = env
         .lines()
         .find_map(|line| line.strip_prefix("LEKALO_SERVICES="))
@@ -216,20 +210,31 @@ fn provisions_fixtures_and_builds_independent_native_service_files() {
     let services: Value = serde_json::from_str(services).unwrap();
     assert_eq!(storage, services["storage-catalog/mysql"]);
     assert_eq!(storage, services["fixture/native"]);
-    let mut explicit: Value = serde_json::from_str(&stdout(
+    let explicit: Value = serde_json::from_str(&stdout(
         &fixture
             .command(&["--service-environment"])
             .output()
             .unwrap(),
     ))
     .unwrap();
-    let script = explicit
-        .as_object_mut()
-        .unwrap()
-        .remove("fixture/script")
-        .unwrap();
-    assert_eq!(script["command"][0], "node");
     assert_eq!(services, explicit);
+    assert!(services.get("fixture/package").is_none());
+    let mut all: Value = serde_json::from_str(&stdout(
+        &fixture
+            .command(&["--service-environment", "--with-packages"])
+            .output()
+            .unwrap(),
+    ))
+    .unwrap();
+    let owner = stdout(&fixture.command(&["fixture"]).output().unwrap());
+    assert_eq!(
+        all.as_object_mut()
+            .unwrap()
+            .remove("fixture/package")
+            .unwrap(),
+        format!("path:{owner}")
+    );
+    assert_eq!(services, all);
 
     stdout(&fixture.command(&["--build-services"]).output().unwrap());
     let bin = fixture
@@ -252,56 +257,31 @@ fn provisions_fixtures_and_builds_independent_native_service_files() {
     assert_eq!(fs::read(destination).unwrap(), b"local edit");
 }
 
-#[cfg(unix)]
 #[test]
-fn launches_external_entries_with_the_expected_host_binary_paths() {
-    use std::os::unix::fs::PermissionsExt;
+fn rejects_owner_script_execution_and_ambiguous_service_entries() {
     let fixture = Fixture::new();
-    let shim = fixture.root.path().join("fake-bin");
-    fs::create_dir(&shim).unwrap();
-    let node = shim.join("node");
-    fs::write(&node, "#!/bin/sh\nprintf '%s\\n' \"$LEKALO_BIN\"\n").unwrap();
-    fs::set_permissions(node, fs::Permissions::from_mode(0o755)).unwrap();
-    let path = std::env::join_paths(
-        std::iter::once(shim).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
-    )
-    .unwrap();
-    let explicit = fixture.root.path().join("explicit");
-    let host = physical(&fixture.host).unwrap();
-    for (script, profile, override_path, expected) in [
-        (
-            "scripts/probe.mjs",
-            None,
-            None,
-            host.join("target/debug/lekalo"),
-        ),
-        (
-            "scripts/probe.mjs",
-            Some("release"),
-            None,
-            host.join("target/release/lekalo"),
-        ),
-        (
-            "scripts/test-node-native-tools.mjs",
-            None,
-            None,
-            host.join("target/release/lekalo"),
-        ),
-        (
-            "scripts/probe.mjs",
-            Some("release"),
-            Some(&explicit),
-            explicit.clone(),
-        ),
+    let output = fixture
+        .command(&["fixture", "scripts/probe.mjs"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Usage:"));
+    let file = fixture.host.join("external-tools.lock.json");
+    let mut lock: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    for bad in [
+        json!({"script":"scripts/probe.mjs"}),
+        json!({"manifest":"Cargo.toml"}),
+        json!({"binary":"incomplete"}),
     ] {
-        let mut command = fixture.command(&["fixture", script]);
-        command.env("PATH", &path);
-        if let Some(profile) = profile {
-            command.env("RUNTIME_PROFILE", profile);
-        }
-        if let Some(executable) = override_path {
-            command.env("LEKALO_BIN", executable);
-        }
-        assert_eq!(Path::new(&stdout(&command.output().unwrap())), expected);
+        let mut entry = bad;
+        entry["package"] = json!("fixture");
+        lock["services"]["fixture/package"] = entry;
+        fs::write(&file, lock.to_string()).unwrap();
+        assert!(!fixture
+            .command(&["--service-environment"])
+            .output()
+            .unwrap()
+            .status
+            .success());
     }
 }
