@@ -16,8 +16,8 @@
     "examples/planner-shared/openspec/specs/planner/spec.md": "sha256:a1ba3358c03e4efd862b6dbe2c834a84a007cc931a46b8ea1f6163efbf042a49",
     "examples/planner-shared/reference-matrix.json": "sha256:4d1e25f5b7d365a988df5111e8fbc9b7925fb85ac3c0580c4409909ca365a9c1",
     "examples/planner-shared/scenarios.json": "sha256:aae3a515b111f09071e450e054cf239c8b1d25e4b7701de056e730e5374c9113",
-    "examples/planner-shared/workflow.md": "sha256:dddffb022ed560e520e0ea79198d3e383968f2c42bf524db396760d9f3ad11ea",
-    "scripts/ci/reference_export.rs": "sha256:3c2eaa57d7ea93b324300bbcf5cfdb13d156af80bd3750a01c44eda19bf692af"
+    "examples/planner-shared/workflow.md": "sha256:bc41aaccb891311241db31bc06ebafeb5d95dc281c2d461de079e4552860f847",
+    "scripts/ci/reference_export.rs": "sha256:2630df981829b1ec0955ef2f623405f65395fa79cfe1af7ae27a4b3bbce3aa23"
   },
   "postgresql": {
     "schema.sql": "sha256:b9630ba9fbae5a8003ed01a6034b80301317660bfb9c2ae36823a55e1e76440d",

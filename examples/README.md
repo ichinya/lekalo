@@ -31,10 +31,14 @@ The curl commands above use Bash quoting. Use `curl.exe` in Windows PowerShell w
 
 The package-owned test commands below run in the integration checkout prepared by the [Laravel reference-project workflow](https://github.com/ichinya/lekalo-php-laravel/blob/main/.github/workflows/reference-projects.yml). The workflow pins the host revision that supplies the Node clock probe.
 
-Read-only source/lock check, with no database or installed application dependencies:
+Run the source checks after exporting the Laravel application in the staged
+checkout. The model checks also need the compiled CLI. Neither check requires
+Node.js, a database or installed application dependencies.
 
 ```sh
-node scripts/test-reference-projects.mjs --static
+materialize-reference-project --check-source
+cargo build --locked -p lekalo-cli --bin lekalo
+materialize-reference-project --check-models
 ```
 
 For the real gate enable the explicit test-only post-write rollback seam and recreate the applications. Bash:
@@ -61,7 +65,7 @@ Node forwards read queries over HTTP to a separate reader service; mutations rem
 
 ## Ownership and workflow
 
-[The workflow example](planner-shared/workflow.md) links the OpenSpec requirements, optional HLV/native evidence, read-only AI Factory MCP descriptor and bounded ownership exercises. `node scripts/test-reference-contract.mjs`, after building the matching CLI, verifies 16 owner-declared bindings against the actual exported Node/Laravel model and sources: missing coverage refuses, explicit attachment enables clean conformance, and changed source refuses. It does not execute the attached tests; the separate HTTP gate emits their actual IDs. Observed and managed exercises retain their documented fixture scopes and do not claim whole-application managed generation. The [synthetic MySQL brownfield project](brownfield-hono-drizzle-mysql/README.md) has one maintained source and a standalone export path.
+[The workflow example](planner-shared/workflow.md) links the OpenSpec requirements, optional HLV/native evidence, read-only AI Factory MCP descriptor and bounded ownership exercises. `materialize-reference-project --check-models`, after building the matching CLI, verifies 16 owner-declared bindings against the actual exported Node/Laravel model and sources: missing coverage refuses, explicit attachment enables clean conformance, and changed source refuses. It does not execute the attached tests; the separate HTTP gate emits their actual IDs. Observed and managed exercises retain their documented fixture scopes and do not claim whole-application managed generation. The [synthetic MySQL brownfield project](brownfield-hono-drizzle-mysql/README.md) has one maintained source and a standalone export path.
 
 Go and Rust examples remain deferred behind [#67](https://github.com/ichinya/lekalo/issues/67) and [#68](https://github.com/ichinya/lekalo/issues/68). Do not treat the current slice as automatic closure of #109. No consumer repository, private identifiers, production data or production credentials are used.
 

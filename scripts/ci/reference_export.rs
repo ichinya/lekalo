@@ -1,4 +1,6 @@
 //! Export the pinned public reference projects and author their source lock.
+mod reference_checks;
+
 use lekalo_ci::external_cache::{physical, Cache};
 use lekalo_ci::{plain, require, sha256, write_new, Result};
 use serde::{Deserialize, Serialize};
@@ -369,9 +371,11 @@ fn run() -> Result<()> {
     let root = physical(&env::current_dir()?)?;
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
+        [arg] if arg == "--check-source" => reference_checks::source(&root),
+        [arg] if arg == "--check-models" => reference_checks::models(&root),
         [arg] if arg == "--update-lock" => update_lock(&root),
         [target, output] => materialize(&root, target.to_str().ok_or("Invalid reference target")?, Path::new(output)),
-        _ => Err("Usage: materialize-reference-project node|laravel|brownfield <new-directory> | --update-lock".into()),
+        _ => Err("Usage: materialize-reference-project node|laravel|brownfield <new-directory> | --check-source | --check-models | --update-lock".into()),
     }
 }
 
