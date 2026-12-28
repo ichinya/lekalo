@@ -101,23 +101,33 @@ generation, factories and executing Python remain outside this provider.
 
 ## Acceptance
 
-Run the Node.js acceptance commands in the [FastAPI package's staged host checkout](https://github.com/ichinya/lekalo-python-fastapi/blob/a6f77776b9299d0637848e73445ad6db29ece97a/.github/workflows/host.yml).
-The core checkout supplies `http-scan --check`.
+Use CPython 3.13 in the [FastAPI package's staged host checkout](https://github.com/ichinya/lekalo-python-fastapi/blob/7ef6ea2fb1edbfafaee7c0c6b8bf550e757a66f3/.github/workflows/host.yml).
+The workflow checks out the pinned scanner under `.ci/python-scanner` and
+the FastAPI candidate under `.ci/candidate`. After provisioning the host,
+building the CLI and setting up process isolation, run these commands in a
+fresh virtual environment on Linux or macOS.
 
-```text
-node --test tests/external/lekalo-python/tests/fastapi.test.mjs
+```sh
+scanner=.ci/python-scanner
+export PYTHONPATH="$PWD/$scanner/testing"
+python -m pip install --require-hashes --only-binary=:all: -r "$PYTHONPATH/contracts-requirements.txt"
+cargo build --locked --manifest-path "$scanner/Cargo.toml"
+export LEKALO_PYTHON_ADAPTER_BIN="$PWD/$scanner/target/debug/lekalo-target-python"
+export LEKALO_FASTAPI_EVIDENCE_PACKAGE="$PWD/.ci/candidate/evidence"
+python -B -m unittest discover -s "$scanner/tests" -p test_scanner_fastapi.py
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- http-scan --check
-node scripts/test-public-fastapi-scan.mjs
+python -B scripts/test-public-fastapi-scan.py --validate-contracts
 ```
 
 The public gate uses the compiled CLI and confined adapter on a disposable
-source copy, confirms a manually authored Endpoint, exercises existing views,
-checks deterministic index bytes, cross-file staleness, stale approval refusal,
-route removal and source/Model preservation. CI runs these checks on Linux,
-Windows and macOS; local success does not substitute for those hosted lanes.
-CI additionally passes `--validate-contracts` with pinned Ajv 8.20.0 provided
-outside the checkout through `LEKALO_AJV_NODE_PATH`. This independently checks
-all three successor schemas and predecessor/closed-field refusal controls.
+source copy. It confirms a manually authored Endpoint, exercises existing
+views and checks deterministic index bytes, cross-file staleness, stale
+approval refusal, route removal and source/Model preservation. CI runs
+these checks on Linux, Windows and macOS.
+
+The `--validate-contracts` option uses the scanner's hash-pinned Python
+dependencies to check all three successor schemas independently. It also
+checks rejection of predecessor documents and unexpected fields.
 
 The static call rules follow the official [APIRouter reference](https://fastapi.tiangolo.com/reference/apirouter/)
 and [router composition guide](https://fastapi.tiangolo.com/tutorial/bigger-applications/).
