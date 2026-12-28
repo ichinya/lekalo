@@ -349,6 +349,8 @@ fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
             // Issue #102 adds the audited JSON Schema validator for embedded
             // frozen run-history source admission.
             "jsonschema",
+            // Privacy digests use Rust's ECMAScript-compatible number formatter.
+            "ryu-js",
             // Issue #241 runs discovery, HLV and OpenSpec as external
             // processes; their implementations are not Cargo dependencies.
             // `rusqlite` is test-only in lekalo-kernel (WAL validation probe)
@@ -489,8 +491,11 @@ fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
         cli_normal_dependencies,
         [
             "clap",
+            "jsonschema",
             "lekalo-core",
             "notify",
+            // The privacy contract checker decodes source references.
+            "percent-encoding",
             // `rusqlite` is listed above with its custody rationale.
             // Issue #33 reuses the workspace serde derive for the trusted
             // MCP server-config wire documents and the envelope views; the
@@ -501,9 +506,21 @@ fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
             "serde_json",
             // The test provider verifies digests independently of lekalo-core.
             "sha2",
-            "tempfile"
+            "tempfile",
+            "wait-timeout"
         ]
     );
+    // The metrics export gate is opt-in. Keep its extra dependencies out
+    // of the normal CLI build even though Cargo lists them in metadata.
+    let mut optional: Vec<_> = cli["dependencies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|dep| dep["optional"] == true)
+        .map(|dep| dep["name"].as_str().unwrap())
+        .collect();
+    optional.sort_unstable();
+    assert_eq!(optional, ["jsonschema", "wait-timeout"]);
     // The only target-scoped dependencies are the platform process-
     // control surfaces: `rustix` (unix, issue #94 formatting custody on
     // the M8 line) and `windows-sys` (Windows, the issue #33 MCP
