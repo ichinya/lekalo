@@ -80,3 +80,10 @@ sdk/go/bin/
 /tests/fixtures/pilot/taskhub/
 /tests/fixtures/storage-mysql/drizzle/
 /examples/planner-node/
+
+# npm fixture metadata belongs to the TypeScript host suite.
+/tests/fixtures/adoption/app/package.json
+/tests/fixtures/bindings/app/node_modules/junk/package.json
+/tests/fixtures/bindings/app/package.json
+/tests/fixtures/docs/contracted-module/package.json
+/tests/fixtures/native-execution/project/package.json
