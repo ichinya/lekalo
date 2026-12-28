@@ -81,7 +81,7 @@
     },
     "lekalo-php-laravel": {
       "repository": "https://github.com/ichinya/lekalo-php-laravel.git",
-      "commit": "d5459e091b62ddbf5d945d2a1a37992adce04f8e",
+      "commit": "42a110dba80997afe10a2b29648a31823120e6f5",
       "testFixtures": [
         "tests/fixtures/laravel-migrations",
         "tests/fixtures/php-laravel"
