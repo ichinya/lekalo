@@ -187,8 +187,7 @@ jobs:
       - &ci-setup-35
         name: Provision ripgrep for the Windows search comparison
         if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./.github/ci/install-ripgrep.ps1
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-install-ripgrep
       - &ci-setup-36
         name: Provision ripgrep for the macOS search comparison
         if: runner.os == 'macOS'
