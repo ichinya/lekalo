@@ -6,15 +6,7 @@ use std::io::Read;
 use std::path::Path;
 
 fn allowed(path: &str) -> bool {
-    // Existing infrastructure only. Never exclude a whole directory.
-    if matches!(
-        path,
-        ".github/runners/videos5/Dockerfile"
-            | ".github/runners/videos5/cleanup.sh"
-            | ".github/runners/videos5/entrypoint.sh"
-            | ".github/runners/videos5/prepare.sh"
-            | ".github/runners/videos5/trust.sh"
-    ) {
+    if path == ".github/runners/videos5/Dockerfile" {
         return true;
     }
     let lower = path.to_ascii_lowercase();
@@ -90,7 +82,7 @@ pub fn check(root: &Path) -> Result<()> {
         fs::File::open(&source)?
             .take(256)
             .read_to_end(&mut header)?;
-        if !path.ends_with(".sh") && script_header(&header) {
+        if script_header(&header) {
             violations.push(path);
         }
         if path.starts_with(".github/workflows/")
