@@ -57,9 +57,9 @@ fn link_directory(target: &Path, link: &Path) -> Result<()> {
 #[cfg(windows)]
 fn link_directory(target: &Path, link: &Path) -> Result<()> {
     let output = Command::new("cmd.exe")
-        .args(["/C", "mklink", "/J"])
-        .arg(link)
-        .arg(target)
+        .args(["/D", "/C", "mklink", "/J"])
+        .arg(link.components().collect::<std::path::PathBuf>())
+        .arg(target.components().collect::<std::path::PathBuf>())
         .output()?;
     if !output.status.success() {
         return Err(format!(
