@@ -126,7 +126,7 @@ pub(super) struct Project<'a> {
     work: TempDir,
     pub policy: Value,
     pub policy_path: String,
-    pins: Value,
+    pub(super) pins: Value,
 }
 
 impl<'a> Project<'a> {

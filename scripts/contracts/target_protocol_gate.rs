@@ -30,6 +30,11 @@ const CASED_RESERVED: &str = r"(?:^|/)(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|
 // Dots at the end of a segment include the separately excluded dot segments.
 const PATH_RULES: &[(&str, &str, &str)] = &[
     (
+        r"^(?!.*(?:^|/)\.{1,2}(?:/|$))(?!.*\.(?:/|$))[a-z0-9.][a-z0-9._-]{0,63}(?:/[a-z0-9.][a-z0-9._-]{0,63})*$",
+        r"^[a-z0-9.][a-z0-9._-]{0,63}(?:/[a-z0-9.][a-z0-9._-]{0,63})*$",
+        r"\.(?:/|$)",
+    ),
+    (
         r"^(?!(?:.*[/])?(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:[./]|$))(?!(?:.*[/])?\.{1,2}(?:/|$))(?!.*\.(?:/|$))[a-z0-9.][a-z0-9._-]{0,63}(?:/[a-z0-9.][a-z0-9._-]{0,63})*$",
         r"^[a-z0-9.][a-z0-9._-]{0,63}(?:/[a-z0-9.][a-z0-9._-]{0,63})*$",
         RESERVED,
@@ -81,6 +86,16 @@ fn check(condition: bool, reason: &str, detail: &str) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn wire_resource<'a>(
+    root: &Path,
+    name: &'a str,
+    file: &str,
+) -> Result<SchemaResource<'a>> {
+    let mut resource = SchemaResource::read(root, name, file, None)?;
+    separate_pattern_assertions(&mut resource.document, PATH_RULES);
+    Ok(resource)
+}
+
 fn schemas(root: &Path) -> Result<Contracts> {
     let registrations = [
         (WIRE, PROTOCOL, ""),
@@ -91,9 +106,8 @@ fn schemas(root: &Path) -> Result<Contracts> {
         .iter()
         .chain(LINT_SCHEMAS)
         .map(|&(name, file, fragment)| {
-            let mut resource = SchemaResource::read(root, name, file, None)?;
+            let mut resource = wire_resource(root, name, file)?;
             resource.fragment = fragment;
-            separate_pattern_assertions(&mut resource.document, PATH_RULES);
             Ok(resource)
         })
         .collect::<Result<Vec<_>>>()?;
