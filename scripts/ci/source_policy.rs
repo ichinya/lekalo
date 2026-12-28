@@ -93,7 +93,13 @@ pub fn check(root: &Path) -> Result<()> {
             require_no_node(&jobs).map_err(|e| format!("{path}: {e}"))?;
         }
     }
-    require(violations.is_empty(),format!("Move non-Rust sources or manifests to their owners. Review new data formats explicitly.\n{}",violations.join("\n")))
+    require(
+        violations.is_empty(),
+        format!(
+            "Move non-Rust sources or manifests to their owners. Review new data formats explicitly.\n{}",
+            violations.join("\n")
+        ),
+    )
 }
 
 #[test]
@@ -134,17 +140,23 @@ fn rejects_language_files_even_inside_fixtures() {
 
 #[test]
 fn separates_trigger_paths_from_runtime_commands() {
-    let workflow="name: Extra\non:\n  push:\n    paths:\n      - scripts/**\njobs:\n  test:\n    steps:\n      - run: ";
+    let workflow = "name: Extra\non:\n  push:\n    paths:\n      - scripts/**\njobs:\n  test:\n    steps:\n      - run: ";
     for command in [
         "npm ci",
         "/usr/bin/node script",
         "pnpm test",
         "yarn run ci",
         "npx.cmd tool",
+        "NODE.EXE script",
+        "nodejs script",
+        "bun run ci",
+        "deno test",
     ] {
         assert!(
             require_no_node(&workflow::jobs(&format!("{workflow}{command}\n")).unwrap()).is_err()
         );
     }
+    let setup = workflow.replace("run: ", "uses: Actions/Setup-Node@v7");
+    assert!(require_no_node(&workflow::jobs(&format!("{setup}\n")).unwrap()).is_err());
     assert!(require_no_node(&workflow::jobs(&format!("{workflow}cargo test\n")).unwrap()).is_ok());
 }

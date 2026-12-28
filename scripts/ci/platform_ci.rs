@@ -134,18 +134,27 @@ impl Workflows {
 fn require_no_node(jobs: &Jobs) -> Result<()> {
     for (name, job) in jobs {
         for step in &job.steps {
-            let setup = step
-                .uses
-                .as_deref()
-                .is_some_and(|action| action.starts_with("actions/setup-node@"));
+            let setup = step.uses.as_deref().is_some_and(|action| {
+                let action = action.split('@').next().unwrap_or_default();
+                [
+                    "actions/setup-node",
+                    "oven-sh/setup-bun",
+                    "denoland/setup-deno",
+                    "pnpm/action-setup",
+                ]
+                .iter()
+                .any(|setup| action.eq_ignore_ascii_case(setup))
+            });
             let runtime = step.run.as_deref().is_some_and(|script| {
                 script
                     .split(|ch: char| !ch.is_ascii_alphanumeric() && !matches!(ch, '.' | '_' | '-'))
                     .any(|token| {
                         matches!(
-                            token,
+                            token.to_ascii_lowercase().as_str(),
                             "node"
                                 | "node.exe"
+                                | "nodejs"
+                                | "nodejs.exe"
                                 | "npm"
                                 | "npm.cmd"
                                 | "npx"
@@ -154,13 +163,20 @@ fn require_no_node(jobs: &Jobs) -> Result<()> {
                                 | "pnpm.cmd"
                                 | "yarn"
                                 | "yarn.cmd"
+                                | "yarnpkg"
                                 | "corepack"
+                                | "corepack.cmd"
+                                | "bun"
+                                | "bun.exe"
+                                | "bunx"
+                                | "deno"
+                                | "deno.exe"
                         )
                     })
             });
             require(
                 !setup && !runtime,
-                format!("{name}: Node.js checks belong in the TypeScript package"),
+                format!("{name}: JavaScript checks belong in the owning language package"),
             )?;
         }
     }
