@@ -512,6 +512,8 @@ jobs:
       - name: Build pinned external services
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - run: cargo build --workspace --locked
+      - name: Prebuild adapters for offline core tests
+        run: cargo build --locked --bins --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --target-dir target/debug/adapter-fixture
       - name: Build the core qualification test executable before its deadline
         run: cargo test -p lekalo-kernel --lib --no-run --locked
       - name: Qualify confined Unix execution and denied host paths
@@ -562,6 +564,8 @@ jobs:
       - name: Build pinned external services
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - run: cargo build --workspace --locked
+      - name: Prebuild adapters for offline process tests
+        run: cargo build --locked --bins --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --target-dir target/debug/adapter-fixture
       - name: Run CLI and Windows process fixtures independently
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-rust-tests -- --lane=process
       - *ci-setup-104

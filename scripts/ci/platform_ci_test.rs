@@ -40,6 +40,14 @@ macro_rules! rejects {
 }
 
 rejects! {
+    conditional_core_adapters => (
+        "      - name: Prebuild adapters for offline core tests\n",
+        "      - name: Prebuild adapters for offline core tests\n        if: false\n",
+    ),
+    conditional_process_adapters => (
+        "      - name: Prebuild adapters for offline process tests\n",
+        "      - name: Prebuild adapters for offline process tests\n        if: false\n",
+    ),
     wrong_sql_toolchain => ("go-version: '1.24.x'", "go-version: '1.23.x'"),
     conditional_sql_toolchain => (
         "      - uses: actions/setup-go@v6\n",

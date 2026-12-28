@@ -473,6 +473,7 @@ fn validate_producer(job: &Job, profile: &str) -> Result<()> {
 }
 
 fn validate_rust_jobs(graph: &Jobs) -> Result<()> {
+    const ADAPTERS: &str = "cargo build --locked --bins --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --target-dir target/debug/adapter-fixture";
     for (owner, lane) in [("rust", "core"), ("rust-process", "process")] {
         let job = job(graph, owner)?;
         require(
@@ -492,6 +493,24 @@ fn validate_rust_jobs(graph: &Jobs) -> Result<()> {
             format!("{owner}: missing workspace build"),
         )?;
         let prefix = format!("{RUN} --bin ci-rust-tests --");
+        let adapters = position(
+            job,
+            |step| step.command(ADAPTERS) && step.condition.is_none(),
+            "offline test adapter preparation",
+        )?;
+        let first_test = position(
+            job,
+            |step| {
+                step.run
+                    .as_deref()
+                    .is_some_and(|run| run.starts_with("cargo test ") || run.starts_with(&prefix))
+            },
+            "first Rust test",
+        )?;
+        require(
+            adapters < first_test,
+            format!("{owner}: prebuild adapters before offline tests"),
+        )?;
         let runners: Vec<_> = job
             .steps
             .iter()
