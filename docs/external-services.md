@@ -97,12 +97,17 @@ contracts. This extraction does not make every legacy format extensible.
 ## Development and CI
 
 `external-tools.lock.json` pins the owner repositories and service build targets.
-It is integration tooling, not a product language registry. Run:
+The native service build needs Rust and Go 1.24 with its local toolchain.
+CI uses the same SQL executable for the named catalog service and the legacy
+storage provider. To reproduce the setup in a clean checkout with Bash,
+load the environment emitted by the provisioning step.
 
 ```sh
-cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
+settings=$(mktemp)
+GITHUB_ENV="$settings" cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
 cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
-export LEKALO_SERVICES="$(cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --service-environment)"
+while IFS= read -r setting; do export "$setting"; done < "$settings"
+rm -f -- "$settings"
 cargo test --locked -p lekalo-core --test requirements --test trace_assessment --test init_adopt_boundary
 ```
 
@@ -114,8 +119,8 @@ existing digest-checked runtime artifact. Consumer jobs reuse that artifact.
 Automatic CI service maps contain the native executables. The explicit
 `--service-environment` command also lists script-backed services for
 integration tests in the owning packages.
-Core's Cargo graph contains none of these six packages. Their library tests run
-in the owner repositories; host process and confinement tests remain here.
+Library tests run in the owner repositories. Host process and confinement
+tests remain here.
 
 
 ## Expression generators

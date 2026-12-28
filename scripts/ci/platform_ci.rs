@@ -318,6 +318,16 @@ fn validate_platform_jobs(graph: &Jobs) -> Result<()> {
             format!("{id}: exactly one pinned service build"),
         )?;
         let (build, step) = builders[0];
+        let go = position(
+            job,
+            |step| step.uses.as_deref() == Some("actions/setup-go@v6") && step.condition.is_none(),
+            "SQL provider toolchain",
+        )?;
+        require(
+            go < build,
+            format!("{id}: provision Go before building SQL"),
+        )?;
+        expected_field(&job.steps[go].raw, "go-version", 10, "1.24.x", id)?;
         let consume = position(
             job,
             |step| {
@@ -1136,11 +1146,12 @@ fn validate_contract_handoff(job: &Job, id: &str) -> Result<()> {
         format!("{CONTRACT} --bin foundation-contract-gates -- task-links-contracts --schema-only"),
         format!("{CONTRACT} --bin foundation-contract-gates -- native-gate-contracts"),
     ];
+    let restricted = r#"PATH="$tools" "$CARGO_TARGET_DIR/debug/foundation-contract-gates""#;
     let runtime_commands = [
         format!("{TEST} --test external_tool"),
-        format!("{CONTRACT} --bin foundation-contract-gates -- external-runtime"),
-        format!("{CONTRACT} --bin foundation-contract-gates -- binding-assessment"),
-        format!("{CONTRACT} --bin foundation-contract-gates -- temporal-decisions"),
+        format!("{restricted} external-runtime"),
+        format!("{restricted} binding-assessment"),
+        format!("{restricted} temporal-decisions"),
     ];
     let commands: &[String] = if id == "contracts" {
         &contract_commands

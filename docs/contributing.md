@@ -4,7 +4,7 @@ Run commands on this page from the repository root. Use the source revision and 
 
 ## Build from source
 
-Install Git, Rust/Cargo and the platform's native C/C++ linker toolchain. The workspace minimum Rust version is `1.91.0`; CI checks it separately from stable Rust. On Windows, use the MSVC Rust target, Visual Studio C++ Build Tools and the Windows SDK. Contributor JavaScript gates use Node **24**.
+Install Git, Rust/Cargo and the platform's native C/C++ linker toolchain. The workspace minimum Rust version is `1.91.0`; CI checks it separately from stable Rust. On Windows, use the MSVC Rust target, Visual Studio C++ Build Tools and the Windows SDK. Integration tests build the pinned SQL provider with Go 1.24. Building the CLI alone requires neither Go nor Node.js.
 
 ```sh
 cargo build -p lekalo-cli --locked
@@ -25,7 +25,7 @@ Cargo's [manifest options](https://doc.rust-lang.org/cargo/commands/cargo-build.
 
 | Change | Starting checks | Prerequisites |
 | --- | --- | --- |
-| Prose or links | Documentation static checks below | Node 24 |
+| Prose or links | Documentation static checks below | Rust and Cargo |
 | Commands, schemas or protocols | Matching CLI, live ownership check and affected contract/runtime gates | Exact gate dependencies |
 | Rust behavior | Targeted test, then required workspace checks | Rust and native linker |
 | Adapter behavior | Adapter build, contract and host-conformance gates | Adapter locks and declared language toolchains |
@@ -68,8 +68,10 @@ after replacing either input. Validation runs offline with the normal confined
 process protocol. The checker uses native Tree-sitter and needs no Node
 interpreter.
 
-The Rust rule checks that the typed response envelope and check result both
-reject unknown fields. The external runtime CI lane builds the pinned checker
+The Rust rule checks that the typed response in `exchange` and the result in
+`evaluate` both reject unknown fields. A same-named test struct cannot satisfy
+either check. CI builds the checker from the `lekalo-rust` commit in
+`external-tools.lock.json`
 and verifies the real source with a PATH containing only that checker. The same
 gate verifies that removing either constraint makes validation fail. The
 external runtime process tests also exercise source digests, wrong request
@@ -241,19 +243,17 @@ normal debugging information unless the same `CARGO_PROFILE_DEV_DEBUG=0` and
 gate logs its existing phase trace in CI so a long build or lifecycle probe is
 visible without changing its fresh-target builds, corpus or time limits.
 
-The release CLI and production native gates run in the independent
-`native-execution` job on the same three OS images. That lane provisions its
-own Node compiler, Ajv and Linux confinement prerequisites; it retains the
-same `native-acceptance-*` artifacts and cleanup. Ordinary debug-CLI gates no
-longer wait for the release build. All gate commands and budgets are retained;
-this split does not claim that the complete CI now meets a time target.
+The independent `native-execution` job checks native execution contracts with
+the release CLI on the same three OS images. The TypeScript package owns
+the acceptance tests that require its compiler and Ajv. Ordinary debug-CLI
+checks can run before the release build finishes.
 
 Contracts builds the workspace CLI once in `contracts-rust`. The four
 `target_protocol_conformance` unit tests run in the ordinary `core-lib` group
 on Linux, Windows and macOS; the producer does not compile that unit-test
-executable a second time. Both Node 18 and Node 24 consumers receive that run's
-Linux/x64 CLI artifact. Preparation uses `--strip` to remove unneeded symbols
-from the artifact copy only; Cargo's original executable is unchanged. The
+executable a second time. The `contracts` and `runtime-packages` jobs receive
+that run's Linux/x64 CLI and native services, including `lekalo-sql`. The
+producer strips unneeded symbols from the artifact copy. The
 manifest records the copied executable after stripping. Before executing
 probes, [ci-contracts-cli](../scripts/ci/contracts_cli.rs) checks the checkout
 SHA, Linux/x64 runtime, executable sizes and SHA-256 digests, then restores

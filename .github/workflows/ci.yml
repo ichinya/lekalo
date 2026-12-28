@@ -102,6 +102,10 @@ jobs:
           shared-key: contracts-rust
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.x'
+          cache: false
       - name: Build pinned external services
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - name: Build the checkout CLI for live contract probes
@@ -374,11 +378,19 @@ jobs:
       - name: Check external packages, bindings and temporal decisions
         run: |
           set -euo pipefail
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/runtime-gates"
           cargo test --manifest-path scripts/ci/Cargo.toml --locked --test external_tool
+          cargo build --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates
           unset LEKALO_SERVICES LEKALO_PROJECT
-          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- external-runtime
-          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- binding-assessment
-          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- temporal-decisions
+          export LEKALO_EXTERNAL_TOOL_BIN="$CARGO_TARGET_DIR/debug/lekalo-external-tool"
+          tools=$(mktemp -d)
+          trap 'rm -rf -- "$tools"' EXIT
+          for tool in git python3; do
+            ln -s "$(command -v "$tool")" "$tools/$tool"
+          done
+          PATH="$tools" "$CARGO_TARGET_DIR/debug/foundation-contract-gates" external-runtime
+          PATH="$tools" "$CARGO_TARGET_DIR/debug/foundation-contract-gates" binding-assessment
+          PATH="$tools" "$CARGO_TARGET_DIR/debug/foundation-contract-gates" temporal-decisions
       - name: Remove the job's AppArmor policy
         if: always() && steps.confinement.outputs.loaded == 'true'
         shell: bash

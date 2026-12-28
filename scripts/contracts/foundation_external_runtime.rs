@@ -8,11 +8,14 @@ use std::time::Duration;
 const LOCKFILE: &str = "lekalo.runtime.lock";
 const LOCK: &[&str] = &["runtime", "lock"];
 const CHECK: &[&str] = &["runtime", "check"];
-const FRAMEWORKS: &[(&str, &str, &str)] = &[
-    ("ts/index.ts", "import {Hono} from 'hono';\nconst app = new Hono();\napp.get('/health', c => c.text('ok'));\n", "health-route"),
-    ("ts/schema.ts", "import {z} from 'zod';\nexport const MySchema = z.object({name:z.string()});\n", "exported-schema"),
-    ("ts/table.ts", "import {pgTable} from 'drizzle-orm/pg-core';\nexport const items = pgTable('items',{});\n", "exported-table"),
-    ("neutral/index.ts", "export const x = 1;\n", ""),
+// The TypeScript package exercises its language bindings with the public CLI
+// in test/portable-framework-packs.mjs. Here the host composes independent
+// policies over the same files without depending on a language interpreter.
+const ROUTES: &[(&str, &str, &str)] = &[
+    ("service/health.txt", "/health", "health-route"),
+    ("service/orders.txt", "/orders", "orders-route"),
+    ("service/ready.txt", "/ready", "ready-route"),
+    ("neutral/empty.txt", "", ""),
 ];
 const PYTHON: &[(&str, &str, &str)] = &[
     ("py/main.py", "from fastapi import FastAPI\napp=FastAPI()\n@app.get('/health')\ndef health(): return {}\n", "health-route"),
@@ -219,12 +222,17 @@ fn compare(
     runtime.run(dir, &[&args[..], options].concat(), services)
 }
 
-fn sql(root: &Path, binary: &Path) -> Result<usize> {
+fn sql(binary: &Path) -> Result<usize> {
     let mut runtime = Runtime::new(binary, "lekalo-component-sql-", &["app", "api"], true)?;
+    let provider = std::env::var("LEKALO_STORAGE_PROVIDER")
+        .ok()
+        .map(|value| serde_json::from_str::<Value>(&value))
+        .transpose()?
+        .unwrap_or_else(|| json!({"command":["lekalo-sql"]}));
     let application = json!({"command":runtime.fixture("application-reader")?});
     let mut config = json!({
         "schema":"lekalo/runtime-config/v1",
-        "services":{"sql":external_package(root, "lekalo-sql")?},
+        "services":{"sql":provider},
         "components":{
             "api":{"path":"api","runtime":application,"sql":{"service":"sql","dialect":"postgres"}},
             "app":{"path":"app","runtime":application,"sql":{"service":"sql","dialect":"sqlite"}},
@@ -327,34 +335,52 @@ fn sql(root: &Path, binary: &Path) -> Result<usize> {
 fn framework_rules(root: &Path, binary: &Path) -> Result<usize> {
     let linux = cfg!(target_os = "linux");
     let names = if linux {
-        &["ts", "py", "mcp", "neutral"][..]
+        &["service", "py", "mcp", "neutral"][..]
     } else {
-        &["ts", "neutral"]
+        &["service", "neutral"]
     };
     let mut runtime = Runtime::new(binary, "lekalo-real-packs-", names, false)?;
     let project = runtime.project.clone();
-    let typescript = external_package(root, "lekalo-typescript")?;
-    let python = external_package(root, "lekalo-python")?;
-    let rules = [
-        "lekalo-typescript-hono",
-        "lekalo-typescript-zod",
-        "lekalo-typescript-drizzle",
-    ]
-    .into_iter()
-    .map(|name| external_package(root, name))
-    .collect::<Result<Vec<_>>>()?;
+    let reader = json!({"command":runtime.fixture("application-reader")?});
+    let mut rules = Vec::new();
+    for &(_, route, id) in ROUTES {
+        if id.is_empty() {
+            continue;
+        }
+        let pack = project.join(id);
+        fs::create_dir(&pack)?;
+        emit(
+            &pack.join("lekalo.package.json"),
+            &json!({
+                "schema":"lekalo/package/v1", "id":id, "version":"1.0.0",
+                "kind":"rules", "files":["rules.json"], "rules":"rules.json"
+            }),
+        )?;
+        emit(
+            &pack.join("rules.json"),
+            &json!({
+                "schema":"lekalo/contract-rules/v1", "requires":["http.routes/v1"],
+                "checks":[{"id":id, "schema":{
+                    "type":"object", "required":["routes"],
+                    "properties":{"routes":{"type":"array","contains":{"const":{"method":"GET","path":route}}}}
+                }}]
+            }),
+        )?;
+        rules.push(format!("path:{id}"));
+    }
     let python_sources = if linux { PYTHON } else { &[] };
-    for (path, source, _) in FRAMEWORKS.iter().chain(python_sources) {
+    for (path, source, _) in ROUTES.iter().chain(python_sources) {
         fs::write(project.join(path), source)?;
     }
     let mut config = json!({
         "schema":"lekalo/runtime-config/v1",
         "components":{
-            "ts":{"path":"ts","runtime":typescript,"rules":rules},
-            "neutral":{"path":"neutral","runtime":typescript,"rules":[]},
+            "service":{"path":"service","runtime":reader,"rules":rules},
+            "neutral":{"path":"neutral","runtime":reader,"rules":[]},
         }
     });
     if linux {
+        let python = external_package(root, "lekalo-python")?;
         config["components"]["py"] = json!({"path":"py","runtime":python,"rules":[external_package(root,"lekalo-python-fastapi")?]});
         config["components"]["mcp"] = json!({"path":"mcp","runtime":python,"rules":[external_package(root,"lekalo-python-fastmcp")?]});
     }
@@ -364,9 +390,9 @@ fn framework_rules(root: &Path, binary: &Path) -> Result<usize> {
     let locked = ok(runtime.local(LOCK)?)?;
     let components = &locked["lock"]["components"];
     assert_eq!(
-        components["ts"]["rules"]
+        components["service"]["rules"]
             .as_array()
-            .expect("TypeScript rules")
+            .expect("composed rules")
             .len(),
         3
     );
@@ -396,10 +422,10 @@ fn framework_rules(root: &Path, binary: &Path) -> Result<usize> {
     assert_eq!(rows.len(), names.len());
     assert!(rows.iter().all(|row| row["status"] == "valid"));
 
-    for &(path, original, id) in FRAMEWORKS.iter().chain(python_sources) {
+    for &(path, original, id) in ROUTES.iter().chain(python_sources) {
         let broken = match id {
             "health-route" => original.replacen("/health", "/wrong", 1),
-            "exported-schema" | "exported-table" => "export const other = 1;\n".into(),
+            "orders-route" | "ready-route" => "/wrong".into(),
             "registered-tools" => "from fastmcp import FastMCP\nserver = FastMCP('empty')\n".into(),
             _ => continue,
         };
@@ -420,13 +446,14 @@ fn framework_rules(root: &Path, binary: &Path) -> Result<usize> {
 
     let before = fs::read(&lock_file)?;
     let mut wrong = config.clone();
-    wrong["components"]["ts"]["rules"] = json!([external_package(root, "lekalo-python-fastapi")?]);
+    wrong["components"]["service"]["rules"] =
+        json!([external_package(root, "lekalo-python-fastapi")?]);
     emit(&config_file, &wrong)?;
     refused(runtime.local(LOCK)?, Some(5), "rules-runtime-incompatible")?;
     assert_eq!(fs::read(lock_file)?, before);
     emit(&config_file, &config)?;
     ok(runtime.local(CHECK)?)?;
-    for (path, expected, _) in FRAMEWORKS.iter().chain(python_sources) {
+    for (path, expected, _) in ROUTES.iter().chain(python_sources) {
         assert_eq!(fs::read_to_string(project.join(path))?, *expected);
     }
     Ok(runtime.calls)
@@ -446,6 +473,6 @@ pub(super) fn verify(root: &Path, launch_only: bool) -> Result<Value> {
     let windows = windows_launch(&binary)?;
     #[cfg(not(windows))]
     let windows = 0;
-    let calls = windows + sql(root, &binary)? + framework_rules(root, &binary)?;
+    let calls = windows + sql(&binary)? + framework_rules(root, &binary)?;
     Ok(json!({"ok":true,"gate":"external-runtime","cliCalls":calls}))
 }

@@ -396,6 +396,10 @@
     ],
     "contracts-rust": [
       {
+        "before": "      - uses: actions/setup-go@v6\n        with:\n          go-version: '1.24.x'\n          cache: false\n      - name: Build pinned external services",
+        "after": "      - name: Build pinned external services"
+      },
+      {
         "before": "        run: cargo build --workspace --locked\n      - name: Check privacy coherence and authorization subject binding\n        run: cargo test --locked -p lekalo-cli --bin privacy-contract-check\n      # Protocol semantic vectors",
         "after": "        run: cargo build --workspace --locked\n      # Protocol semantic vectors"
       },
@@ -441,6 +445,10 @@
       }
     ],
     "runtime-packages": [
+      {
+        "before": "          export CARGO_TARGET_DIR=\"$RUNNER_TEMP/runtime-gates\"\n          cargo test --manifest-path scripts/ci/Cargo.toml --locked --test external_tool\n          cargo build --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates\n          unset LEKALO_SERVICES LEKALO_PROJECT\n          export LEKALO_EXTERNAL_TOOL_BIN=\"$CARGO_TARGET_DIR/debug/lekalo-external-tool\"\n          tools=$(mktemp -d)\n          trap 'rm -rf -- \"$tools\"' EXIT\n          for tool in git python3; do\n            ln -s \"$(command -v \"$tool\")\" \"$tools/$tool\"\n          done\n          PATH=\"$tools\" \"$CARGO_TARGET_DIR/debug/foundation-contract-gates\" external-runtime\n          PATH=\"$tools\" \"$CARGO_TARGET_DIR/debug/foundation-contract-gates\" binding-assessment\n          PATH=\"$tools\" \"$CARGO_TARGET_DIR/debug/foundation-contract-gates\" temporal-decisions",
+        "after": "          cargo test --manifest-path scripts/ci/Cargo.toml --locked --test external_tool\n          unset LEKALO_SERVICES LEKALO_PROJECT\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- external-runtime\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- binding-assessment\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- temporal-decisions"
+      },
       {
         "before": "--rev \"$(jq -er '.packages[\"lekalo-rust\"].commit' external-tools.lock.json)\"",
         "after": "--rev fa2fa022c4ce44d07fab3cbb8e869734af4d9b5f"

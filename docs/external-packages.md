@@ -31,7 +31,7 @@ For a development checkout, `LEKALO_EXTERNAL_TOOLS` may explicitly map package n
 
 The small SDK/framework scripts remaining in `scripts/` delegate to their owning repository. Host/schema fixtures remain in core where they test admission. Public schema snapshots in the SDK have an exact origin/digest receipt; they contain protocol data, not a copy of host implementation.
 
-Storage commands use the [project-selected SQL provider](external-services.md#sql-providers-and-component-selection). For projects without a SQL selection, legacy PostgreSQL commands accept `LEKALO_STORAGE_PROVIDER`, encoded as a JSON Source, for example `"path:/absolute/path/lekalo-sql"` or `{"command":["node","/absolute/path/lekalo-sql/bin/lekalo-sql.mjs"]}`. The default installed command is `lekalo-sql`. A missing provider stops the command before DDL generation. The provider runs in the same empty strict sandbox as an external runtime, with JSON inputs and no database authority.
+Storage commands use the [project-selected SQL provider](external-services.md#sql-providers-and-component-selection). For projects without a SQL selection, legacy PostgreSQL commands accept `LEKALO_STORAGE_PROVIDER`, encoded as a JSON Source, for example `{"command":["/absolute/path/to/lekalo-sql"]}`. The default installed command is `lekalo-sql`. A missing provider stops the command before DDL generation. The provider runs in the same empty strict sandbox as an external runtime, with JSON inputs and no database authority.
 
 ## Remaining legacy boundaries
 

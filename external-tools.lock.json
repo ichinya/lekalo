@@ -187,7 +187,8 @@
     },
     "storage-catalog/mysql": {
       "package": "lekalo-sql",
-      "script": "bin/lekalo-mysql.cjs"
+      "manifest": "go.mod",
+      "binary": "lekalo-sql"
     }
   }
 }

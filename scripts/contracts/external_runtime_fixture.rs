@@ -18,12 +18,16 @@ pub(super) fn service(mode: &str) -> Result<()> {
         let files = request["input"]["files"]
             .as_array()
             .ok_or("runtime fixture missing files")?;
+        let mut routes = Vec::new();
         for file in files {
             let content = file["content"]
                 .as_str()
                 .ok_or("runtime fixture missing file content")?;
             if file["digest"] != sha256(content) {
                 return Err("runtime fixture source digest mismatch".into());
+            }
+            if !content.is_empty() {
+                routes.push(json!({"method":"GET","path":content}));
             }
         }
         let mut facts = Map::new();
@@ -38,7 +42,7 @@ pub(super) fn service(mode: &str) -> Result<()> {
                 .ok_or("missing package checks")?;
             for check in checks {
                 let id = check["id"].as_str().ok_or("missing check ID")?;
-                rows.insert(id.to_owned(), json!({"routes":[]}));
+                rows.insert(id.to_owned(), json!({"routes":routes}));
             }
             facts.insert(id.to_owned(), Value::Object(rows));
         }

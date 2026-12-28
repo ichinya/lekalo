@@ -1,8 +1,7 @@
 //! Prepare pinned packages and their test inputs for the host checkout.
 use lekalo_ci::external_cache::{physical, Cache};
-use lekalo_ci::{plain, require, service_commands, sha256, Result};
+use lekalo_ci::{plain, require, service_commands, sha256, storage_provider, Result};
 use serde::Deserialize;
-use serde_json::json;
 use std::collections::BTreeSet;
 use std::env;
 use std::ffi::OsString;
@@ -226,22 +225,18 @@ fn provision(cache: &Cache, host: &Path) -> Result<()> {
         }
     }
     if env::var_os("GITHUB_ENV").is_some_and(|path| !path.is_empty()) {
-        let sql = cache.source("lekalo-sql")?;
         let ts = cache.source(TYPESCRIPT)?;
+        let services = service_commands(
+            cache.services(),
+            &target(host),
+            &host.join("tests/external"),
+            false,
+        )?;
         env_output(&[
-            (
-                "LEKALO_SERVICES",
-                service_commands(
-                    cache.services(),
-                    &target(host),
-                    &host.join("tests/external"),
-                    false,
-                )?
-                .to_string(),
-            ),
+            ("LEKALO_SERVICES", services.to_string()),
             (
                 "LEKALO_STORAGE_PROVIDER",
-                json!(format!("path:{}", sql.display())).to_string(),
+                storage_provider(&services)?.to_string(),
             ),
             ("LEKALO_TYPESCRIPT_ROOT", ts.display().to_string()),
         ])?;
@@ -274,21 +269,42 @@ fn build_services(cache: &Cache, host: &Path) -> Result<()> {
             "Invalid service build specification",
         )?;
         let source = cache.source(&spec.package)?;
-        let status = Command::new("cargo")
-            .args(["build", "--locked", "--manifest-path"])
-            .arg(source.join(manifest))
-            .args(["--bin", binary])
-            .current_dir(&source)
-            .env("CARGO_TARGET_DIR", &build_target)
-            .env("CARGO_PROFILE_DEV_DEBUG", "0")
-            .env("CARGO_INCREMENTAL", "0")
-            .status()?;
+        let file = format!("{binary}{}", env::consts::EXE_SUFFIX);
+        let output = build_target.join("debug").join(&file);
+        let mut build = if manifest == "go.mod" {
+            fs::create_dir_all(build_target.join("debug"))?;
+            let mut go = Command::new("go");
+            go.args([
+                "build",
+                "-mod=readonly",
+                "-trimpath",
+                "-buildvcs=false",
+                "-ldflags=-s -w",
+                "-o",
+            ])
+            .arg(&output)
+            .arg(".")
+            .env("CGO_ENABLED", "0")
+            .env("GOWORK", "off")
+            .env("GOTOOLCHAIN", "local");
+            go
+        } else {
+            let mut cargo = Command::new("cargo");
+            cargo
+                .args(["build", "--locked", "--manifest-path"])
+                .arg(source.join(manifest))
+                .args(["--bin", binary])
+                .env("CARGO_TARGET_DIR", &build_target)
+                .env("CARGO_PROFILE_DEV_DEBUG", "0")
+                .env("CARGO_INCREMENTAL", "0");
+            cargo
+        };
+        let status = build.current_dir(&source).status()?;
         require(
             status.success(),
             format!("Service build failed: {}", spec.package),
         )?;
-        let file = format!("{binary}{}", env::consts::EXE_SUFFIX);
-        let bytes = plain(&build_target.join("debug").join(&file))?;
+        let bytes = plain(&output)?;
         fs::create_dir_all(&destination)?;
         let mut copy = tempfile::NamedTempFile::new_in(&destination)?;
         copy.write_all(&bytes)?;

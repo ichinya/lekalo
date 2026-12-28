@@ -94,12 +94,14 @@ fn storage_introspect_check_reports_drift_as_data() {
     std::fs::create_dir(&inputs).unwrap();
     std::fs::copy(workspace_path(PROJECTION), inputs.join("projection.json")).unwrap();
     std::fs::copy(workspace_path(EVIDENCE), inputs.join("evidence.json")).unwrap();
-    let package = workspace_path("tests/external/lekalo-sql");
+    let provider = std::env::var("LEKALO_STORAGE_PROVIDER")
+        .map(|value| serde_json::from_str(&value).expect("SQL provider source"))
+        .unwrap_or_else(|_| serde_json::json!({"command":["lekalo-sql"]}));
     for role in ["sql", "storage-catalog/fixture"] {
         let config = serde_json::json!({
             "schema":"lekalo/runtime-config/v1",
             "components":{},
-            "services":{role:format!("path:{}", package.display())}
+            "services":{role:provider}
         });
         std::fs::write(project.path().join("lekalo.yaml"), config.to_string()).unwrap();
         let run = |cwd: &Path, args: &[&str]| {

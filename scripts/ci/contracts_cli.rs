@@ -1,7 +1,8 @@
 //! Linux/x64 CLI, privacy checker and services handoff for Contracts CI.
 use lekalo_ci::{
     checkout_sha, directory, lower_hex, plain, platform_arch, require, service_binaries,
-    service_commands, service_specs, sha256, write_new, Result, MAX_EXACT_WIRE_INTEGER,
+    service_commands, service_specs, sha256, storage_provider, write_new, Result,
+    MAX_EXACT_WIRE_INTEGER,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -232,7 +233,13 @@ fn run() -> Result<()> {
         let manifest = verify(&artifact, &source_sha, platform, arch)?;
         if let Some(output) = env::var_os("GITHUB_ENV").filter(|output| !output.is_empty()) {
             let mut file = OpenOptions::new().append(true).create(true).open(output)?;
-            writeln!(file, "LEKALO_SERVICES={}", service_environment(&artifact)?)?;
+            let services = service_environment(&artifact)?;
+            writeln!(file, "LEKALO_SERVICES={services}")?;
+            writeln!(
+                file,
+                "LEKALO_STORAGE_PROVIDER={}",
+                storage_provider(&services)?
+            )?;
         }
         manifest
     };

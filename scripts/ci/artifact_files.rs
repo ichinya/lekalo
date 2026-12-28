@@ -85,6 +85,13 @@ pub fn service_commands(
     Ok(Value::Object(services))
 }
 
+/// Use the same verified SQL executable for legacy and configured consumers.
+pub fn storage_provider(services: &Value) -> Result<&Value> {
+    services
+        .get("storage-catalog/mysql")
+        .ok_or_else(|| "Missing native SQL service".into())
+}
+
 pub fn service_binaries() -> Result<BTreeSet<String>> {
     service_specs()?
         .into_iter()

@@ -61,6 +61,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-platform-build-debug
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.x'
+          cache: false
       - name: Build pinned external services
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - name: "Build runtime executables"
@@ -109,6 +113,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-platform-build-release
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.x'
+          cache: false
       - name: Build pinned external services
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - name: "Build runtime executables"
@@ -497,6 +505,10 @@ jobs:
       - *ci-setup-11
       - *ci-setup-35
       - *ci-setup-36
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.x'
+          cache: false
       - name: Build pinned external services
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - run: cargo build --workspace --locked
@@ -543,6 +555,10 @@ jobs:
       - *ci-setup-11
       - *ci-setup-35
       - *ci-setup-36
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.x'
+          cache: false
       - name: Build pinned external services
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - run: cargo build --workspace --locked

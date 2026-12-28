@@ -103,6 +103,7 @@ impl Fixture {
             },
             "services":{
                 "fixture/native": {"package":"fixture","manifest":"Cargo.toml","binary":"fixture-service"},
+                "storage-catalog/mysql": {"package":"fixture","manifest":"Cargo.toml","binary":"fixture-service"},
                 "fixture/script": {"package":"fixture","script":"scripts/probe.mjs"}
             }
         }).to_string());
@@ -199,9 +200,12 @@ fn provisions_fixtures_and_builds_independent_native_service_files() {
     );
     let env = fs::read_to_string(&fixture.output).unwrap();
     assert!(env.lines().any(|line| line.starts_with("LEKALO_PHP_SRC=")));
-    assert!(env
-        .lines()
-        .any(|line| line.starts_with("LEKALO_STORAGE_PROVIDER=\"path:")));
+    let storage: Value = serde_json::from_str(
+        env.lines()
+            .find_map(|line| line.strip_prefix("LEKALO_STORAGE_PROVIDER="))
+            .unwrap(),
+    )
+    .unwrap();
     assert!(env
         .lines()
         .any(|line| line.starts_with("LEKALO_TYPESCRIPT_ROOT=")));
@@ -210,11 +214,20 @@ fn provisions_fixtures_and_builds_independent_native_service_files() {
         .find_map(|line| line.strip_prefix("LEKALO_SERVICES="))
         .unwrap();
     let services: Value = serde_json::from_str(services).unwrap();
+    assert_eq!(storage, services["storage-catalog/mysql"]);
+    assert_eq!(storage, services["fixture/native"]);
     let mut explicit: Value = serde_json::from_str(&stdout(
-        &fixture.command(&["--service-environment"]).output().unwrap(),
+        &fixture
+            .command(&["--service-environment"])
+            .output()
+            .unwrap(),
     ))
     .unwrap();
-    let script = explicit.as_object_mut().unwrap().remove("fixture/script").unwrap();
+    let script = explicit
+        .as_object_mut()
+        .unwrap()
+        .remove("fixture/script")
+        .unwrap();
     assert_eq!(script["command"][0], "node");
     assert_eq!(services, explicit);
 

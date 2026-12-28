@@ -406,9 +406,14 @@ bubblewrap confinement.
 cargo test --locked -p lekalo-cli --test external_protocol
 ```
 
-Run the external package integrations against a built CLI. The pinned
-TypeScript and SQL packages run on Node.js, and the Linux Python package uses
-the host's Python 3 interpreter.
+Run the external package integrations against a built CLI. Follow the
+[native service build](external-services.md#development-and-ci) to select the
+pinned Go SQL provider or install `lekalo-sql` on PATH. The gate checks four
+dialects, composes three policies with a Rust fixture and exercises FastAPI
+and FastMCP with Python 3 on Linux. CI runs these checks with only Git and
+Python on PATH. The TypeScript package tests its
+[Hono, Zod and Drizzle bindings](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/test/portable-framework-packs.mjs)
+against the public CLI.
 
 ```sh
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- external-runtime
