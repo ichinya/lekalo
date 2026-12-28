@@ -400,7 +400,7 @@ fn framework_rules(root: &Path, binary: &Path) -> Result<usize> {
     if linux {
         let python = &components["py"];
         assert_eq!(python["rules"].as_array().expect("Python rules").len(), 1);
-        assert_eq!(python["runtime"]["description"]["version"], "0.3.2");
+        assert_eq!(python["runtime"]["description"]["version"], "0.3.3");
         assert!(python["runtime"]["description"]["binding_apis"]
             .as_array()
             .expect("Python binding APIs")

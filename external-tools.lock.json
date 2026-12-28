@@ -3,7 +3,7 @@
   "packages": {
     "lekalo-adapter-sdk": {
       "repository": "https://github.com/ichinya/lekalo-adapter-sdk.git",
-      "commit": "1d9cfe4439407fa7298c3739ecd8e5c20294e5d9"
+      "commit": "2729dc84a50224bd753ab4d8ae4a66e223d051c4"
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
@@ -51,15 +51,15 @@
     },
     "lekalo-go": {
       "repository": "https://github.com/ichinya/lekalo-go.git",
-      "commit": "cabdd97a28256abe2ff657e202e292f99ef91b75"
+      "commit": "ddd880662bc37c929c13c6116de628b5382e31d3"
     },
     "lekalo-rust": {
       "repository": "https://github.com/ichinya/lekalo-rust.git",
-      "commit": "7d4aa6665fdce086afb854dd14c46314d01e11d6"
+      "commit": "7c4e99c04c125b80c14e686e4c2035d0eecb193a"
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "a9f4684d187df97f16238aa56607d3f3f1971a0d",
+      "commit": "6af904b06fda6e39da6782ec40dd7e8a81415c03",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
@@ -75,7 +75,7 @@
     },
     "lekalo-php": {
       "repository": "https://github.com/ichinya/lekalo-php.git",
-      "commit": "0ac0c63c7bc2635b925f07f5c0436b1ef721a801",
+      "commit": "0173ee5e49a7334ca2811bd634784bd8260c085c",
       "testFixtures": [
         "tests/fixtures/mago"
       ]
