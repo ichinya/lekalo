@@ -2,13 +2,14 @@
 
 Status: maintained synthetic Node and Laravel HTTP/PostgreSQL references for [issue #109](https://github.com/ichinya/lekalo/issues/109). Owner: reference-project maintainers. These are small onboarding/conformance examples, not a mandatory application architecture.
 
-One canonical [Lekalo Model](planner-shared/lekalo/project.yaml), [HTTP profile](planner-shared/reference-matrix.json), [portable HTTP scenario corpus](planner-shared/scenarios.json), SQL schema and deterministic seed are shared by both targets. The model was derived from the existing public routes fixture; that historical fixture remains a separate regression input. `reference-projects.lock.json` pins the core-owned inputs and native adapter manifests. The Laravel application and its Composer lock come from the Git revision of `lekalo-php-laravel` in `external-tools.lock.json`. The first Laravel export fetches the package. Subsequent exports can use the local cache offline. The export records the owner commit, file digests and both adapter manifest digests in `reference-revision.json`. When a manifest is provisioned, the exporter also checks its bytes. The package integration gate checks both installed manifests.
+One canonical [Lekalo Model](planner-shared/lekalo/project.yaml), [HTTP profile](planner-shared/reference-matrix.json), [portable HTTP scenario corpus](planner-shared/scenarios.json), SQL schema and deterministic seed are shared by both targets. The model was derived from the existing public routes fixture; that historical fixture remains a separate regression input. `reference-projects.lock.json` pins the core-owned inputs and native adapter manifests. The Laravel application and its Composer lock come from the Git revision of `lekalo-php-laravel` in `external-tools.lock.json`. Both planner exports load the [PostgreSQL inputs](https://github.com/ichinya/lekalo-sql/tree/16b211c0f1e8258e6865ffde874fe173ca193224/examples/planner-shared) from the pinned SQL package and verify each digest. Compose mounts the Laravel export of these shared files. The first export fetches the required packages. Subsequent exports can use the local cache offline. The export records the owner commit, file digests and both adapter manifest digests in `reference-revision.json`. When a manifest is provisioned, the exporter also checks its bytes. The package integration gate checks both installed manifests.
 
 ## Quickstart
 
 Prerequisites: Docker Compose, Node 24 and Composer with PHP >=8.3. Run from the repository root. Dependency installation is explicit setup, before verification:
 
 ```sh
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
 cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin materialize-reference-project -- laravel examples/planner-laravel
 npm ci --ignore-scripts --no-audit --no-fund --prefix examples/planner-node
 composer install --no-interaction --prefer-dist --no-scripts --working-dir examples/planner-laravel
@@ -17,7 +18,7 @@ docker compose -p lekalo-reference-109 -f examples/compose.yaml up -d --build
 
 Endpoints: Node `http://127.0.0.1:56330`, Laravel `http://127.0.0.1:56331`, health `/health`. A second independent Laravel instance at port 56334 is used to prove cross-instance concurrency. PostgreSQL is isolated in this Compose project, exposed only on loopback port 56329, and contains fictional data. It uses trust authentication for this local exercise; it is not a production deployment recipe. Set `REFERENCE_PG_PORT`, `REFERENCE_NODE_PORT`, `REFERENCE_LARAVEL_PORT` or `REFERENCE_LARAVEL_PEER_PORT` before starting to override ports. The native gate must receive matching `REFERENCE_DATABASE_URL`, `REFERENCE_NODE_URL`, `REFERENCE_LARAVEL_URL` and `REFERENCE_LARAVEL_PEER_URL` overrides.
 
-Request headers: `X-Actor: user-a`, `X-Tenant: workspace-a`, optional `X-Timezone: UTC`, and `Idempotency-Key` for every mutation. The fixed reference clock is `2026-01-02T00:30:00Z`. Synthetic tasks have IDs `00000000-0000-4000-8000-000000000001` through `...000005`; actors/workspaces are listed in `planner-shared/seed.sql`.
+Request headers: `X-Actor: user-a`, `X-Tenant: workspace-a`, optional `X-Timezone: UTC`, and `Idempotency-Key` for every mutation. The fixed reference clock is `2026-01-02T00:30:00Z`. Synthetic tasks have IDs `00000000-0000-4000-8000-000000000001` through `...000005`; actors/workspaces are listed in `planner-laravel/seed.sql`.
 
 ```sh
 curl -H 'X-Actor: user-a' -H 'X-Tenant: workspace-a' http://127.0.0.1:56330/planning/today

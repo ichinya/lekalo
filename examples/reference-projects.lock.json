@@ -4,7 +4,7 @@
   "source": "Synthetic public reference projects; model derived from the public issue-60 routes corpus. Historical test fixtures remain independent regression inputs.",
   "files": {
     "examples/brownfield-hono-drizzle-mysql/README.md": "sha256:aaf5e18b6d5ea2886e6134450d1e5f7f47bb4a7535d61dc5243ccb29e4847853",
-    "examples/compose.yaml": "sha256:ab15d5b7c6b398b7607d27a7999e6f8f76fa9bff37980764daafe506d68ef63d",
+    "examples/compose.yaml": "sha256:0f9ad92b452fae53f6748daf0ab038da2de63bf46479856157f50baaa5fb854f",
     "examples/extraction.compose.yaml": "sha256:2365fef0c8b90d8f8533f95b3bdb486cac6ff6dbdc2982cffafa0b916fa7e5ed",
     "examples/planner-shared/ai-factory-extension.json": "sha256:434ac2e9cc88a550668beb7902c20826cc7f8cc25a62f3022ca8518b4b2b72e5",
     "examples/planner-shared/lekalo/modules/planner/bindings.yaml": "sha256:cc2d6132cc37bd2c232b5517ee9ebcfc5f6832a0ed0a116ecbe65cb18b171b84",
@@ -16,10 +16,12 @@
     "examples/planner-shared/openspec/specs/planner/spec.md": "sha256:a1ba3358c03e4efd862b6dbe2c834a84a007cc931a46b8ea1f6163efbf042a49",
     "examples/planner-shared/reference-matrix.json": "sha256:4d1e25f5b7d365a988df5111e8fbc9b7925fb85ac3c0580c4409909ca365a9c1",
     "examples/planner-shared/scenarios.json": "sha256:aae3a515b111f09071e450e054cf239c8b1d25e4b7701de056e730e5374c9113",
-    "examples/planner-shared/schema.sql": "sha256:b9630ba9fbae5a8003ed01a6034b80301317660bfb9c2ae36823a55e1e76440d",
-    "examples/planner-shared/seed.sql": "sha256:e3e6a5cca6efa8a8840664332f15c8efed9eb2226f9e6e96be233ce5654e5308",
     "examples/planner-shared/workflow.md": "sha256:dddffb022ed560e520e0ea79198d3e383968f2c42bf524db396760d9f3ad11ea",
-    "scripts/ci/reference_export.rs": "sha256:3f748250238fbe7b7bdc734150ee8d529fe4c7c3223a0ea327ee573de9950b96"
+    "scripts/ci/reference_export.rs": "sha256:3c2eaa57d7ea93b324300bbcf5cfdb13d156af80bd3750a01c44eda19bf692af"
+  },
+  "postgresql": {
+    "schema.sql": "sha256:b9630ba9fbae5a8003ed01a6034b80301317660bfb9c2ae36823a55e1e76440d",
+    "seed.sql": "sha256:e3e6a5cca6efa8a8840664332f15c8efed9eb2226f9e6e96be233ce5654e5308"
   },
   "adapters": {
     "tests/external/lekalo-typescript/adapters/node-typescript/adapter.manifest.json": "sha256:e1b02db66599aff1dd2da545f467a2c67505884a60ace07a7823b62e34d1959b",
