@@ -136,13 +136,17 @@ checks current postconditions and does not execute or write the handoff again.
 
 ## Reproduce the bounded consumer example
 
-Use the [TypeScript package's staged host checkout](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/README.md#инструменты-node-и-архивный-скан-taskhub)
+Use the [TypeScript package's staged host checkout](https://github.com/ichinya/lekalo-typescript/blob/59419022867ae39e498d7d59596886d51197028e/README.md#инструменты-node-и-архивный-скан-taskhub)
 for the materializer and acceptance gate. Build the matching checkout CLI first. Set `LEKALO_BIN` to its absolute path
 when using an external Cargo target directory; the Windows filename is
 `lekalo.exe`. The materializer refuses an existing output directory.
+Keep the staged `LEKALO_EXTERNAL_TOOLS` mapping and select the package renderer
+alongside the native services in the shell that runs the example.
 
 ```sh
 cargo build -p lekalo-cli --locked
+LEKALO_SERVICES="$(cargo run --quiet --locked --manifest-path scripts/ci/Cargo.toml --bin lekalo-external-tool -- --service-environment --with-packages)"
+export LEKALO_SERVICES
 node scripts/materialize-ownership-example.mjs --output .tmp/ownership-example
 ```
 

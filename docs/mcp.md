@@ -350,7 +350,7 @@ directory. The project selector stays **relative to that directory**
 `--project` is refused with `structure.selection-absolute` on the first
 call. `LEKALO_PROJECT` is explicitly cleared by the installed template.
 
-The [TypeScript package's AI Factory gate](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/host-tests/scripts/test-mcp-ai-factory.mjs) validates the committed manifest against
+The [TypeScript package's AI Factory gate](https://github.com/ichinya/lekalo-typescript/blob/59419022867ae39e498d7d59596886d51197028e/host-tests/scripts/test-mcp-ai-factory.mjs) validates the committed manifest against
 the pinned package's actual schema, rejects the old object shape and
 unsupported `cwd`, installs the extension through the actual AI Factory
 CLI in a disposable project, and uses its rendered configuration with
@@ -366,7 +366,7 @@ This gate performs no model inference or paid generation and does not
 change user projects or host configuration. It qualifies extension
 installation, configuration rendering and MCP exchanges; an AI answer or
 an arbitrary installed agent runtime is a separate observation.
-The TypeScript package also maintains the [independent direct-host gate](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/host-tests/scripts/test-mcp-host.mjs).
+The TypeScript package also maintains the [independent direct-host gate](https://github.com/ichinya/lekalo-typescript/blob/59419022867ae39e498d7d59596886d51197028e/host-tests/scripts/test-mcp-host.mjs).
 Registration is an explicit host operation: Lekalo never installs an
 extension on ordinary CLI startup. A missing, disabled or crashed MCP
 server does not affect the ordinary CLI.

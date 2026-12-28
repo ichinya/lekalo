@@ -7,7 +7,7 @@
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "9844ec181567e121c2ee55afbfc35083a8fac4c9",
+      "commit": "59419022867ae39e498d7d59596886d51197028e",
       "testFixtures": [
         "tests/fixtures/adoption/app",
         "tests/fixtures/ai-lint/model/src",
@@ -82,7 +82,7 @@
     },
     "lekalo-php-laravel": {
       "repository": "https://github.com/ichinya/lekalo-php-laravel.git",
-      "commit": "f5ba407066cde322ae1abc1e76627ab2723b963b",
+      "commit": "8e7d84a358dc7e9141afbd1bff31aae37c299ed4",
       "testFixtures": [
         "tests/fixtures/laravel-migrations",
         "tests/fixtures/php-laravel"
