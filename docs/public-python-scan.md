@@ -3,27 +3,28 @@
 Status: **Implemented** for the bounded, read-only Python source profile below.
 Owner: Python adapter and observed-host maintainers. [#146](https://github.com/ichinya/lekalo/issues/146).
 The executable acceptance recipe is
-[`scripts/test-public-python-scan.mjs`](../scripts/test-public-python-scan.mjs).
+[`tests/python_host.py`](https://github.com/ichinya/lekalo-python/blob/0299e6eb1e4cb0aa72b66e4928494487590aee98/host-tests/tests/python_host.py).
 It uses the actual checkout CLI and compiled Python adapter in a disposable
 copy, including explicit binding confirmation and stale-approval refusal.
 
 ## Build and provision
 
-Start in the repository root. Building the CLI requires the native Rust linker
-toolchain; the standalone Python adapter requires **Rust 1.97 or newer**.
-Node 24 runs the acceptance recipe. On Linux, confined adapter execution also
-requires `bubblewrap` (`/usr/bin/bwrap`; `prlimit` from `util-linux` applies
+Start in the repository root. Building the CLI requires a native linker.
+The standalone Python adapter requires **Rust 1.97 or newer**.
+Python 3 runs the acceptance recipe. On Linux, confined adapter execution also
+requires `bubblewrap` at `/usr/bin/bwrap` (`prlimit` from `util-linux` applies
 optional resource bounds inside the namespace — see
-[adapter confinement](adapter-confinement.md)). No Python interpreter, pip
-packages, application dependencies, database or server are required: the
-adapter uses the pinned Ruff parser and never imports or executes the scanned
-application. It is a separate Cargo workspace, so a root workspace build does
-not build it.
+[adapter confinement](adapter-confinement.md)). The adapter uses the pinned
+Ruff parser and never imports or executes the scanned application.
+The acceptance tests use the Python standard library. Build the adapter
+separately because it has its own Cargo workspace.
 
-Provision locked dependencies once while network access is available:
+Provision locked dependencies in a disposable snapshot while network access is available.
 
 ```sh
-cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
+snapshot=$(cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --stage) || exit 1
+cd "$snapshot" || exit 1
+cp tests/external/lekalo-python/host-tests/tests/python_host.py tests/
 cargo fetch --locked
 cargo fetch --manifest-path tests/external/lekalo-python/Cargo.toml --locked
 ```
@@ -34,12 +35,12 @@ scanner lives in [lekalo-python](https://github.com/ichinya/lekalo-python); the
 `tests/external` location is an ignored integration link.
 
 After provisioning, run the builds and example offline in the
-[Python package's staged host checkout](https://github.com/ichinya/lekalo-python/blob/a9f4684d187df97f16238aa56607d3f3f1971a0d/.github/workflows/host.yml).
+[Python package's staged host checkout](https://github.com/ichinya/lekalo-python/blob/0299e6eb1e4cb0aa72b66e4928494487590aee98/.github/workflows/host.yml).
 
 ```sh
 cargo build -p lekalo-cli --locked --offline
 cargo build --manifest-path tests/external/lekalo-python/Cargo.toml --locked --offline
-node scripts/test-public-python-scan.mjs
+python3 -B tests/python_host.py
 ```
 
 The binaries are `target/debug/lekalo` and
@@ -51,7 +52,7 @@ explicitly built binaries. It performs no provisioning or source generation.
 ## Run the same workflow manually
 
 Copy only `pyproject.toml`, `profile.json` and `src/` from
-[`tests/fixtures/python-scan/standalone`](../tests/fixtures/python-scan/standalone)
+[`tests/fixtures/python-scan/standalone`](https://github.com/ichinya/lekalo-python/tree/0299e6eb1e4cb0aa72b66e4928494487590aee98/host-tests/tests/fixtures/python-scan/standalone)
 into a new disposable project directory. Run subsequent commands there.
 Add the built CLI directory to PATH or replace `lekalo` with its absolute path.
 
@@ -61,12 +62,12 @@ lekalo module new shop --project .
 ```
 
 Create `shop` only if adoption did not already create it. Copy the authored
-[`model/entities.yaml`](../tests/fixtures/python-scan/model/entities.yaml) to
+[`model/entities.yaml`](https://github.com/ichinya/lekalo-python/blob/0299e6eb1e4cb0aa72b66e4928494487590aee98/host-tests/tests/fixtures/python-scan/model/entities.yaml) to
 `lekalo/modules/shop/entities.yaml`. This small semantic model is an explicit
 example-author decision. Scan does not infer or write canonical business
 semantics, and the binding exercise does not prove runtime equivalence.
 
-Pass the compact profile as one adapter argument. In PowerShell, substituting
+Pass the profile as one adapter argument. In PowerShell, substituting
 the absolute adapter path:
 
 ```powershell
@@ -77,7 +78,7 @@ lekalo scan --target python --profile standalone --project . -- C:/path/to/lekal
 In a POSIX shell:
 
 ```sh
-python_scan_profile=$(node -e 'process.stdout.write(JSON.stringify(JSON.parse(require("node:fs").readFileSync("profile.json", "utf8"))))')
+python_scan_profile=$(cat profile.json)
 lekalo scan --target python --profile standalone --project . -- /path/to/lekalo/tests/external/lekalo-python/target/debug/lekalo-target-python --lekalo-project-profile-json "$python_scan_profile"
 ```
 

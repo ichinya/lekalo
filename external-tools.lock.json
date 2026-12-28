@@ -3,7 +3,7 @@
   "packages": {
     "lekalo-adapter-sdk": {
       "repository": "https://github.com/ichinya/lekalo-adapter-sdk.git",
-      "commit": "6d06cdf87621e1af10c0fb8958ddecf62ad224e3"
+      "commit": "9a6e9437916a1b389f5c0b75448bb65454ec0165"
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
@@ -58,7 +58,7 @@
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "3635c689e83dbc738bb10b37793caf9b8741edbd",
+      "commit": "0299e6eb1e4cb0aa72b66e4928494487590aee98",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
@@ -97,14 +97,14 @@
     },
     "lekalo-python-fastapi": {
       "repository": "https://github.com/ichinya/lekalo-python-fastapi.git",
-      "commit": "0f3712b9ae112a3336d8b40e0f4fa75501a46251",
+      "commit": "469db3d45909cd5cdaaaef737655a30f8f636b82",
       "testFixtures": [
         "tests/fixtures/python-scan/fastapi"
       ]
     },
     "lekalo-python-fastmcp": {
       "repository": "https://github.com/ichinya/lekalo-python-fastmcp.git",
-      "commit": "ab135fc101894d9e550899e7b25aee6428495886"
+      "commit": "ed7b88cb603b95f61f7b9b0137e02cc005de27e6"
     },
     "lekalo-ruby": {
       "repository": "https://github.com/ichinya/lekalo-ruby.git",
