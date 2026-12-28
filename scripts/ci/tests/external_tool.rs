@@ -291,10 +291,17 @@ fn rejects_owner_script_execution_and_ambiguous_service_entries() {
 fn stages_the_index_and_external_packages_outside_the_checkout() {
     let fixture = Fixture::new();
     git(&fixture.host, &["init", "--quiet"]);
+    // checkout-index applies the host's line-ending rules, including core.autocrlf.
+    write(&fixture.host, ".gitattributes", "src/tool.rs text eol=lf\n");
     write(&fixture.host, "src/tool.rs", "staged\n");
     git(
         &fixture.host,
-        &["add", "src/tool.rs", "external-tools.lock.json"],
+        &[
+            "add",
+            ".gitattributes",
+            "src/tool.rs",
+            "external-tools.lock.json",
+        ],
     );
     write(&fixture.host, "src/tool.rs", "edited\n");
     write(&fixture.host, "private.txt", "untracked\n");
