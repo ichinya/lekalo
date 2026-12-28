@@ -367,6 +367,57 @@ fn listing(
 }
 
 #[test]
+fn metrics_uses_its_own_feature_without_changing_the_default_cli_suite() {
+    let mut input = metadata();
+    let mut metrics = target(METRICS_BIN, "bin");
+    metrics.required_features.push(METRICS_FEATURE.into());
+    let cli = input
+        .packages
+        .iter()
+        .position(|p| p.name == "lekalo-cli")
+        .unwrap();
+    input.packages[cli].targets.push(metrics);
+    for platform in ["linux", "darwin", "win32"] {
+        let groups = build_groups(&input, platform).unwrap();
+        let default = group(&groups, "cli");
+        assert!(!has(&default.args, "--features"));
+        assert!(!has(&default.targets, "cli/bin/metrics-export-gate"));
+        let gate = group(&groups, "metrics");
+        assert!(gate.is_process() && !gate.delegated);
+        assert_eq!(gate.targets, ["cli/bin/metrics-export-gate"]);
+        assert!(gate.args.ends_with(&strings(&[
+            "--features",
+            METRICS_FEATURE,
+            "--bin",
+            METRICS_BIN
+        ])));
+        let cases = |mut names: Vec<&'static str>, args: &[String]| {
+            if has(args, "--workspace") {
+                assert!(has(args, "lekalo-cli/contract-test-tools"));
+                names.push("metrics_case");
+            } else if has(args, METRICS_BIN) {
+                return vec!["metrics_case"];
+            }
+            names
+        };
+        check_coverage(&groups, listing(cases)).unwrap();
+        let mut missing = groups;
+        missing.retain(|group| group.id != "metrics");
+        assert!(check_coverage(&missing, listing(cases)).is_err());
+    }
+    let gate = input.packages[cli].targets.last_mut().unwrap();
+    gate.required_features.push("extra".into());
+    assert!(build_groups(&input, "linux").is_err());
+    input.packages[cli]
+        .targets
+        .last_mut()
+        .unwrap()
+        .required_features
+        .clear();
+    assert!(build_groups(&input, "linux").is_err());
+}
+
+#[test]
 fn coverage_agrees_with_the_complete_inventory_including_delegated_tests() {
     assert_eq!(
         listed_cases("Running tests\r\nfixture: test\r\n0 tests, 0 benchmarks\r\n"),

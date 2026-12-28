@@ -19,6 +19,8 @@ const WINDOWS_VERIFIER: &str =
 const BOUNDARIES: &str = "target_protocol_boundaries";
 const CONTAINMENT: &str = "target_protocol_security";
 const UNIX_TRANSPORT: &str = "target_transport_unix";
+const METRICS_BIN: &str = "metrics-export-gate";
+const METRICS_FEATURE: &str = "contract-test-tools";
 const PACKAGES: &[&str] = &[
     "lekalo-analysis",
     "lekalo-cli",
@@ -74,8 +76,13 @@ impl Package {
                 seen.insert(key.clone()),
                 format!("duplicate target {}/{key}", self.name),
             )?;
+            let metrics = self.name == "lekalo-cli" && kind == "bin" && target.name == METRICS_BIN;
             require(
-                target.required_features.is_empty(),
+                if metrics {
+                    target.test && target.required_features == [METRICS_FEATURE]
+                } else {
+                    target.required_features.is_empty()
+                },
                 format!(
                     "conditional target needs an explicit policy: {}/{key}",
                     self.name
@@ -151,7 +158,7 @@ impl Group {
     fn is_process(&self) -> bool {
         matches!(
             self.id,
-            "cli" | "windows-watch" | "windows-verifier" | "windows-boundaries"
+            "cli" | "metrics" | "windows-watch" | "windows-verifier" | "windows-boundaries"
         )
     }
 }
@@ -205,10 +212,19 @@ fn build_groups(metadata: &Metadata, platform: &str) -> Result<Vec<Group>> {
     cli_group.targets = cli
         .targets
         .iter()
-        .filter(|target| target.kind[0] != "custom-build")
+        .filter(|target| target.kind[0] != "custom-build" && target.required_features.is_empty())
         .map(|target| format!("cli/{}/{}", target.kind[0], target.name))
         .collect();
     let mut groups = vec![cli_group];
+    // Keep the normal CLI suite on its production feature set.
+    if cli.kind("bin").any(|target| target.name == METRICS_BIN) {
+        groups.push(Group::tests(
+            "metrics",
+            cli,
+            &["--features", METRICS_FEATURE, "--bin", METRICS_BIN],
+            &[&format!("cli/bin/{METRICS_BIN}")],
+        ));
+    }
     if unix {
         groups.push(Group::command(
             "unix-confinement",
@@ -513,6 +529,8 @@ fn check_coverage(
         "--workspace",
         "--locked",
         "--no-fail-fast",
+        "--features",
+        &format!("lekalo-cli/{METRICS_FEATURE}"),
     ]))?;
     require(!baseline.is_empty(), "empty workspace test inventory")?;
     let cases_by_group = groups
