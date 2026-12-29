@@ -24,7 +24,7 @@ Laravel-shaped?
    generated/checked TypeScript client → maintained Vue screen →
    Mago/Laratesto/native gates. The roadmap states this; the tutorial
    walks it. The Laravel package runs the pilot checks on its pinned
-   Lekalo host. [Pilot gate](https://github.com/ichinya/lekalo-php-laravel/blob/main/host-tests/scripts/test-pilot-laravel-vue.mjs)
+   Lekalo host. [Pilot gate](https://github.com/ichinya/lekalo-php-laravel/blob/main/host-tests/scripts/test-pilot-laravel-vue.php)
 2. **The Node implementation stays, as the observed baseline.** Its
    event envelope, integration protocol (`lekalo.target/v1@0.3.2`),
    OpenAPI documents, and behavior rows are digest-pinned under
