@@ -101,19 +101,21 @@ generation, factories and executing Python remain outside this provider.
 
 ## Acceptance
 
-Use CPython 3.13 in the [FastAPI package's staged host checkout](https://github.com/ichinya/lekalo-python-fastapi/blob/7ef6ea2fb1edbfafaee7c0c6b8bf550e757a66f3/.github/workflows/host.yml).
-The workflow checks out the pinned scanner under `.ci/python-scanner` and
-the FastAPI candidate under `.ci/candidate`. After provisioning the host,
+Use the [staged Python host](public-python-scan.md#build-and-provision)
+with the pinned scanner and FastAPI package from this checkout. After
 building the CLI and setting up process isolation, run these commands in a
-fresh virtual environment on Linux or macOS.
+fresh CPython 3.13 virtual environment on Linux or macOS.
 
 ```sh
-scanner=.ci/python-scanner
+scanner=tests/external/lekalo-python
+fastapi=tests/external/lekalo-python-fastapi
+cp "$fastapi/host-tests/scripts/test-public-fastapi-scan.py" scripts/
+cp -R "$fastapi/host-tests/tests/fixtures/python-scan/fastapi" tests/fixtures/python-scan/
 export PYTHONPATH="$PWD/$scanner/testing"
 python -m pip install --require-hashes --only-binary=:all: -r "$PYTHONPATH/contracts-requirements.txt"
-cargo build --locked --manifest-path "$scanner/Cargo.toml"
+python -I "$scanner/scripts/build.py"
 export LEKALO_PYTHON_ADAPTER_BIN="$PWD/$scanner/target/debug/lekalo-target-python"
-export LEKALO_FASTAPI_EVIDENCE_PACKAGE="$PWD/.ci/candidate/evidence"
+export LEKALO_FASTAPI_EVIDENCE_PACKAGE="$PWD/$fastapi/evidence"
 python -B -m unittest discover -s "$scanner/tests" -p test_scanner_fastapi.py
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- http-scan --check
 python -B scripts/test-public-fastapi-scan.py --validate-contracts

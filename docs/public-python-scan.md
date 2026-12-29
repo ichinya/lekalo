@@ -3,21 +3,20 @@
 Status: **Implemented** for the bounded, read-only Python source profile below.
 Owner: Python adapter and observed-host maintainers. [#146](https://github.com/ichinya/lekalo/issues/146).
 The executable acceptance recipe is
-[`tests/python_host.py`](https://github.com/ichinya/lekalo-python/blob/41e75059bd5a62a8aa3235f9398f4a7ad9c7c43d/host-tests/tests/python_host.py).
-It uses the actual checkout CLI and compiled Python adapter in a disposable
+[`tests/python_host.py`](https://github.com/ichinya/lekalo-python/blob/d37ba443cfab9ec1b4452944fc611927e889e004/host-tests/tests/python_host.py).
+It uses the actual checkout CLI and packaged Python adapter in a disposable
 copy, including explicit binding confirmation and stale-approval refusal.
 
 ## Build and provision
 
 Start in the repository root. Building the CLI requires a native linker.
-The standalone Python adapter requires **Rust 1.97 or newer**.
+The standalone Python adapter requires **CPython 3.13**.
 Python 3 runs the acceptance recipe. On Linux, confined adapter execution also
 requires `bubblewrap` at `/usr/bin/bwrap` (`prlimit` from `util-linux` applies
 optional resource bounds inside the namespace — see
-[adapter confinement](adapter-confinement.md)). The adapter uses the pinned
-Ruff parser and never imports or executes the scanned application.
-The acceptance tests use the Python standard library. Build the adapter
-separately because it has its own Cargo workspace.
+[adapter confinement](adapter-confinement.md)). The adapter uses the standard `ast` parser and never
+imports or executes the scanned application. Syntax errors produce
+file-level uncertainty. The acceptance tests use the Python standard library.
 
 Provision locked dependencies in a disposable snapshot while network access is available.
 
@@ -26,7 +25,6 @@ snapshot=$(cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo
 cd "$snapshot" || exit 1
 cp tests/external/lekalo-python/host-tests/tests/python_host.py tests/
 cargo fetch --locked
-cargo fetch --manifest-path tests/external/lekalo-python/Cargo.toml --locked
 ```
 
 For automatic language discovery in adoption, also build/select the pinned
@@ -35,11 +33,11 @@ scanner lives in [lekalo-python](https://github.com/ichinya/lekalo-python); the
 `tests/external` location is an ignored integration link.
 
 After provisioning, run the builds and example offline in the
-[Python package's staged host checkout](https://github.com/ichinya/lekalo-python/blob/41e75059bd5a62a8aa3235f9398f4a7ad9c7c43d/.github/workflows/host.yml).
+[Python package's staged host checkout](https://github.com/ichinya/lekalo-python/blob/d37ba443cfab9ec1b4452944fc611927e889e004/.github/workflows/host.yml).
 
 ```sh
 cargo build -p lekalo-cli --locked --offline
-cargo build --manifest-path tests/external/lekalo-python/Cargo.toml --locked --offline
+python3 -I tests/external/lekalo-python/scripts/build.py
 python3 -B tests/python_host.py
 ```
 
@@ -52,7 +50,7 @@ explicitly built binaries. It performs no provisioning or source generation.
 ## Run the same workflow manually
 
 Copy only `pyproject.toml`, `profile.json` and `src/` from
-[`tests/fixtures/python-scan/standalone`](https://github.com/ichinya/lekalo-python/tree/41e75059bd5a62a8aa3235f9398f4a7ad9c7c43d/host-tests/tests/fixtures/python-scan/standalone)
+[`tests/fixtures/python-scan/standalone`](https://github.com/ichinya/lekalo-python/tree/d37ba443cfab9ec1b4452944fc611927e889e004/host-tests/tests/fixtures/python-scan/standalone)
 into a new disposable project directory. Run subsequent commands there.
 Add the built CLI directory to PATH or replace `lekalo` with its absolute path.
 
@@ -62,7 +60,7 @@ lekalo module new shop --project .
 ```
 
 Create `shop` only if adoption did not already create it. Copy the authored
-[`model/entities.yaml`](https://github.com/ichinya/lekalo-python/blob/41e75059bd5a62a8aa3235f9398f4a7ad9c7c43d/host-tests/tests/fixtures/python-scan/model/entities.yaml) to
+[`model/entities.yaml`](https://github.com/ichinya/lekalo-python/blob/d37ba443cfab9ec1b4452944fc611927e889e004/host-tests/tests/fixtures/python-scan/model/entities.yaml) to
 `lekalo/modules/shop/entities.yaml`. This small semantic model is an explicit
 example-author decision. Scan does not infer or write canonical business
 semantics, and the binding exercise does not prove runtime equivalence.

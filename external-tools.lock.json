@@ -7,7 +7,7 @@
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "e64754003ddb9d77beeccc60f54ad5a8a3c8738a",
+      "commit": "99f63dc258116069729e1c06d2a2282806b52ebf",
       "testFixtures": [
         "tests/fixtures/adoption/app",
         "tests/fixtures/ai-lint/model/src",
@@ -63,7 +63,7 @@
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "542f3352cf66d2d1ffa1c26d3ad4df9fb62a1f6e",
+      "commit": "d37ba443cfab9ec1b4452944fc611927e889e004",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
@@ -113,11 +113,11 @@
     },
     "lekalo-ruby": {
       "repository": "https://github.com/ichinya/lekalo-ruby.git",
-      "commit": "c6ce4690d61aa6c53bd41a344dbf0d327024590a"
+      "commit": "39d4e5d1d260490f7733f84f854ef892b6b3fbec"
     },
     "lekalo-java": {
       "repository": "https://github.com/ichinya/lekalo-java.git",
-      "commit": "06abbebc8b10440539b8adbb5559383a3dd3c20b"
+      "commit": "4d674933e79c3da54f83d2536301d7a0f8c84e5d"
     }
   },
   "services": {
@@ -133,13 +133,13 @@
     },
     "discovery/typescript": {
       "package": "lekalo-typescript",
-      "manifest": "crates/discovery/Cargo.toml",
-      "binary": "lekalo-typescript-discovery"
+      "interpreter": "node",
+      "script": "lekalo-typescript-discovery.mts"
     },
     "discovery/python": {
       "package": "lekalo-python",
-      "manifest": "crates/discovery/Cargo.toml",
-      "binary": "lekalo-python-discovery"
+      "interpreter": "python3",
+      "script": "lekalo-python-discovery.py"
     },
     "requirements": {
       "package": "lekalo-openspec",
@@ -153,8 +153,8 @@
     },
     "expressions/node": {
       "package": "lekalo-typescript",
-      "manifest": "crates/expressions/Cargo.toml",
-      "binary": "lekalo-expressions-node"
+      "interpreter": "node",
+      "script": "lekalo-expressions-node.mts"
     },
     "expressions/php": {
       "package": "lekalo-php",
@@ -182,14 +182,10 @@
       "script": "lekalo-php-discovery.php"
     },
     "discovery/ruby": {
-      "package": "lekalo-ruby",
-      "manifest": "crates/discovery/Cargo.toml",
-      "binary": "lekalo-ruby-discovery"
+      "package": "lekalo-ruby"
     },
     "discovery/java": {
-      "package": "lekalo-java",
-      "manifest": "crates/discovery/Cargo.toml",
-      "binary": "lekalo-java-discovery"
+      "package": "lekalo-java"
     },
     "managed/node-typescript": {
       "package": "lekalo-typescript"

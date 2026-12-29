@@ -18,10 +18,12 @@ services:
       - lekalo-rust-discovery
   discovery/typescript:
     command:
-      - lekalo-typescript-discovery
+      - node
+      - tools/lekalo-typescript-discovery.mts
   discovery/python:
     command:
-      - lekalo-python-discovery
+      - python3
+      - tools/lekalo-python-discovery.py
   requirements:
     command:
       - lekalo-openspec
@@ -40,12 +42,12 @@ own service results. It does not run every service's domain check automatically.
 Service sources accept installed commands, `path:...`, `gh/OWNER/REPO#REF` and the
 other runtime coordinates. Repository sources must contain a valid runtime
 `lekalo.package.json` and the runnable files it declares. Source-only Rust
-repositories are not compiled by the product resolver. Build/install these six
-executables separately, or publish a package containing a prebuilt executable.
-For example, `cargo install --locked --path crates/discovery --root /your/tools`
-from a language repository installs its discovery executable. HLV/OpenSpec use
-`--path .`. Add `/your/tools/bin` to PATH before locking. Cargo's installed copy
-is a regular file; its hardlinked `target/debug` output is not an installation.
+repositories are not compiled by the product resolver. Install compiled commands on PATH before locking.
+For Go, install `./cmd/lekalo-go-discovery` from the Go module. For the Rust
+discovery service use `cargo install --locked --path crates/discovery` from
+the Rust package. HLV and OpenSpec use `--path .`. Copy the standalone Python
+and TypeScript scripts from each package's `services/` folder into `tools/`
+as shown above. Use CPython 3.13 and Node.js 22.18+ or 24.
 
 Service keys `discovery` and `discovery/NAME` select discovery providers;
 `requirements` and `trace` each select exactly one provider. There may be at most
@@ -137,9 +139,10 @@ its lock. CI provisions exact commits, builds separate executables with debug
 information and incremental compilation disabled, then includes them in the
 existing digest-checked runtime artifact. Consumer jobs reuse that artifact.
 The default `--service-environment` map matches the native services in CI.
-Java and Ruby discovery run as standalone Rust executables. For the TypeScript
-renderer integration, add `--with-packages` to select the owner's pinned
-`lekalo.package.json` with its declared runtime and libraries.
+Use `--service-environment --with-packages` for the package commands,
+including managed TypeScript rendering, Java discovery and Ruby discovery.
+These require the dependencies of the selected packages. For a project
+using just one of these services, select it directly in `lekalo.yaml`.
 To exercise the core Rust lane after provisioning, run the following commands
 from the repository root.
 
@@ -164,7 +167,9 @@ tests remain here.
 `lekalo expressions render FILE --target NAME --project DIR` selects the service
 `expressions/NAME` from DIR. Set its `command` to an installed executable or
 use a Git package implementing `expressions.render`. Run `lekalo runtime lock`
-after selecting it. The TypeScript generator lives in `crates/expressions`.
+after selecting it. For TypeScript, copy `services/lekalo-expressions-node.mts`
+from the TypeScript package to `tools/` and use `node` followed by
+`tools/lekalo-expressions-node.mts` as separate command arguments.
 In the Go package, run `go install ./cmd/lekalo-expressions-go`.
 For PHP, use the script described below.
 
@@ -218,12 +223,14 @@ these steps after updating either file.
 
 ## Project discovery
 
-For Ruby and Java, install `crates/discovery` from the respective package with
-`cargo install --locked --path crates/discovery`. Select the command
-`lekalo-ruby-discovery` for `discovery/ruby` or `lekalo-java-discovery` for
-`discovery/java`. Both inspect manifest names only. Gradle settings files
-identify a workspace root. The Git packages select the same executables
-from PATH. Composer and Deno observations come from the PHP and
+Select `gh/ichinya/lekalo-ruby` for `discovery/ruby` with a system Ruby
+installation and `json` available in the isolated process. Select
+`gh/ichinya/lekalo-java` for `discovery/java` after installing
+[the Java native image](https://github.com/ichinya/lekalo-java#сборка)
+as `lekalo-java-discovery` on PATH. The JVM launcher needs a full JDK
+directory and cannot run as a copied executable inside the sandbox.
+Both services inspect manifest names only. Gradle settings files identify
+a workspace root. Composer and Deno observations come from the PHP and
 TypeScript discovery services.
 
 ## Native pilot profiles
