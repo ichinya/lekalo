@@ -7,7 +7,7 @@
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "99f63dc258116069729e1c06d2a2282806b52ebf",
+      "commit": "797b767cf3e4e7c4ee070a4dc968465df4eda1db",
       "testFixtures": [
         "tests/fixtures/adoption/app",
         "tests/fixtures/ai-lint/model/src",
@@ -63,7 +63,7 @@
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "d37ba443cfab9ec1b4452944fc611927e889e004",
+      "commit": "0cc0a6ab91f3499931942999afdc7b2c045fe7d0",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
