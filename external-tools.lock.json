@@ -3,11 +3,11 @@
   "packages": {
     "lekalo-adapter-sdk": {
       "repository": "https://github.com/ichinya/lekalo-adapter-sdk.git",
-      "commit": "daf457f27067db6de2c42ddac751154949c8a592"
+      "commit": "a8696de4a97ceadc71fc91133f07f40ca831cc86"
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "1fec27dc561a6c2d42fe307481cdb25d4a4fad71",
+      "commit": "d3b244da0ea9e0645721912de71b6c775c270abc",
       "testFixtures": [
         "tests/fixtures/adoption/app",
         "tests/fixtures/ai-lint/model/src",
@@ -86,7 +86,7 @@
     },
     "lekalo-php-laravel": {
       "repository": "https://github.com/ichinya/lekalo-php-laravel.git",
-      "commit": "6ee5ad064c1b5878fa6e64f629021a4c0c6c05d3",
+      "commit": "d19cc9cc33aa7649f04706db993368b99697fa30",
       "testFixtures": [
         "tests/fixtures/laravel-migrations",
         "tests/fixtures/php-laravel"
