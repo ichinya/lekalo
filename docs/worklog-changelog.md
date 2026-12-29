@@ -66,10 +66,10 @@ receipt. The aggregate verdict can still be unsupported because of Go.
 
 The Rust gates use the offline Draft 2020-12 validator from the contracts
 workspace. The 0.8.0 evidence format requires the historical node and ajv
-keys, both marked unused in the Rust fixture. The neutrality check reads
-the four legacy generator sources supplied by the SDK fixture-support
-option as text. Regenerating the synthetic inputs is separate from verifying
-them. The versioned writers in that staged checkout run in order of
-attachments, scenarios and pilot fixture.
+keys, both marked unused in the Rust fixture. The neutrality check scans
+the committed attachments, scenarios and pilot data, the Rust gates and
+the two PHP test programs. It also checks the composition, evidence and
+registry schemas and the seven Worklog entries in the shared diagnostic
+registry. The gates verify the committed inputs without regenerating them.
 
 Real provider integration, live publication, private requirements and native Go runtime acceptance remain outside this pilot's qualified profile. Unsupported Go evidence remains visible; PHP success never supplies missing evidence for another target.

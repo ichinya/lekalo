@@ -1,5 +1,5 @@
 //! Public model and fixture checks on a host staged with the pilot package.
-use lekalo_contract_gates::{sha256, Result};
+use lekalo_contract_gates::{diagnostic_registry::Registry, sha256, Result};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -104,7 +104,7 @@ const COMPOUNDS: &[&str] = &[
     "Draft",
     "RuntimeException",
 ];
-const WORKLOG_SCRIPTS: &[&str] = &[
+const WORKLOG_FILES: &[&str] = &[
     "scripts/contracts/foundation_worklog.rs",
     "scripts/contracts/foundation_worklog/contracts.rs",
     "scripts/contracts/foundation_worklog/pilot.rs",
@@ -113,10 +113,9 @@ const WORKLOG_SCRIPTS: &[&str] = &[
     "scripts/contracts/foundation_worklog/admission.rs",
     "tests/pilot/worklog-changelog-journal.php",
     "tests/pilot/worklog-changelog-printer.php",
-    "scripts/gen-worklog-changelog-contracts.mjs",
-    "scripts/gen-worklog-changelog-attachments.mjs",
-    "scripts/gen-worklog-changelog-pilot-fixture.mjs",
-    "scripts/gen-worklog-changelog-scenarios.mjs",
+    "contracts/worklog-changelog-pilot.schema.v0.8.0.json",
+    "contracts/worklog-changelog-evidence.schema.v0.8.0.json",
+    "contracts/diagnostic-registry.schema.v0.8.0.json",
 ];
 const NOTE: &str = "Evidence for the issue #114 acceptance criterion: the planner Model surfaces (the routes-corpus model home and the contracted planner-slice model home) carry no Laravel, Eloquent, Vue, TypeScript, or other target-specific concepts. The one sanctioned exception is a target-binding definition's target field; the derived .lekalo cache and the opaque lekalo/targets/ config are not model surfaces. Every hit of the closed forbidden vocabulary is a neutrality failure.";
 
@@ -142,9 +141,7 @@ fn inventory(root: &Path, path: &str, planner: bool, files: &mut Vec<String>) ->
             .extension()
             .and_then(|v| v.to_str())
             .unwrap_or_default();
-        if matches!(ext, "yaml" | "yml" | "md" | "json")
-            || (!planner && matches!(ext, "mjs" | "php"))
-        {
+        if matches!(ext, "yaml" | "yml" | "md" | "json") || (!planner && ext == "php") {
             files.push(path.to_owned());
         } else if !planner {
             return Err(format!("unscannable-inventory: {path}").into());
@@ -296,10 +293,7 @@ fn check_worklog(path: &str, text: &str, namespaces: &mut BTreeSet<String>) -> R
     if HOST.is_match(text) {
         return Err(format!("host-path: {path}").into());
     }
-    if CLOCK.is_match(text)
-        && !path.contains("/scenarios/")
-        && path != "scripts/gen-worklog-changelog-scenarios.mjs"
-    {
+    if CLOCK.is_match(text) && !path.contains("/scenarios/") {
         return Err(format!("wall-clock: {path}").into());
     }
     if CREDENTIAL.is_match(text) {
@@ -325,20 +319,75 @@ pub fn worklog(root: &Path) -> Result<Value> {
     let mut files = vec![];
     inventory(root, WORKLOG, false, &mut files)?;
     files.sort();
-    files.extend(WORKLOG_SCRIPTS.iter().map(|s| s.to_string()));
+    files.extend(WORKLOG_FILES.iter().map(|s| s.to_string()));
     let mut namespaces = BTreeSet::new();
     for path in &files {
         check_worklog(path, &fs::read_to_string(root.join(path))?, &mut namespaces)?;
     }
+    // The registry is shared. Only this pilot's diagnostics belong to its vocabulary.
+    let registry = Registry::load_at(root)?;
+    registry.assert_admitted_family("worklog-changelog.", 7)?;
+    check_worklog(
+        "contracts/diagnostic-registry.v0.8.0.json",
+        &serde_json::to_string(&registry.family("worklog-changelog."))?,
+        &mut namespaces,
+    )?;
+    let scanned = files.len() + 1;
     Ok(
-        json!({"ok":true,"gate":"test-worklog-changelog-neutrality","scanned":files.len(),
-        "inventory":files.len(),"namespaces":namespaces}),
+        json!({"ok":true,"gate":"test-worklog-changelog-neutrality","scanned":scanned,
+        "inventory":scanned,"namespaces":namespaces}),
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn worklog_checks_current_contracts_without_external_generators() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        let source = lekalo_contract_gates::repository();
+        fs::create_dir_all(root.join(WORKLOG))?;
+        for path in WORKLOG_FILES.iter().copied().chain([
+            "contracts/diagnostic-registry.v0.6.5.json",
+            "contracts/diagnostic-registry.v0.8.0.json",
+        ]) {
+            let file = root.join(path);
+            fs::create_dir_all(file.parent().unwrap())?;
+            // Only the two PHP tests come from the staged Laravel package.
+            if path.starts_with("tests/pilot/") && path.ends_with(".php") {
+                fs::write(file, "")?;
+            } else {
+                fs::copy(source.join(path), file)?;
+            }
+        }
+        let report = worklog(root)?;
+        assert_eq!(report["scanned"], WORKLOG_FILES.len() + 1);
+        for path in WORKLOG_FILES.iter().filter(|p| p.starts_with("contracts/")) {
+            let file = root.join(path);
+            fs::write(&file, r#"{"description":"React"}"#)?;
+            let error = worklog(root).unwrap_err().to_string();
+            assert!(error.contains("framework-vocabulary") && error.contains(path));
+            fs::copy(source.join(path), file)?;
+        }
+        let path = root.join("contracts/diagnostic-registry.v0.8.0.json");
+        let mut registry: Value = serde_json::from_slice(&fs::read(&path)?)?;
+        let entry = registry["entries"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|e| e["id"] == "worklog-changelog.snapshot-mutable")
+            .unwrap();
+        entry["default_message"] = json!("React");
+        fs::write(path, serde_json::to_vec(&registry)?)?;
+        assert!(worklog(root)
+            .unwrap_err()
+            .to_string()
+            .contains("framework-vocabulary"));
+        Ok(())
+    }
+
     #[test]
     fn only_a_binding_target_can_name_a_framework() {
         let text =
