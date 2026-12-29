@@ -40,7 +40,7 @@ The host checks loading, validation, projections, semantic changes and canonical
 
 ## Laravel and Vue target evidence
 
-Prerequisites: PHP >=8.3 with the CI-listed extensions, Composer, the committed `tests/fixtures/php-laravel/planner/composer.lock`, Node 24, externally provisioned Ajv `8.20.0`, TypeScript `5.9.3`, `@vue/compiler-sfc@3.4.38`, `vue@3.4.38` and `vue-tsc@3.1.8` via `NODE_PATH`. The lock pins Laravel `13.33.0`, Testo `0.10.53` and Laratesto `v0.7.3`. Follow the setup in the [Laravel package's host workflow](https://github.com/ichinya/lekalo-php-laravel/blob/0c4c7a4dcf356085ecf3c11f4aba22d99f04266b/.github/workflows/host.yml).
+Prerequisites: PHP >=8.3 with the CI-listed extensions, Composer, the committed `tests/fixtures/php-laravel/planner/composer.lock`, Node 24, externally provisioned Ajv `8.20.0`, TypeScript `5.9.3`, `@vue/compiler-sfc@3.4.38`, `vue@3.4.38` and `vue-tsc@3.1.8` via `NODE_PATH`. The lock pins Laravel `13.33.0`, Testo `0.10.53` and Laratesto `v0.7.3`. Follow the setup in the [Laravel package's host workflow](https://github.com/ichinya/lekalo-php-laravel/blob/6ee5ad064c1b5878fa6e64f629021a4c0c6c05d3/.github/workflows/host.yml).
 
 From the staged host checkout, run the PHP pilot after provisioning. The TypeScript package runs the Node baseline, Vue checks and generated Node scenarios. PHP runs Laratesto and compares the two sets of results.
 
