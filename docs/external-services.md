@@ -121,6 +121,13 @@ cargo test --locked -p lekalo-core --test requirements --test trace_assessment -
 CI and checks that require Git history use `--provision` in a disposable
 checkout. This writes the package files directly into that checkout.
 
+For package integration jobs, the SDK's `stage-host-tests` action selects
+`tests/host/<package-id>/crates/` from the pinned host revision. It copies
+the tracked Rust tests and examples into the corresponding crates and registers
+the test targets in that disposable checkout. Each job stages one candidate.
+This keeps the different `package_adoption` suites separate and leaves the
+default Cargo test suite independent of package toolchains.
+
 The explicit `LEKALO_SERVICES` JSON Source map is for development/embedding and
 bypasses project selection/lock. Production projects should use `lekalo.yaml` and
 its lock. CI provisions exact commits, builds separate executables with debug

@@ -46,11 +46,10 @@ outside those read grants.
   source lives in the external repositories (`lekalo-php`,
   `lekalo-php-laravel`); this directory vendors their pinned releases
   and builds the same unified artifact from those bytes. The runtime
-  floor drops to PHP 8.0: the adapter works on every current version
-  8.0-8.6 (verified by the CI `php-versions` matrix and the packages'
-  docker `version-matrix.sh` scripts), the 8.1+ `array_is_list` rides
-  a guarded kernel polyfill, and the emitted type code keeps its own
-  8.2+ target.
+  floor drops to PHP 8.0. CI and the package command
+  `php -n scripts/version-matrix.php` exercise PHP 8.0 through 8.6.
+  A guarded kernel polyfill supplies `array_is_list` on PHP 8.0.
+  Emitted type code still targets PHP 8.2+.
 
 ## Component composition (issue #54 architecture)
 

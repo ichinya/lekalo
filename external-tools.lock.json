@@ -3,11 +3,11 @@
   "packages": {
     "lekalo-adapter-sdk": {
       "repository": "https://github.com/ichinya/lekalo-adapter-sdk.git",
-      "commit": "41b8b1ec1e3cd2655ac744dcaa1cfeeb75f915a2"
+      "commit": "daf457f27067db6de2c42ddac751154949c8a592"
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "ffef8665a69d11c707abba6da139754735aa9fa6",
+      "commit": "2f3e356519b747e13f5ce0c66e9d06a8a27e7b0b",
       "testFixtures": [
         "tests/fixtures/adoption/app",
         "tests/fixtures/ai-lint/model/src",
@@ -29,6 +29,7 @@
       "packageFixtures": [
         "tests/fixtures/node-native-gates/npm-standalone",
         "tests/fixtures/node-native-gates/pnpm-monorepo",
+        "tests/fixtures/php-laravel/routes/ui",
         "examples/planner-node"
       ]
     },
@@ -50,7 +51,10 @@
     },
     "lekalo-go": {
       "repository": "https://github.com/ichinya/lekalo-go.git",
-      "commit": "4cf101bdc38055736a29c7b5a4e4c35011134869"
+      "commit": "340660183331313e3065550ebb0eb7e54c757ff8",
+      "packageFixtures": [
+        "tests/fixtures/php-laravel/routes/ui/generated"
+      ]
     },
     "lekalo-rust": {
       "repository": "https://github.com/ichinya/lekalo-rust.git",
@@ -74,14 +78,14 @@
     },
     "lekalo-php": {
       "repository": "https://github.com/ichinya/lekalo-php.git",
-      "commit": "90f9034be2d530d7b29c361d6f26c10abd95cdae",
+      "commit": "ba8c41323eeac18c730b1c2e4e62837a4434ce02",
       "testFixtures": [
         "tests/fixtures/mago"
       ]
     },
     "lekalo-php-laravel": {
       "repository": "https://github.com/ichinya/lekalo-php-laravel.git",
-      "commit": "a45a907c905e895f4f17453ad27ea78030412cb0",
+      "commit": "e49b28509409fa73b81ba358577b582c530b23e5",
       "testFixtures": [
         "tests/fixtures/laravel-migrations",
         "tests/fixtures/php-laravel"

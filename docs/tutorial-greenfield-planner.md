@@ -40,7 +40,7 @@ The host checks loading, validation, projections, semantic changes and canonical
 
 ## Laravel and Vue target evidence
 
-Prerequisites: PHP >=8.3 with the CI-listed extensions, Composer, the committed `tests/fixtures/php-laravel/planner/composer.lock`, Node 24, externally provisioned Ajv `8.20.0`, TypeScript `5.9.3`, `@vue/compiler-sfc@3.4.38`, `vue@3.4.38` and `vue-tsc@3.1.8` via `NODE_PATH`. The lock pins Laravel `13.33.0`, Testo `0.10.53` and Laratesto `v0.7.3`. Follow the setup in the [Laravel package's host workflow](https://github.com/ichinya/lekalo-php-laravel/blob/a45a907c905e895f4f17453ad27ea78030412cb0/.github/workflows/host.yml).
+Prerequisites: PHP >=8.3 with the CI-listed extensions, Composer, the committed `tests/fixtures/php-laravel/planner/composer.lock`, Node 24, externally provisioned Ajv `8.20.0`, TypeScript `5.9.3`, `@vue/compiler-sfc@3.4.38`, `vue@3.4.38` and `vue-tsc@3.1.8` via `NODE_PATH`. The lock pins Laravel `13.33.0`, Testo `0.10.53` and Laratesto `v0.7.3`. Follow the setup in the [Laravel package's host workflow](https://github.com/ichinya/lekalo-php-laravel/blob/e49b28509409fa73b81ba358577b582c530b23e5/.github/workflows/host.yml).
 
 From the staged host checkout, run the PHP pilot after provisioning. The TypeScript package runs the Node baseline, Vue checks and generated Node scenarios. PHP runs Laratesto and compares the two sets of results.
 
@@ -50,7 +50,10 @@ php scripts/test-pilot-laravel-vue.php
 
 Expected: exit 0 and all nine baseline legs pass: Model neutrality, observed baseline, operations, routes, checked client/UI, fake Mago, native-gate planning, actual scenario execution and Node/Laravel parity. A provisioned real Mago adds its real leg; CI's real-Mago job owns that proof. Missing vendor/toolchain is failure, never a skipped successful tutorial.
 
-The maintained screen is `tests/fixtures/php-laravel/routes/ui/src/PlannerBoard.vue`. UI evidence checks client/OpenAPI agreement, Vue script and template types and scenario/E2E-binding schemas. It does **not** execute a browser or generate the screen from Model. [Client SDK](client-sdk.md), [PHP operations](php-laravel-operations.md), [target protocol](target-protocol.md), [security](security.md).
+The TypeScript package supplies the Vue screen and TypeScript client.
+The Go package supplies the Go client. Provisioning assembles both in
+`tests/fixtures/php-laravel/routes/ui/`, with the screen at `src/PlannerBoard.vue`.
+UI evidence checks client/OpenAPI agreement, Vue script and template types and scenario/E2E-binding schemas. It does **not** execute a browser or generate the screen from Model. [Client SDK](client-sdk.md), [PHP operations](php-laravel-operations.md), [target protocol](target-protocol.md), [security](security.md).
 
 The Laravel package owns the tutorial replay and native results. See [roadmap](roadmap.md) for release and version pins.
 
