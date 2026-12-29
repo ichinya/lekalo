@@ -29,7 +29,7 @@ The curl commands above use Bash quoting. Use `curl.exe` in Windows PowerShell w
 
 ## Conformance
 
-The package-owned test commands below run in the integration checkout prepared by the [Laravel reference-project workflow](https://github.com/ichinya/lekalo-php-laravel/blob/main/.github/workflows/reference-projects.yml). The workflow pins the host revision that supplies the Node clock probe.
+The package-owned test commands below run in the integration checkout prepared by the [Laravel reference-project workflow](https://github.com/ichinya/lekalo-php-laravel/blob/main/.github/workflows/reference-projects.yml). PHP needs the `curl` and `pdo_pgsql` extensions for the live checks. The pinned TypeScript package supplies the Node clock probe and the server with the deliberate focus error.
 
 Run the source checks after exporting the Laravel application in the staged
 checkout. The model checks also need the compiled CLI. Neither check requires
@@ -45,10 +45,10 @@ For the real gate enable the explicit test-only post-write rollback seam and rec
 
 ```sh
 REFERENCE_TEST_FAULTS=1 docker compose -p lekalo-reference-109 -f examples/compose.yaml up -d
-node scripts/test-reference-projects.mjs
+php scripts/test-reference-projects.php
 ```
 
-PowerShell uses `$env:REFERENCE_TEST_FAULTS='1'` followed by the same Compose and Node commands. The gate **resets planning rows and receipts in this dedicated synthetic database** between scenarios; do not point it at a shared database. It executes all 16 cases on each backend with real HTTP, independent connections and PostgreSQL. Concurrency is proven by holding an actor lock until two request transactions are simultaneously waiting. Laravel competitors use its two independent instances, avoiding the built-in server's connection scheduling. The partial unique index also refuses an invariant-violating direct write. A real mutated Node application runs separately and must fail the focus scenario, proving semantic drift detection. Missing services, missing prerequisites, `unsupported` and infra errors are failures. No application packages are installed during the gate.
+PowerShell uses `$env:REFERENCE_TEST_FAULTS='1'` followed by the same Compose and PHP commands. The gate **resets planning rows and receipts in this dedicated synthetic database** between scenarios; do not point it at a shared database. It executes all 16 cases on each backend with real HTTP, independent connections and PostgreSQL. Concurrency is proven by holding an actor lock until two request transactions are simultaneously waiting. Laravel competitors use its two independent instances, avoiding the built-in server's connection scheduling. The partial unique index also refuses an invariant-violating direct write. A real mutated Node application runs separately and must fail the focus scenario, proving semantic drift detection. Missing services, missing prerequisites, `unsupported` and infra errors are failures. No application packages are installed during the gate.
 
 The historical six-case Scenario IR parity remains independently exercised by existing gates; this new portable HTTP corpus is an additional acceptance layer, not a claim that the historical unsupported concurrency row now passed. New HTTP evidence is not serialized as invented Scenario IR receipts.
 
@@ -58,10 +58,10 @@ The shared corpus includes plan → reorder → plan → reorder, requiring new 
 
 ```sh
 REFERENCE_TEST_FAULTS=1 docker compose -p lekalo-reference-109 -f examples/compose.yaml -f examples/extraction.compose.yaml up -d
-node scripts/test-reference-projects.mjs --extraction
+php scripts/test-reference-projects.php --extraction
 ```
 
-Node forwards read queries over HTTP to a separate reader service; mutations remain local. The same 16 cases must still pass. Additional controls prove that the extracted module refuses HTTP writes and its PostgreSQL role cannot write. Reader port: 56333. This demonstrates the boundary and behavior-preserving extraction without inventing a Go/Rust adapter or treating a shared database as independent service storage.
+Node forwards read queries over HTTP to a separate reader service. Mutations remain local. The test holds a PostgreSQL table lock for each of Today, Backlog and Carry-over. Each request to the main server must cause a query by `reference_reader` to wait on that lock. The same 16 cases must still pass. Additional controls prove that the extracted module refuses HTTP writes and its PostgreSQL role cannot write. Reader port: 56333. This demonstrates the boundary and behavior-preserving extraction without inventing a Go/Rust adapter or treating a shared database as independent service storage.
 
 ## Ownership and workflow
 

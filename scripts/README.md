@@ -101,6 +101,6 @@ cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-parallel-bench
 The default run covers both size profiles and 1, 2, 4 and 8 threads.
 Use `--out-json` and `--out-md` to write the reports to files.
 
-The [reference-project quickstart](../examples/README.md) uses `materialize-reference-project` for exports, source verification (`--check-source`), standalone model and binding checks (`--check-models`) and explicit lock updates (`--update-lock`). The Laravel package runs `test-reference-projects.mjs` for the live HTTP and PostgreSQL scenarios. Provision the applications and database separately before those scenarios.
+The [reference-project quickstart](../examples/README.md) uses `materialize-reference-project` for exports, source verification (`--check-source`), standalone model and binding checks (`--check-models`) and explicit lock updates (`--update-lock`). The Laravel package runs `php scripts/test-reference-projects.php` for the live HTTP and PostgreSQL scenarios. Provision the applications and database separately before those scenarios.
 
 The four `reserve-030/031/032/040-regen.mjs` recipes were one-time migrations pinned to obsolete product binaries; they were removed from the current checkout. Their historical implementations remain in [Git history](https://github.com/ichinya/lekalo/tree/f1876ebca20a260b8a300d6bcde7bc8561977567/scripts). They are not a current release or suite-wide regeneration path.
