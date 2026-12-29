@@ -3,7 +3,7 @@
 Status: **Implemented** for the bounded, read-only Python source profile below.
 Owner: Python adapter and observed-host maintainers. [#146](https://github.com/ichinya/lekalo/issues/146).
 The executable acceptance recipe is
-[`tests/python_host.py`](https://github.com/ichinya/lekalo-python/blob/7b99cf7c4d50a938f6ccf2d2e1089a4f9817fa1b/host-tests/tests/python_host.py).
+[`tests/python_host.py`](https://github.com/ichinya/lekalo-python/blob/1a7cb02c89a8482884a25d1498b14059a6202d50/host-tests/tests/python_host.py).
 It uses the actual checkout CLI and packaged Python adapter in a disposable
 copy, including explicit binding confirmation and stale-approval refusal.
 
@@ -33,7 +33,7 @@ scanner lives in [lekalo-python](https://github.com/ichinya/lekalo-python); the
 `tests/external` location is an ignored integration link.
 
 On Linux, run the builds and example offline in the
-[Python package's staged host checkout](https://github.com/ichinya/lekalo-python/blob/7b99cf7c4d50a938f6ccf2d2e1089a4f9817fa1b/.github/workflows/host.yml).
+[Python package's staged host checkout](https://github.com/ichinya/lekalo-python/blob/1a7cb02c89a8482884a25d1498b14059a6202d50/.github/workflows/host.yml).
 
 ```sh
 cargo build -p lekalo-cli --locked --offline
@@ -63,7 +63,7 @@ the archive as the entry. Rebuild the directory when upgrading CPython.
 ## Run the same workflow manually
 
 Copy only `pyproject.toml`, `profile.json` and `src/` from
-[`tests/fixtures/python-scan/standalone`](https://github.com/ichinya/lekalo-python/tree/7b99cf7c4d50a938f6ccf2d2e1089a4f9817fa1b/host-tests/tests/fixtures/python-scan/standalone)
+[`tests/fixtures/python-scan/standalone`](https://github.com/ichinya/lekalo-python/tree/1a7cb02c89a8482884a25d1498b14059a6202d50/host-tests/tests/fixtures/python-scan/standalone)
 into a new disposable project directory. Run subsequent commands there.
 Add the built CLI directory to PATH or replace `lekalo` with its absolute path.
 
@@ -73,7 +73,7 @@ lekalo module new shop --project .
 ```
 
 Create `shop` only if adoption did not already create it. Copy the authored
-[`model/entities.yaml`](https://github.com/ichinya/lekalo-python/blob/7b99cf7c4d50a938f6ccf2d2e1089a4f9817fa1b/host-tests/tests/fixtures/python-scan/model/entities.yaml) to
+[`model/entities.yaml`](https://github.com/ichinya/lekalo-python/blob/1a7cb02c89a8482884a25d1498b14059a6202d50/host-tests/tests/fixtures/python-scan/model/entities.yaml) to
 `lekalo/modules/shop/entities.yaml`. This small semantic model is an explicit
 example-author decision. Scan does not infer or write canonical business
 semantics, and the binding exercise does not prove runtime equivalence.

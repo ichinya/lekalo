@@ -145,6 +145,11 @@ its lock. CI provisions exact commits, builds separate executables with debug
 information and incremental compilation disabled, then includes them in the
 existing digest-checked runtime artifact. Consumer jobs reuse that artifact.
 The default `--service-environment` map matches the native services in CI.
+On macOS, scripts with `macosCacheMajor` use the latest matching interpreter
+in the runner tool cache for the current architecture. The TypeScript package
+uses the relocatable Node.js 24 binary because the sandbox cannot load the
+Homebrew installation's libraries. If the cache is absent, provide a
+self-contained interpreter on PATH. This selection only affects CI tooling.
 Use `--service-environment --with-packages` for the package commands,
 including managed TypeScript rendering, Java discovery and Ruby discovery.
 These require the dependencies of the selected packages. For a project

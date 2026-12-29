@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fmt};
 
@@ -52,6 +52,8 @@ pub enum Service {
         script: String,
         #[serde(default)]
         platforms: Option<Vec<String>>,
+        #[serde(default, rename = "macosCacheMajor")]
+        macos_cache_major: Option<std::num::NonZeroU16>,
     },
     // The owner supplies its own command via lekalo.package.json.
     Package {
@@ -83,6 +85,7 @@ fn parse_services(services: &Map<String, Value>) -> Result<Vec<(String, Service)
             interpreter,
             script,
             platforms,
+            macos_cache_major,
         } = &spec
         {
             require(
@@ -102,9 +105,10 @@ fn parse_services(services: &Map<String, Value>) -> Result<Vec<(String, Service)
                 )?;
             }
             // Two roles may share a file, but cannot select different owners for it.
-            let previous = scripts.insert(script.clone(), (package.clone(), interpreter.clone()));
+            let owner = (package.clone(), interpreter.clone(), *macos_cache_major);
+            let previous = scripts.insert(script.clone(), owner.clone());
             require(
-                previous.is_none_or(|(p, i)| p == *package && i == *interpreter),
+                previous.is_none_or(|existing| existing == owner),
                 "Conflicting service script",
             )?;
         }
@@ -123,8 +127,43 @@ fn parse_services(services: &Map<String, Value>) -> Result<Vec<(String, Service)
     Ok(specs)
 }
 
+// The default macOS runner interpreter is linked against Homebrew libraries.
+// The sandbox copies just the executable and deliberately denies those paths.
+// Prefer the runner's relocatable distribution for the external TypeScript services.
+fn service_interpreter(
+    name: &str,
+    major: Option<std::num::NonZeroU16>,
+    (platform, arch): (&str, &str),
+    cache: Option<&Path>,
+) -> PathBuf {
+    let fallback = PathBuf::from(name);
+    let Some(major) = major.filter(|_| platform == "darwin") else {
+        return fallback;
+    };
+    let prefix = format!("{major}.");
+    let Some(cache) = cache.filter(|dir| dir.is_absolute()) else {
+        return fallback;
+    };
+    let Ok(versions) = fs::read_dir(cache.join(name)) else {
+        return fallback;
+    };
+    versions
+        .flatten()
+        .filter_map(|dir| {
+            let version = dir.file_name();
+            let (minor, patch) = version.to_str()?.strip_prefix(&prefix)?.split_once('.')?;
+            let key = (minor.parse::<u32>().ok()?, patch.parse::<u32>().ok()?);
+            let binary = dir.path().join(arch).join("bin").join(name);
+            binary.is_file().then_some((key, binary))
+        })
+        .max()
+        .map(|(_, path)| path)
+        .unwrap_or(fallback)
+}
+
 pub fn service_commands(specs: &[(String, Service)], output: &Path) -> Value {
     let suffix = env::consts::EXE_SUFFIX;
+    let cache = env::var_os("RUNNER_TOOL_CACHE").map(PathBuf::from);
     let mut services = Map::new();
     for (name, spec) in specs {
         let dir = output.join("external-services/debug");
@@ -133,8 +172,17 @@ pub fn service_commands(specs: &[(String, Service)], output: &Path) -> Value {
             Service::Script {
                 interpreter,
                 script,
+                macos_cache_major,
                 ..
-            } => json!([interpreter, dir.join(script)]),
+            } => json!([
+                service_interpreter(
+                    interpreter,
+                    *macos_cache_major,
+                    platform_arch(),
+                    cache.as_deref()
+                ),
+                dir.join(script)
+            ]),
             Service::Package { .. } => continue,
         };
         services.insert(name.clone(), json!({"command":command}));
@@ -248,6 +296,38 @@ pub fn write_new(path: &Path, bytes: &[u8], mode: u32) -> io::Result<File> {
     let mut file = options.open(path)?;
     file.write_all(bytes)?;
     Ok(file)
+}
+
+#[test]
+fn macos_services_use_the_newest_matching_relocatable_interpreter() {
+    let cache = tempfile::tempdir().unwrap();
+    let root = cache.path();
+    let mac = ("darwin", "arm64");
+    let major = std::num::NonZeroU16::new(24);
+    let select = |platform| service_interpreter("runner", major, platform, Some(root));
+    assert_eq!(select(mac), Path::new("runner"));
+    for (version, arch) in [
+        ("24.9.9", "arm64"),
+        ("24.10.2", "arm64"),
+        ("24.11.0", "x64"),
+        ("24.20.1-rc", "arm64"),
+        ("25.0.0", "arm64"),
+    ] {
+        let bin = root.join("runner").join(version).join(arch).join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(bin.join("runner"), b"fixture").unwrap();
+    }
+    assert_eq!(select(mac), root.join("runner/24.10.2/arm64/bin/runner"));
+    assert_eq!(select(("linux", "arm64")), Path::new("runner"));
+    assert_eq!(select(("win32", "x64")), Path::new("runner"));
+    assert_eq!(
+        service_interpreter("runner", None, mac, Some(root)),
+        Path::new("runner")
+    );
+    assert_eq!(
+        service_interpreter("runner", major, mac, None),
+        Path::new("runner")
+    );
 }
 
 #[test]
