@@ -40,16 +40,18 @@ version can never widen the exact accepted wire set: the emitted
 digests, the diagnostic-registry and capability pins, the host-policy
 prerequisites, and the qualifying vector digests. The contract family is
 `dev.lekalo.adapter-sdk-compatibility@0.8.0` (descriptor) and
-`dev.lekalo.adapter-sdk-generation@0.8.0` (reproducibility record); both
-are closed Draft 2020-12 artifacts under `contracts/`.
+`dev.lekalo.adapter-sdk-generation@0.8.1` (reproducibility record).
+The [SDK contracts](https://github.com/ichinya/lekalo-adapter-sdk/tree/b41be4f8aa04adda328d52d262cb278f29ebe2ca/contracts)
+contain both closed Draft 2020-12 schemas. The previous generation record
+remains available for artifacts produced by the retired generator.
 
 ## What an SDK gives an author
 
 - **Generated wire vocabulary** — protocol token, exact version set,
   per-version operations, bounds, closed enum spellings, and type
   shapes, rendered from the pinned canonical contracts
-  (`scripts/generate-adapter-sdk.mjs`; `--check` in CI proves the
-  committed outputs byte-match regeneration).
+  (`scripts/src/generate.rs`). The `generate --check` command verifies that
+  the committed outputs match regeneration byte for byte.
 - **Strict decoding** — one bounded request document; struct-position
   duplicate keys (including escaped spellings), forbidden nulls, unknown
   members, wrong types/tokens, unsupported exact versions, and
@@ -198,13 +200,20 @@ feature rows asserted individually.
 
 ## Gates
 
-Run these commands from the [SDK checkout](https://github.com/ichinya/lekalo-adapter-sdk/tree/1d9cfe4439407fa7298c3739ecd8e5c20294e5d9).
+Run these commands from the [SDK checkout](https://github.com/ichinya/lekalo-adapter-sdk/tree/b41be4f8aa04adda328d52d262cb278f29ebe2ca).
+
+Use Rust 1.91 or later for the maintenance CLI. Set `LEKALO_BIN` and
+`LEKALO_SDK_ORACLE` to the absolute paths of the independently built
+`lekalo` and `adapter-sdk-oracle` binaries for host checks.
 
 ```sh
-node scripts/test-adapter-sdk-contracts.mjs      # schemas + digests + matrix + determinism
-node scripts/test-adapter-sdk-vectors.mjs --language all   # corpus-derived shared vectors x 4 codecs
-node scripts/test-adapter-sdk-conformance.mjs --language all  # real confined battery + control parity
-node scripts/test-adapter-sdk-packages.mjs --verify           # packed integrity + detached consumer
+cargo run --locked --manifest-path scripts/Cargo.toml -- protocol-inputs
+cargo run --locked --manifest-path scripts/Cargo.toml -- fixtures --check
+cargo run --locked --manifest-path scripts/Cargo.toml -- generate --check
+cargo run --locked --manifest-path scripts/Cargo.toml -- contracts
+cargo run --locked --manifest-path scripts/Cargo.toml -- vectors --language all
+cargo run --locked --manifest-path scripts/Cargo.toml -- conformance --language all
+cargo run --locked --manifest-path scripts/Cargo.toml -- packages --verify
 ```
 
 The vector gate replays the full wire corpus byte-for-byte. Annotated
@@ -216,5 +225,5 @@ negotiation and describe semantics, not filesystem apply authorization;
 the confined host battery remains the authority for planning/publication.
 
 The SDK package's CI provisions pinned dependencies and builds the templates
-for the conformance wrappers. Follow its [host workflow](https://github.com/ichinya/lekalo-adapter-sdk/blob/1d9cfe4439407fa7298c3739ecd8e5c20294e5d9/.github/workflows/host.yml)
+for the conformance wrappers. Follow its [host workflow](https://github.com/ichinya/lekalo-adapter-sdk/blob/b41be4f8aa04adda328d52d262cb278f29ebe2ca/.github/workflows/host.yml)
 for the toolchain and fixture setup.
