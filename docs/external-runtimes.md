@@ -450,9 +450,10 @@ Symfony 0.1.1 requires `lekalo-php` >=0.3.1 and <1.0.0. FastAPI 0.3.1 and
 FastMCP 0.3.1 require `lekalo-python` >=0.3.3 and <1.0.0. The Laravel
 rules also work with independent providers of `php.static-router/v1`.
 
-The PHP and Python runtimes use an installed interpreter. For native Go
-and Rust checks, install `crates/runtime` with `cargo install --locked --path crates/runtime`
-in the corresponding checkout. Use `runtime.command` with a single entry,
+The PHP and Python runtimes use an installed interpreter. In the Go checkout,
+run `go install ./cmd/lekalo-go-check` with cgo enabled and a C compiler
+available for Tree-sitter. In the Rust checkout, run
+`cargo install --locked --path crates/runtime`. Use `runtime.command` with a single entry,
 `lekalo-go-check` or `lekalo-rust-check`, then run `lekalo runtime lock`.
 The Go and Rust Git packages select the same executables on PATH. The
 TypeScript package uses Node and packaged WebAssembly grammars. Existing

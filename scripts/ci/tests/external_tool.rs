@@ -241,10 +241,13 @@ fn provisions_fixtures_and_builds_independent_native_service_files() {
 
     stdout(&fixture.command(&["--build-services"]).output().unwrap());
     let script = fixture.host.join("target/external-services/debug/demo.php");
-    assert_eq!(
-        services["fixture/script"]["command"],
-        json!(["php", script])
-    );
+    let args = services["fixture/script"]["command"].as_array().unwrap();
+    assert_eq!(args.len(), 2);
+    assert_eq!(args[0], "php");
+    let selected = Path::new(args[1].as_str().unwrap());
+    assert!(selected.is_absolute());
+    // Windows may spell the temporary directory using an 8.3 alias.
+    assert_eq!(physical(selected).unwrap(), physical(&script).unwrap());
     assert_eq!(fs::read(&script).unwrap(), b"script fixture");
     let bin = fixture
         .host

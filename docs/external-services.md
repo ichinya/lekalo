@@ -98,6 +98,9 @@ contracts. This extraction does not make every legacy format extensible.
 
 `external-tools.lock.json` pins the owner repositories and service build targets.
 The native service build needs Rust and Go 1.24 with its local toolchain.
+For a service with a `go.mod` manifest, the build selects `./cmd/<binary>`
+when the module has a `cmd` directory. Single-command modules without that
+directory build at the module root. Both use `CGO_ENABLED=0`.
 CI uses the same SQL executable for the named catalog service and the legacy
 storage provider.
 
@@ -161,8 +164,9 @@ tests remain here.
 `lekalo expressions render FILE --target NAME --project DIR` selects the service
 `expressions/NAME` from DIR. Set its `command` to an installed executable or
 use a Git package implementing `expressions.render`. Run `lekalo runtime lock`
-after selecting it. The TypeScript and Go packages ship generators in
-`crates/expressions`. For PHP, use the script described below.
+after selecting it. The TypeScript generator lives in `crates/expressions`.
+In the Go package, run `go install ./cmd/lekalo-expressions-go`.
+For PHP, use the script described below.
 
 The host sends `schema: lekalo/expression-projection/v1`, the semantic identity
 and the ordered records. Each record has an id, typed parameters, result type

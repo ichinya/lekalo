@@ -7,7 +7,7 @@
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "5f4e440c6c110a7591ca99dd417c39087f38cc00",
+      "commit": "e64754003ddb9d77beeccc60f54ad5a8a3c8738a",
       "testFixtures": [
         "tests/fixtures/adoption/app",
         "tests/fixtures/ai-lint/model/src",
@@ -51,7 +51,7 @@
     },
     "lekalo-go": {
       "repository": "https://github.com/ichinya/lekalo-go.git",
-      "commit": "3ef55ca3ef36f80e214e320a18e843d809aa64d9",
+      "commit": "eb3f89d4aa5beebd7db07b3f03791b3120fab90e",
       "packageFixtures": [
         "tests/fixtures/client-sdk/vue-consumer/generated",
         "tests/fixtures/php-laravel/routes/ui/generated"
@@ -63,7 +63,7 @@
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "41e75059bd5a62a8aa3235f9398f4a7ad9c7c43d",
+      "commit": "542f3352cf66d2d1ffa1c26d3ad4df9fb62a1f6e",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
@@ -113,17 +113,17 @@
     },
     "lekalo-ruby": {
       "repository": "https://github.com/ichinya/lekalo-ruby.git",
-      "commit": "c3a2379192e4ec1915fb1b4cceb614e197e0b222"
+      "commit": "c6ce4690d61aa6c53bd41a344dbf0d327024590a"
     },
     "lekalo-java": {
       "repository": "https://github.com/ichinya/lekalo-java.git",
-      "commit": "b7fd876df6e3797e39fb3551ad4320b9e2007fd0"
+      "commit": "06abbebc8b10440539b8adbb5559383a3dd3c20b"
     }
   },
   "services": {
     "discovery/go": {
       "package": "lekalo-go",
-      "manifest": "crates/discovery/Cargo.toml",
+      "manifest": "go.mod",
       "binary": "lekalo-go-discovery"
     },
     "discovery/rust": {
@@ -163,7 +163,7 @@
     },
     "expressions/go": {
       "package": "lekalo-go",
-      "manifest": "crates/expressions/Cargo.toml",
+      "manifest": "go.mod",
       "binary": "lekalo-expressions-go"
     },
     "attachments/operations": {

@@ -238,6 +238,17 @@ fn provision(cache: &Cache, host: &Path) -> Result<()> {
     Ok(())
 }
 
+// A module can expose one executable at its root or multiple commands under cmd/.
+fn go_target(source: &Path, binary: &str) -> Result<PathBuf> {
+    let commands = source.join("cmd");
+    if !commands.try_exists()? {
+        return Ok(PathBuf::from("."));
+    }
+    lekalo_ci::directory(&commands)?;
+    lekalo_ci::directory(&commands.join(binary))?;
+    Ok(Path::new("./cmd").join(binary))
+}
+
 fn build_services(cache: &Cache, host: &Path) -> Result<()> {
     let mut built = BTreeSet::new();
     let build_target = target(host).join("external-service-build");
@@ -293,7 +304,7 @@ fn build_services(cache: &Cache, host: &Path) -> Result<()> {
                 "-o",
             ])
             .arg(&output)
-            .arg(".")
+            .arg(go_target(&source, binary)?)
             .env("CGO_ENABLED", "0")
             .env("GOWORK", "off")
             .env("GOTOOLCHAIN", "local");
@@ -416,5 +427,25 @@ fn main() {
     if let Err(error) = run() {
         eprintln!("{error}");
         process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn go_services_select_the_declared_command_in_multi_binary_modules() {
+        let module = tempfile::tempdir().unwrap();
+        let root = module.path();
+        assert_eq!(go_target(root, "single").unwrap(), Path::new("."));
+        for binary in ["first", "second"] {
+            fs::create_dir_all(root.join("cmd").join(binary)).unwrap();
+            assert_eq!(
+                go_target(root, binary).unwrap(),
+                Path::new("./cmd").join(binary)
+            );
+        }
+        assert!(go_target(root, "absent").is_err());
     }
 }
