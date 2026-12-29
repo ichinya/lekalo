@@ -48,6 +48,12 @@ discovery service use `cargo install --locked --path crates/discovery` from
 the Rust package. HLV and OpenSpec use `--path .`. Copy the standalone Python
 and TypeScript scripts from each package's `services/` folder into `tools/`
 as shown above. Use CPython 3.13 and Node.js 22.18+ or 24.
+The default development map selects the standalone Python script on Linux,
+where the sandbox can read the system standard library under `/usr`.
+On Windows and macOS, build the [portable CPython directory](public-python-scan.md#build-and-provision).
+For `discovery/python`, set the command to the absolute paths of
+`lekalo-cpython` (`.exe` on Windows) and `discovery.py`, in that order.
+Keep the interpreter and its companion files together when moving the directory.
 
 Service keys `discovery` and `discovery/NAME` select discovery providers;
 `requirements` and `trace` each select exactly one provider. There may be at most

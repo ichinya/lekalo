@@ -50,6 +50,8 @@ pub enum Service {
         package: String,
         interpreter: String,
         script: String,
+        #[serde(default)]
+        platforms: Option<Vec<String>>,
     },
     // The owner supplies its own command via lekalo.package.json.
     Package {
@@ -80,6 +82,7 @@ fn parse_services(services: &Map<String, Value>) -> Result<Vec<(String, Service)
             package,
             interpreter,
             script,
+            platforms,
         } = &spec
         {
             require(
@@ -89,12 +92,31 @@ fn parse_services(services: &Map<String, Value>) -> Result<Vec<(String, Service)
                         .is_some_and(|(stem, ext)| token(stem) && token(ext) && ext != "exe"),
                 "Invalid service script or interpreter",
             )?;
+            if let Some(platforms) = platforms {
+                require(
+                    !platforms.is_empty()
+                        && platforms
+                            .iter()
+                            .all(|p| matches!(p.as_str(), "linux" | "win32" | "darwin")),
+                    "Invalid service platforms",
+                )?;
+            }
             // Two roles may share a file, but cannot select different owners for it.
             let previous = scripts.insert(script.clone(), (package.clone(), interpreter.clone()));
             require(
                 previous.is_none_or(|(p, i)| p == *package && i == *interpreter),
                 "Conflicting service script",
             )?;
+        }
+        // The build, command map and artifact inventory must agree on every host.
+        if let Service::Script {
+            platforms: Some(allowed),
+            ..
+        } = &spec
+        {
+            if !allowed.iter().any(|p| p == platform_arch().0) {
+                continue;
+            }
         }
         specs.push((name.clone(), spec));
     }
@@ -226,4 +248,22 @@ pub fn write_new(path: &Path, bytes: &[u8], mode: u32) -> io::Result<File> {
     let mut file = options.open(path)?;
     file.write_all(bytes)?;
     Ok(file)
+}
+
+#[test]
+fn script_platforms_restrict_both_build_and_selection() {
+    let host = platform_arch().0;
+    let other = if host == "linux" { "darwin" } else { "linux" };
+    let spec = |platforms: Value| json!({"package":"owner", "script":"check.py", "interpreter":"python3", "platforms":platforms});
+    let catalog = json!({"local":spec(json!([host])), "foreign":spec(json!([other]))});
+    let active = parse_services(catalog.as_object().unwrap()).unwrap();
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].0, "local");
+    let commands = service_commands(&active, Path::new("target"));
+    assert!(commands.get("local").is_some());
+    assert!(commands.get("foreign").is_none());
+    for invalid in [json!([]), json!(["linx"])] {
+        let catalog = json!({"invalid":spec(invalid)});
+        assert!(parse_services(catalog.as_object().unwrap()).is_err());
+    }
 }

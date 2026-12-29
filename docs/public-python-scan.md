@@ -32,7 +32,7 @@ For automatic language discovery in adoption, also build/select the pinned
 scanner lives in [lekalo-python](https://github.com/ichinya/lekalo-python); the
 `tests/external` location is an ignored integration link.
 
-After provisioning, run the builds and example offline in the
+On Linux, run the builds and example offline in the
 [Python package's staged host checkout](https://github.com/ichinya/lekalo-python/blob/0cc0a6ab91f3499931942999afdc7b2c045fe7d0/.github/workflows/host.yml).
 
 ```sh
@@ -41,11 +41,24 @@ python3 -I tests/external/lekalo-python/scripts/build.py
 python3 -B tests/python_host.py
 ```
 
-The binaries are `target/debug/lekalo` and
-`tests/external/lekalo-python/target/debug/lekalo-target-python` (`.exe` on Windows).
-Use their absolute paths; do not substitute an older installed release.
-The gate accepts `LEKALO_BIN` and `LEKALO_PYTHON_ADAPTER_BIN` overrides for
-explicitly built binaries. It performs no provisioning or source generation.
+Use absolute paths to the new CLI and adapter. The test gate accepts
+`LEKALO_BIN` and `LEKALO_PYTHON_ADAPTER_BIN` overrides.
+
+For Windows and macOS, build the CLI as above. With a native CPython 3.13
+installation (the framework distribution on macOS), run the following in
+the snapshot. Choose a new output directory outside the scanned project.
+
+```sh
+python3 -I tests/external/lekalo-python/scripts/portable.py --out /absolute/path/to/portable
+```
+
+Set `LEKALO_PYTHON_INTERPRETER` to the resulting `lekalo-cpython`
+(`lekalo-cpython.exe` on Windows) and `LEKALO_PYTHON_ADAPTER_BIN` to
+`scanner.pyz` in the same directory. Select the corresponding
+[discovery command](external-services.md) before running `tests/python_host.py`.
+The host stages the library files listed in the entry header after checking
+each SHA-256 digest. For evidence pins use the interpreter as the program and
+the archive as the entry. Rebuild the directory when upgrading CPython.
 
 ## Run the same workflow manually
 
@@ -70,10 +83,11 @@ the absolute adapter path:
 
 ```powershell
 $pythonScanProfile = Get-Content -LiteralPath profile.json -Raw | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
-lekalo scan --target python --profile standalone --project . -- C:/path/to/lekalo/tests/external/lekalo-python/target/debug/lekalo-target-python.exe --lekalo-project-profile-json $pythonScanProfile
+lekalo scan --target python --profile standalone --project . -- C:/path/to/portable/lekalo-cpython.exe C:/path/to/portable/scanner.pyz --lekalo-project-profile-json $pythonScanProfile
 ```
 
-In a POSIX shell:
+On Linux, run the following. On macOS, replace the adapter path with the
+absolute paths of `lekalo-cpython` and `scanner.pyz` as separate arguments.
 
 ```sh
 python_scan_profile=$(cat profile.json)
@@ -131,7 +145,7 @@ From the disposable project, using the same adapter/profile arguments as above:
 lekalo adapter test --report json --repeats 2 -- /absolute/path/to/lekalo-target-python --lekalo-project-profile-json <compact-profile-json>
 ```
 
-Use the `.exe` filename on Windows. The JSON report must have `verdict: pass`
+Use the same interpreter and archive on Windows and macOS. The JSON report must have `verdict: pass`
 and zero failed checks. Generation, storage and other undeclared capabilities
 remain explicit skips; a default-profile pass is not an all-capabilities badge.
 The acceptance gate separately proves scan determinism, real host admission,

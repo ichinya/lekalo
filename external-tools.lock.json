@@ -139,7 +139,10 @@
     "discovery/python": {
       "package": "lekalo-python",
       "interpreter": "python3",
-      "script": "lekalo-python-discovery.py"
+      "script": "lekalo-python-discovery.py",
+      "platforms": [
+        "linux"
+      ]
     },
     "requirements": {
       "package": "lekalo-openspec",
