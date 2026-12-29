@@ -7,7 +7,7 @@
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "2f3e356519b747e13f5ce0c66e9d06a8a27e7b0b",
+      "commit": "296e3f31a59454c632c35f407fd2c65c7e066bf2",
       "testFixtures": [
         "tests/fixtures/adoption/app",
         "tests/fixtures/ai-lint/model/src",
@@ -51,7 +51,7 @@
     },
     "lekalo-go": {
       "repository": "https://github.com/ichinya/lekalo-go.git",
-      "commit": "340660183331313e3065550ebb0eb7e54c757ff8",
+      "commit": "cdb133d619a449f3c5a548cee2b9a33fe98498a0",
       "packageFixtures": [
         "tests/fixtures/php-laravel/routes/ui/generated"
       ]
@@ -78,14 +78,14 @@
     },
     "lekalo-php": {
       "repository": "https://github.com/ichinya/lekalo-php.git",
-      "commit": "ba8c41323eeac18c730b1c2e4e62837a4434ce02",
+      "commit": "400c1f8da268736971fbd0f945f332b201b73bdd",
       "testFixtures": [
         "tests/fixtures/mago"
       ]
     },
     "lekalo-php-laravel": {
       "repository": "https://github.com/ichinya/lekalo-php-laravel.git",
-      "commit": "e49b28509409fa73b81ba358577b582c530b23e5",
+      "commit": "0c4c7a4dcf356085ecf3c11f4aba22d99f04266b",
       "testFixtures": [
         "tests/fixtures/laravel-migrations",
         "tests/fixtures/php-laravel"
