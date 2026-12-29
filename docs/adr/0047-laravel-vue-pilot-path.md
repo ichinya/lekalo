@@ -29,7 +29,7 @@ Laravel-shaped?
    event envelope, integration protocol (`lekalo.target/v1@0.3.2`),
    OpenAPI documents, and behavior rows are digest-pinned under
    `tests/fixtures/pilot/observed-baseline/` and re-verified against
-   live bytes by the [TypeScript baseline check](https://github.com/ichinya/lekalo-typescript/blob/573bd337ac3552056f683b6ccb6800bb2de9d237/scripts/test-observed-baseline.mjs).
+   live bytes by the [TypeScript baseline check](https://github.com/ichinya/lekalo-typescript/blob/656b7975fb4b8dd3ff83f8555ca1ed915e450841/scripts/test-observed-baseline.mjs).
    The Laravel pilot runs this check from the pinned TypeScript package.
    The pinned Node implementation is the control for equivalence.
 3. **Model neutrality is a gate, not prose.** The planner model
