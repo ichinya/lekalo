@@ -40,10 +40,6 @@ fn exit_code(output: &Output) -> u8 {
     output.status.code().expect("exit code") as u8
 }
 
-fn stderr(output: &Output) -> String {
-    String::from_utf8(output.stderr.clone()).expect("stderr utf8")
-}
-
 fn copy_dir(source: &Path, target: &Path) {
     std::fs::create_dir_all(target).expect("create target dir");
     for entry in std::fs::read_dir(source).expect("read source") {

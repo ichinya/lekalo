@@ -51,8 +51,9 @@
     },
     "lekalo-go": {
       "repository": "https://github.com/ichinya/lekalo-go.git",
-      "commit": "cdb133d619a449f3c5a548cee2b9a33fe98498a0",
+      "commit": "3ef55ca3ef36f80e214e320a18e843d809aa64d9",
       "packageFixtures": [
+        "tests/fixtures/client-sdk/vue-consumer/generated",
         "tests/fixtures/php-laravel/routes/ui/generated"
       ]
     },
