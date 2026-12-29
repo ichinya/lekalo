@@ -243,6 +243,19 @@ fn build_services(cache: &Cache, host: &Path) -> Result<()> {
     let build_target = target(host).join("external-service-build");
     let destination = target(host).join("external-services").join("debug");
     for (_, spec) in cache.services() {
+        if let Service::Script {
+            package, script, ..
+        } = spec
+        {
+            if built.insert(script) {
+                let root = cache.source(package)?.join("services");
+                lekalo_ci::directory(&root)?;
+                let bytes = plain(&root.join(script))?;
+                require(!bytes.is_empty(), format!("Empty service script: {script}"))?;
+                install_service(&destination, script, &bytes)?;
+            }
+            continue;
+        }
         let Service::Native {
             package,
             manifest,
@@ -299,19 +312,24 @@ fn build_services(cache: &Cache, host: &Path) -> Result<()> {
         let status = build.current_dir(&source).status()?;
         require(status.success(), format!("Service build failed: {package}"))?;
         let bytes = plain(&output)?;
-        fs::create_dir_all(&destination)?;
-        let mut copy = tempfile::NamedTempFile::new_in(&destination)?;
-        copy.write_all(&bytes)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            copy.as_file()
-                .set_permissions(fs::Permissions::from_mode(0o755))?;
-        }
-        // Cargo's build output may share an inode. Install an independent copy.
-        copy.persist(destination.join(file))
-            .map_err(|error| error.error)?;
+        install_service(&destination, &file, &bytes)?;
     }
+    Ok(())
+}
+
+fn install_service(destination: &Path, file: &str, bytes: &[u8]) -> Result<()> {
+    fs::create_dir_all(destination)?;
+    let mut copy = tempfile::NamedTempFile::new_in(destination)?;
+    copy.write_all(bytes)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        copy.as_file()
+            .set_permissions(fs::Permissions::from_mode(0o755))?;
+    }
+    // Never hardlink to a checkout or to Cargo's shared build outputs.
+    copy.persist(destination.join(file))
+        .map_err(|error| error.error)?;
     Ok(())
 }
 

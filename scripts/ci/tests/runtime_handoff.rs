@@ -31,12 +31,17 @@ fn cli_publishes_and_installs_the_verified_producer_attempt() {
         .as_object()
         .unwrap()
         .values()
-        .filter_map(|service| service["binary"].as_str())
+        .filter_map(|service| {
+            service["binary"]
+                .as_str()
+                .map(|binary| format!("{binary}{suffix}"))
+                .or_else(|| service["script"].as_str().map(str::to_owned))
+        })
         .collect::<BTreeSet<_>>();
     let service_dir = source.join("external-services/debug");
     fs::create_dir_all(&service_dir).unwrap();
     for service in services {
-        fs::write(service_dir.join(format!("{service}{suffix}")), service).unwrap();
+        fs::write(service_dir.join(&service), service).unwrap();
     }
 
     let binary = binary(

@@ -45,6 +45,12 @@ pub enum Service {
         manifest: String,
         binary: String,
     },
+    // A standalone file under the pinned owner's services/ directory.
+    Script {
+        package: String,
+        interpreter: String,
+        script: String,
+    },
     // The owner supplies its own command via lekalo.package.json.
     Package {
         package: String,
@@ -60,22 +66,56 @@ pub fn service_specs() -> Result<Vec<(String, Service)>> {
 }
 
 fn parse_services(services: &Map<String, Value>) -> Result<Vec<(String, Service)>> {
-    services
-        .iter()
-        .map(|(name, spec)| Ok((name.clone(), serde_json::from_value(spec.clone())?)))
-        .collect()
+    let token = |text: &str| {
+        text.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    let mut scripts = std::collections::BTreeMap::new();
+    let mut specs = Vec::new();
+    for (name, value) in services {
+        let spec = serde_json::from_value(value.clone())?;
+        if let Service::Script {
+            package,
+            interpreter,
+            script,
+        } = &spec
+        {
+            require(
+                token(interpreter)
+                    && script
+                        .split_once('.')
+                        .is_some_and(|(stem, ext)| token(stem) && token(ext) && ext != "exe"),
+                "Invalid service script or interpreter",
+            )?;
+            // Two roles may share a file, but cannot select different owners for it.
+            let previous = scripts.insert(script.clone(), (package.clone(), interpreter.clone()));
+            require(
+                previous.is_none_or(|(p, i)| p == *package && i == *interpreter),
+                "Conflicting service script",
+            )?;
+        }
+        specs.push((name.clone(), spec));
+    }
+    Ok(specs)
 }
 
 pub fn service_commands(specs: &[(String, Service)], output: &Path) -> Value {
     let suffix = env::consts::EXE_SUFFIX;
     let mut services = Map::new();
     for (name, spec) in specs {
-        if let Service::Native { binary, .. } = spec {
-            let path = output
-                .join("external-services/debug")
-                .join(format!("{binary}{suffix}"));
-            services.insert(name.clone(), json!({"command":[path]}));
-        }
+        let dir = output.join("external-services/debug");
+        let command = match spec {
+            Service::Native { binary, .. } => json!([dir.join(format!("{binary}{suffix}"))]),
+            Service::Script {
+                interpreter,
+                script,
+                ..
+            } => json!([interpreter, dir.join(script)]),
+            Service::Package { .. } => continue,
+        };
+        services.insert(name.clone(), json!({"command":command}));
     }
     Value::Object(services)
 }
@@ -92,7 +132,7 @@ pub fn service_binaries() -> Result<BTreeSet<String>> {
         .into_iter()
         .filter_map(|(_, service)| match service {
             Service::Native { binary, .. } => Some(binary),
-            Service::Package { .. } => None,
+            Service::Package { .. } | Service::Script { .. } => None,
         })
         .map(|name| {
             require(
@@ -105,6 +145,16 @@ pub fn service_binaries() -> Result<BTreeSet<String>> {
             Ok(name)
         })
         .collect()
+}
+
+pub fn service_scripts() -> Result<BTreeSet<String>> {
+    Ok(service_specs()?
+        .into_iter()
+        .filter_map(|(_, service)| match service {
+            Service::Script { script, .. } => Some(script),
+            _ => None,
+        })
+        .collect())
 }
 
 pub fn require(condition: bool, message: impl Into<Box<dyn Error>>) -> Result<()> {

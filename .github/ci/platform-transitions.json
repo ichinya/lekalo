@@ -302,6 +302,10 @@
     ],
     "contracts": [
       {
+        "before": "      - name: Provide PHP for external services\n        uses: shivammathur/setup-php@v2\n        with:\n          php-version: '8.3'\n          tools: none\n",
+        "after": ""
+      },
+      {
         "before": "  contracts:\n    name: Contracts\n    needs: [changes, contracts-rust]\n    if: needs.changes.outputs.contracts == 'true'\n    runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"videos5-lekalo\"]') || 'ubuntu-latest' }}\n    steps:\n      - uses: actions/checkout@v7\n",
         "after": "  contracts:\n    name: Contracts (Node ${{ matrix.node-version }})\n    needs: [changes, contracts-rust]\n    if: needs.changes.outputs.contracts == 'true'\n    runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"videos5-lekalo\"]') || 'ubuntu-latest' }}\n    strategy:\n      fail-fast: false\n      matrix:\n        node-version: [18.x, 24.x]\n    steps:\n      - uses: actions/checkout@v7\n"
       },

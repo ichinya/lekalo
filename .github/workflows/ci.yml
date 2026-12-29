@@ -137,6 +137,11 @@ jobs:
           # The AI Workspace hook gate checks historical contract commits.
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
+      - name: Provide PHP for external services
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: none
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - name: Receive the checkout CLI from the Rust producer

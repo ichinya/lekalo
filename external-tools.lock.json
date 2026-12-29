@@ -79,7 +79,7 @@
     },
     "lekalo-php": {
       "repository": "https://github.com/ichinya/lekalo-php.git",
-      "commit": "400c1f8da268736971fbd0f945f332b201b73bdd",
+      "commit": "f9de8164e0955cd55d03bc65175dea8848d18642",
       "testFixtures": [
         "tests/fixtures/mago"
       ]
@@ -158,8 +158,8 @@
     },
     "expressions/php": {
       "package": "lekalo-php",
-      "manifest": "crates/expressions/Cargo.toml",
-      "binary": "lekalo-expressions-php"
+      "interpreter": "php",
+      "script": "lekalo-expressions-php.php"
     },
     "expressions/go": {
       "package": "lekalo-go",
@@ -167,19 +167,19 @@
       "binary": "lekalo-expressions-go"
     },
     "attachments/operations": {
-      "package": "lekalo-php-laravel",
-      "manifest": "crates/attachments/Cargo.toml",
-      "binary": "lekalo-laravel-attachments"
+      "package": "lekalo-php",
+      "interpreter": "php",
+      "script": "lekalo-laravel-attachments.php"
     },
     "attachments/routes": {
-      "package": "lekalo-php-laravel",
-      "manifest": "crates/attachments/Cargo.toml",
-      "binary": "lekalo-laravel-attachments"
+      "package": "lekalo-php",
+      "interpreter": "php",
+      "script": "lekalo-laravel-attachments.php"
     },
     "discovery/php": {
       "package": "lekalo-php",
-      "manifest": "crates/discovery/Cargo.toml",
-      "binary": "lekalo-php-discovery"
+      "interpreter": "php",
+      "script": "lekalo-php-discovery.php"
     },
     "discovery/ruby": {
       "package": "lekalo-ruby",

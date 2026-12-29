@@ -152,6 +152,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - &ci-service-php
+        name: Provide PHP for external services
+        if: runner.os != 'macOS'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: none
+      - &ci-service-php-macos
+        name: Provide a relocatable PHP CLI for the isolated service process
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          php_dir=$(mktemp -d "$RUNNER_TEMP/lekalo-php-cli.XXXXXXXX")
+          cd "$php_dir"
+          archive=php-8.3.37-cli-macos-aarch64.tar.gz
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" "https://dl.static-php.dev/v3/php-bin/common/$archive"
+          echo "13eae06507c809ad072f2097779d98197d82bac49afd363782c3597e69af2b64  $archive" | shasum -a 256 --check
+          tar -xzf "$archive" php
+          ./php -n --version
+          echo "$php_dir" >> "$GITHUB_PATH"
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - &ci-setup-7
@@ -418,6 +439,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - *ci-service-php
+      - *ci-service-php-macos
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - *ci-setup-7
@@ -463,6 +486,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - *ci-service-php
+      - *ci-service-php-macos
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - *ci-setup-7
@@ -493,6 +518,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - *ci-service-php
+      - *ci-service-php-macos
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - *ci-setup-7
@@ -545,6 +572,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - *ci-service-php
+      - *ci-service-php-macos
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - *ci-setup-7
@@ -586,6 +615,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - *ci-service-php
+      - *ci-service-php-macos
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - *ci-setup-7

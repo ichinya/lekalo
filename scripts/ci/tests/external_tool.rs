@@ -86,6 +86,7 @@ impl Fixture {
             "src/main.rs",
             "fn main() { println!(\"native service\"); }\n",
         );
+        write(&source, "services/demo.php", "script fixture");
         git(&source, &["add", "."]);
         git(&source, &["commit", "--quiet", "-m", "Pinned package"]);
         let commit = git(&source, &["rev-parse", "HEAD"]);
@@ -101,6 +102,7 @@ impl Fixture {
             "services":{
                 "fixture/native": {"package":"fixture","manifest":"Cargo.toml","binary":"fixture-service"},
                 "storage-catalog/mysql": {"package":"fixture","manifest":"Cargo.toml","binary":"fixture-service"},
+                "fixture/script": {"package":"fixture","interpreter":"php","script":"demo.php"},
                 "fixture/package": {"package":"fixture"}
             }
         }).to_string());
@@ -238,6 +240,12 @@ fn provisions_fixtures_and_builds_independent_native_service_files() {
     assert_eq!(services, all);
 
     stdout(&fixture.command(&["--build-services"]).output().unwrap());
+    let script = fixture.host.join("target/external-services/debug/demo.php");
+    assert_eq!(
+        services["fixture/script"]["command"],
+        json!(["php", script])
+    );
+    assert_eq!(fs::read(&script).unwrap(), b"script fixture");
     let bin = fixture
         .host
         .join("target/external-services/debug")
@@ -271,6 +279,10 @@ fn rejects_owner_script_execution_and_ambiguous_service_entries() {
     let mut lock: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     for bad in [
         json!({"script":"scripts/probe.mjs"}),
+        json!({"script":"../demo.php","interpreter":"php"}),
+        json!({"script":"demo.php","interpreter":"../php"}),
+        json!({"script":"demo.php","interpreter":"other"}),
+        json!({"script":"demo.exe","interpreter":"php"}),
         json!({"manifest":"Cargo.toml"}),
         json!({"binary":"incomplete"}),
     ] {

@@ -21,7 +21,10 @@ impl Fixture {
         fs::write(&binary, "fixture executable bytes").unwrap();
         fs::write(root.path().join(PRIVACY_CHECKER), "fixture privacy checker").unwrap();
         fs::create_dir(&services).unwrap();
-        for name in service_binaries().unwrap() {
+        for name in service_binaries()
+            .unwrap()
+            .union(&lekalo_ci::service_scripts().unwrap())
+        {
             fs::write(services.join(name), "fixture service bytes").unwrap();
         }
         Self {
@@ -287,6 +290,12 @@ fn strips_only_the_packaged_copy_and_preserves_its_behavior() {
     }
     let expected = Command::new(&fixture.binary).output().unwrap().stdout;
     let manifest = fixture.prepare(true).unwrap();
+    for script in lekalo_ci::service_scripts().unwrap() {
+        assert_eq!(
+            fs::read(fixture.artifact.join(SERVICE_DIR).join(script)).unwrap(),
+            b"fixture service bytes"
+        );
+    }
     assert!(manifest.record.bytes < original.len() as u64);
     assert!(manifest.privacy_checker.bytes < original.len() as u64);
     assert_eq!(fs::read(&fixture.binary).unwrap(), original);

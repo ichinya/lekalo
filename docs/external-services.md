@@ -161,10 +161,8 @@ tests remain here.
 `lekalo expressions render FILE --target NAME --project DIR` selects the service
 `expressions/NAME` from DIR. Set its `command` to an installed executable or
 use a Git package implementing `expressions.render`. Run `lekalo runtime lock`
-after selecting it. The TypeScript, PHP and Go repositories ship the original
-generators in `crates/expressions`. For example, install the PHP package with
-`cargo install --locked --path crates/expressions` in its checkout, then select
-`services: {"expressions/php": {"command": ["lekalo-expressions-php"]}}`.
+after selecting it. The TypeScript and Go packages ship generators in
+`crates/expressions`. For PHP, use the script described below.
 
 The host sends `schema: lekalo/expression-projection/v1`, the semantic identity
 and the ordered records. Each record has an id, typed parameters, result type
@@ -175,13 +173,44 @@ and the generated source in `program`. A new target uses the same operation.
 ## Pre-generation attachment checks
 
 Projects using the legacy operations and route inputs select `attachments/operations`
-and `attachments/routes` independently. The Laravel owner ships
-`lekalo-laravel-attachments`. Install it with `cargo install --locked --path crates/attachments`
-in that checkout, select its command for both roles, and lock the selections.
+and `attachments/routes` independently. Both roles use the same validator in
+[lekalo-php](https://github.com/ichinya/lekalo-php/tree/main/services).
+
 Before generation the host supplies the input text, validated canonical IR,
 registry bindings, transport and evidence digests. The selected service returns
 the semantic findings through `attachments.check`. The host refuses unavailable
 validators, incomplete responses and findings before accepting generated writes.
+
+## PHP service commands
+
+Copy the selected standalone files from `lekalo-php/services/` into `tools/`
+in your project. PHP CLI 8.0 or later must be on PATH. Use one argument per
+line in `lekalo.yaml`. Keep only the roles your project uses.
+
+```yaml
+schema: lekalo/runtime-config/v1
+services:
+  discovery/php:
+    command:
+      - php
+      - tools/lekalo-php-discovery.php
+  expressions/php:
+    command:
+      - php
+      - tools/lekalo-expressions-php.php
+  attachments/routes:
+    command:
+      - php
+      - tools/lekalo-laravel-attachments.php
+  attachments/operations:
+    command:
+      - php
+      - tools/lekalo-laravel-attachments.php
+```
+
+When replacing the former single-binary commands, run `lekalo runtime lock`
+and `lekalo runtime check`. The lock covers both PHP and the script. Repeat
+these steps after updating either file.
 
 ## Project discovery
 
