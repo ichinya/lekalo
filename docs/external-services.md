@@ -96,11 +96,21 @@ Responses must have the expected schema and no unknown fields.
 * **Trace** calls `trace.mappings` with opaque mapping IDs, required systems,
   revisions and aliases. Every requested ID must receive exactly one accepted
   state. HLV owns its ambiguity/staleness rules. Core retains graph validation,
-  evidence admission and diagnostics; the bridge does not execute an HLV tracer.
+  evidence admission and diagnostics. Selecting `lekalo-hlv` as `services.trace`
+  only enables mapping.
 
 These are service extensions around existing adoption/requirements/trace formats.
 The older requirement ID grammar and trace system vocabulary remain bounded host
 contracts. This extraction does not make every legacy format extensible.
+
+### Running HLV tests
+
+To run tests and produce HLV execution evidence, install the separate
+[`lekalo-hlv-run` command](https://github.com/ichinya/lekalo-hlv#исполнение-с-hlv-evidence-v1)
+with `cargo install --locked --path runner` from the `lekalo-hlv` repository.
+It requires the upstream `hlv` executable on PATH or supplied via `--hlv`.
+Run it explicitly with a trusted plan. Each command runs with your permissions
+in the project root.
 
 ## Development and CI
 
