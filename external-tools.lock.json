@@ -7,7 +7,7 @@
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "296e3f31a59454c632c35f407fd2c65c7e066bf2",
+      "commit": "5f4e440c6c110a7591ca99dd417c39087f38cc00",
       "testFixtures": [
         "tests/fixtures/adoption/app",
         "tests/fixtures/ai-lint/model/src",
@@ -43,7 +43,7 @@
     },
     "lekalo-typescript-zod": {
       "repository": "https://github.com/ichinya/lekalo-typescript-zod.git",
-      "commit": "6c92cf5805212e61b5ab8adf232c42dd019abdb7"
+      "commit": "dd14df1c9e6d71f4f90b75f026098e3cfc69238b"
     },
     "lekalo-sql": {
       "repository": "https://github.com/ichinya/lekalo-sql.git",
