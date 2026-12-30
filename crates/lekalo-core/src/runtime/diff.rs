@@ -42,6 +42,11 @@ pub struct RuntimeSurfaceDiff {
     pub version_changed: Option<(String, String)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub digest_changed: Option<(String, String)>,
+    /// Portable file slots include the interpreter and its entry script.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub files_changed: BTreeMap<String, (Option<String>, Option<String>)>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub command_changed: bool,
     #[serde(default, skip_serializing_if = "SetDiff::is_empty")]
     pub operations: SetDiff,
     #[serde(default, skip_serializing_if = "SetDiff::is_empty")]
@@ -61,6 +66,8 @@ impl RuntimeSurfaceDiff {
         self.identity_changed.is_none()
             && self.version_changed.is_none()
             && self.digest_changed.is_none()
+            && self.files_changed.is_empty()
+            && !self.command_changed
             && self.operations.is_empty()
             && self.capabilities.is_empty()
             && self.binding_apis.is_empty()
@@ -188,6 +195,20 @@ fn runtime_digest(pin: &RuntimePin) -> String {
         .unwrap_or_default()
 }
 
+// Older locks use host paths as keys. Keep those paths out of the diff
+// and compare the same slots when upgrading a v1 lock to v2.
+fn runtime_files(pin: &RuntimePin) -> BTreeMap<String, String> {
+    if pin.files.contains_key("0") {
+        pin.files
+            .iter()
+            .filter(|(slot, _)| matches!(slot.as_str(), "0" | "1"))
+            .map(|(slot, digest)| (slot.clone(), digest.clone()))
+            .collect()
+    } else {
+        super::file_slots(&pin.command, &pin.files)
+    }
+}
+
 fn diff_runtime_pin(
     scope: &str,
     before: &RuntimePin,
@@ -272,6 +293,16 @@ fn diff_runtime_pin(
 
     let before_digest = runtime_digest(before);
     let after_digest = runtime_digest(after);
+    let before_files = runtime_files(before);
+    let after_files = runtime_files(after);
+    let mut files_changed = BTreeMap::new();
+    for slot in before_files.keys().chain(after_files.keys()) {
+        let old = before_files.get(slot);
+        let new = after_files.get(slot);
+        if old != new {
+            files_changed.insert(slot.clone(), (old.cloned(), new.cloned()));
+        }
+    }
     let diff = RuntimeSurfaceDiff {
         identity_changed: (before.description.id != after.description.id)
             .then(|| (before.description.id.clone(), after.description.id.clone())),
@@ -282,6 +313,8 @@ fn diff_runtime_pin(
             )
         }),
         digest_changed: (before_digest != after_digest).then_some((before_digest, after_digest)),
+        files_changed,
+        command_changed: before.command != after.command,
         operations,
         capabilities,
         binding_apis,
@@ -558,6 +591,75 @@ mod tests {
             components,
             services: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn entry_script_updates_are_visible_without_escalation_or_command_disclosure() {
+        let mut before = sample_lock(BTreeMap::new());
+        let mut service = sample_runtime(&["check"], &[], &[], None);
+        service.files.insert("1".into(), "old".into());
+        before.services.insert("demo".into(), service);
+        assert!(diff_locks(&before, &before).services_changed.is_empty());
+        let mut after = before.clone();
+        after
+            .services
+            .get_mut("demo")
+            .unwrap()
+            .files
+            .insert("1".into(), "new".into());
+        let diff = diff_locks(&before, &after);
+        assert!(!diff.escalated);
+        let change = &diff.services_changed["demo"];
+        assert_eq!(
+            change.files_changed["1"],
+            (Some("old".into()), Some("new".into()))
+        );
+        assert!(change.digest_changed.is_none());
+        assert!(!change.command_changed);
+
+        let service = after.services.get_mut("demo").unwrap();
+        service.files.remove("1");
+        service.command.pop();
+        let diff = diff_locks(&before, &after);
+        assert_eq!(
+            diff.services_changed["demo"].files_changed["1"],
+            (Some("old".into()), None)
+        );
+        assert_eq!(
+            diff_locks(&after, &before).services_changed["demo"].files_changed["1"],
+            (None, Some("old".into()))
+        );
+        let mut renamed = before.clone();
+        renamed.services.get_mut("demo").unwrap().command[1] = "private-path.mjs".into();
+        let diff = diff_locks(&before, &renamed);
+        assert!(diff.services_changed["demo"].command_changed);
+        assert!(!serde_json::to_string(&diff)
+            .unwrap()
+            .contains("private-path"));
+
+        let service = renamed.services.get_mut("demo").unwrap();
+        service
+            .files
+            .insert("/private-path.mjs".into(), "old".into());
+        let diff = diff_locks(&renamed, &before);
+        assert!(diff.services_changed["demo"].files_changed.is_empty());
+        assert!(!serde_json::to_string(&diff)
+            .unwrap()
+            .contains("private-path"));
+
+        let legacy = renamed.services.get_mut("demo").unwrap();
+        legacy.files.remove("/private-path.mjs");
+        legacy.files = legacy
+            .command
+            .iter()
+            .cloned()
+            .zip(legacy.files.values().cloned())
+            .collect();
+        let diff = diff_locks(&renamed, &before);
+        assert!(diff.services_changed["demo"].files_changed.is_empty());
+        assert!(!serde_json::to_string(&diff)
+            .unwrap()
+            .contains("private-path"));
     }
 
     #[test]

@@ -105,6 +105,10 @@ capabilities, and binding APIs.
 - Run `lekalo --json runtime lock --dry-run` to preview the resolved lock and
   its `diff` (including `escalated` and `escalations`) without modifying
   `lekalo.runtime.lock`.
+- For components and services, `files_changed` reports the old and new
+  digests by file position (`0` for the executable and `1` for its optional
+  entry script). A missing side is `null`. The diff sets `command_changed`
+  when the argument list changes and omits the arguments themselves.
 - If an update widens any existing component or service's trust surface —
   adding runtime `operations`, `capabilities`, `binding_apis`, mounted
   `libraries`, a new platform `asset` or changed asset host origin, or adding
