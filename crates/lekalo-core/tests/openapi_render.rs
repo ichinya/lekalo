@@ -107,6 +107,7 @@ fn run_suite() {
     checked_mode_refuses_non_openapi_input();
     fragments_round_trip_the_golden();
     the_wire_diff_fixture_pairs_map_to_pointer_views();
+    adding_a_required_request_body_blocks_existing_clients();
     equal_implies_byte_equal_renders();
 }
 
@@ -395,6 +396,35 @@ fn fragments_round_trip_the_golden() {
         outcome.tree()["paths"]["/tasks"]["get"]["operationId"],
         "listTasks"
     );
+}
+
+fn adding_a_required_request_body_blocks_existing_clients() {
+    let suite = session();
+    let mut value = read_fixture("valid/planner.transport.json");
+    let endpoint = value["endpoints"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e["endpoint"] == "planner.endpoint_focus_task_by_id")
+        .unwrap();
+    endpoint.as_object_mut().unwrap().remove("body").unwrap();
+    let without = TransportDocument::from_value(&value).unwrap();
+    let pointer = "/paths/~1tasks~1{task_id}~1focus/post/requestBody";
+    for version in [DocumentVersion::V3_0, DocumentVersion::V3_1] {
+        let config = RenderConfig::new().with_version(version);
+        let before = render(&without, &suite.context(), &config).unwrap();
+        let after = render(&suite.attachment, &suite.context(), &config).unwrap();
+        assert!(before.root().pointer(pointer).is_none());
+        assert_eq!(after.root().pointer(pointer).unwrap()["required"], true);
+        for (base, candidate) in [(&without, &suite.attachment), (&suite.attachment, &without)] {
+            let diff =
+                lekalo_core::openapi::compare_documents(base, candidate, &suite.project, version)
+                    .expect("comparable request bodies");
+            assert!(diff.wire_consumer_blocked());
+            assert_eq!(diff.paths().len(), 1);
+            assert_eq!(diff.paths()[0].pointers(), &[pointer]);
+        }
+    }
 }
 
 fn the_wire_diff_fixture_pairs_map_to_pointer_views() {
