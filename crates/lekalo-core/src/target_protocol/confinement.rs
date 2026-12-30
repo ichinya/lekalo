@@ -1313,6 +1313,7 @@ fn stage_cpython(program: &Path, entry: &Path, runtime: &Path) -> Result<(), Tar
         "math.so",
         "_struct.so",
         "binascii.so",
+        "_opcode.so",
     ];
     let invalid = || refusal("sandbox-runtime");
     let file = std::fs::File::open(entry).map_err(|_| invalid())?;
@@ -1489,6 +1490,17 @@ mod tests {
             std::fs::read(staged.path().join("python313.zip")).unwrap(),
             b"library"
         );
+        let opcode = source.path().join("_opcode.so");
+        std::fs::write(&opcode, b"library").unwrap();
+        let staged = run("_opcode.so").unwrap();
+        assert_eq!(
+            std::fs::read(staged.path().join("_opcode.so")).unwrap(),
+            b"library"
+        );
+        std::fs::write(&opcode, b"changed").unwrap();
+        assert!(run("_opcode.so").is_err());
+        std::fs::write(source.path().join("unexpected.so"), b"library").unwrap();
+        assert!(run("unexpected.so").is_err());
         assert!(run("../library").is_err());
         assert!(run("sitecustomize.py").is_err());
         std::fs::write(&library, b"changed").unwrap();
