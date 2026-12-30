@@ -3,7 +3,7 @@
   "packages": {
     "lekalo-adapter-sdk": {
       "repository": "https://github.com/ichinya/lekalo-adapter-sdk.git",
-      "commit": "b41be4f8aa04adda328d52d262cb278f29ebe2ca"
+      "commit": "2e77d52e4a740f1372620e3d5b4797cb5be522d4"
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",

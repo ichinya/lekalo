@@ -41,7 +41,7 @@ digests, the diagnostic-registry and capability pins, the host-policy
 prerequisites, and the qualifying vector digests. The contract family is
 `dev.lekalo.adapter-sdk-compatibility@0.8.0` (descriptor) and
 `dev.lekalo.adapter-sdk-generation@0.8.1` (reproducibility record).
-The [SDK contracts](https://github.com/ichinya/lekalo-adapter-sdk/tree/b41be4f8aa04adda328d52d262cb278f29ebe2ca/contracts)
+The [SDK contracts](https://github.com/ichinya/lekalo-adapter-sdk/tree/2e77d52e4a740f1372620e3d5b4797cb5be522d4/contracts)
 contain both closed Draft 2020-12 schemas. The previous generation record
 remains available for artifacts produced by the retired generator.
 
@@ -200,11 +200,14 @@ feature rows asserted individually.
 
 ## Gates
 
-Run these commands from the [SDK checkout](https://github.com/ichinya/lekalo-adapter-sdk/tree/b41be4f8aa04adda328d52d262cb278f29ebe2ca).
+Run these commands from the [SDK checkout](https://github.com/ichinya/lekalo-adapter-sdk/tree/2e77d52e4a740f1372620e3d5b4797cb5be522d4).
 
 Use Rust 1.91 or later for the maintenance CLI. Set `LEKALO_BIN` and
 `LEKALO_SDK_ORACLE` to the absolute paths of the independently built
 `lekalo` and `adapter-sdk-oracle` binaries for host checks.
+The SDK builds standalone Rust controls for both host checks. Only the
+TypeScript lane needs Node.js. Use `--language rust` on both `vectors` and
+`conformance` to run the Rust lane on its own.
 
 ```sh
 cargo run --locked --manifest-path scripts/Cargo.toml -- protocol-inputs
@@ -225,5 +228,5 @@ negotiation and describe semantics, not filesystem apply authorization;
 the confined host battery remains the authority for planning/publication.
 
 The SDK package's CI provisions pinned dependencies and builds the templates
-for the conformance wrappers. Follow its [host workflow](https://github.com/ichinya/lekalo-adapter-sdk/blob/b41be4f8aa04adda328d52d262cb278f29ebe2ca/.github/workflows/host.yml)
+for the conformance wrappers. Follow its [host workflow](https://github.com/ichinya/lekalo-adapter-sdk/blob/2e77d52e4a740f1372620e3d5b4797cb5be522d4/.github/workflows/host.yml)
 for the toolchain and fixture setup.
