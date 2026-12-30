@@ -63,7 +63,7 @@
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "d1dbecbd47c0914f698bf6afc19dbd993d620aae",
+      "commit": "9dd6435267f2fc739e854d2e5615c9af0c6cd63f",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
