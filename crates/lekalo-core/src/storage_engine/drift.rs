@@ -10,11 +10,11 @@
 //! verdict stays `ok` or `drifted` regardless of severity.
 
 use crate::diagnostics::DiagnosticSet;
-use crate::storage_projection::projection::GeneratedKind;
+use crate::storage_projection::projection::{GeneratedKind, Index};
 use crate::storage_projection::StorageProjectionAttachment;
 
 use super::diagnostic::{self, DRIFT_INVALID};
-use super::introspection::IntrospectionEvidence;
+use super::introspection::{ConstraintKind, IntrospectionEvidence, ObservedTable};
 use super::{EnumPolicy, StorageEngineAttachment};
 
 /// One typed drift finding.
@@ -209,12 +209,16 @@ fn compare_inner(
             &mut pending_defaults,
         )?;
         compare_primary_key(table, observed, &mut findings);
-        compare_foreign_keys(table, observed, &mut findings);
-        compare_indexes(table, observed, &mut findings);
+        let keys = table
+            .foreign_keys()
+            .iter()
+            .map(|key| (key.column().as_str(), key.references_table().as_str()));
+        compare_foreign_keys(keys, observed, &mut findings);
+        let primary = sorted_names(table.primary_key().iter().map(|name| name.as_str()));
+        compare_indexes(table.indexes(), &primary, observed, &mut findings);
     }
     compare_defaults(&pending_defaults, &mut findings)?;
-    // Join tables compare like tables: columns, the unique-pair
-    // primary key, and absence. A join the server lost is drift.
+    // Resolve both join targets through the same mapping used by DDL.
     for join in projection.joins() {
         let Some(observed) = evidence.table(join.table().as_str()) else {
             findings.push(Finding {
@@ -226,15 +230,37 @@ fn compare_inner(
         };
         compare_join_columns(join, observed, &mut findings);
         compare_join_primary_key(join, observed, &mut findings);
+        let mut targets = Vec::with_capacity(2);
+        for owner in [true, false] {
+            let (target, _) =
+                super::postgres::ddl::referenced_join_target(attachment, &projection, join, owner)
+                    .ok_or_else(|| {
+                        diagnostic::rule_invalid(
+                            DRIFT_INVALID,
+                            "join-target-missing",
+                            Some(join.table().as_str()),
+                        )
+                    })?;
+            targets.push(target);
+        }
+        let keys = join
+            .columns()
+            .iter()
+            .zip(&targets)
+            .map(|(column, target)| (column.name().as_str(), target.as_str()));
+        compare_foreign_keys(keys, observed, &mut findings);
+        let primary = if join.unique_pair() {
+            sorted_names(join.columns().iter().map(|column| column.name().as_str()))
+        } else {
+            Vec::new()
+        };
+        compare_indexes(&[], &primary, observed, &mut findings);
     }
     // Declared and derived CHECK constraints: every expected check
     // (the declared tables' checks plus the enum member CHECKs under
     // the check policy) must be observed under its deterministic
     // name; observed checks outside the expectation are extra.
     compare_checks(profile, attachment, &projection, evidence, &mut findings)?;
-    // Observed unique constraints must map to a declared unique index
-    // (or the primary key); an undeclared unique fact is extra.
-    compare_unique_constraints(&projection, evidence, &mut findings);
     for observed in evidence.tables() {
         let declared = projection
             .tables()
@@ -678,41 +704,6 @@ fn compare_checks(
     Ok(())
 }
 
-/// Observed unique constraints must map to a declared unique index or
-/// the declared primary key; an undeclared unique fact is extra.
-fn compare_unique_constraints(
-    projection: &crate::storage_projection::derivation::DerivedProjection,
-    evidence: &IntrospectionEvidence,
-    findings: &mut Vec<Finding>,
-) {
-    for table in projection.tables() {
-        let Some(observed_table) = evidence.table(table.table().as_str()) else {
-            continue;
-        };
-        let primary = sorted_names(table.primary_key().iter().map(|name| name.as_str()));
-        let declared_unique: Vec<Vec<String>> = table
-            .indexes()
-            .iter()
-            .filter(|index| index.unique())
-            .map(|index| sorted_names(index.columns().iter().map(|column| column.as_str())))
-            .collect();
-        for constraint in observed_table
-            .constraints()
-            .iter()
-            .filter(|constraint| constraint.kind().key() == "unique")
-        {
-            let columns = sorted_names(constraint.columns().iter().map(String::as_str));
-            if columns != primary && !declared_unique.contains(&columns) {
-                findings.push(Finding {
-                    kind: FindingKind::Extra,
-                    path: format!("tables/{}/unique/{}", table.table(), columns.join("_")),
-                    detail: "unique-extra".to_owned(),
-                });
-            }
-        }
-    }
-}
-
 /// One canonical, byte-sorted name set.
 fn sorted_names<'a, I: Iterator<Item = &'a str>>(names: I) -> Vec<String> {
     let mut names: Vec<String> = names.map(|name| name.to_owned()).collect();
@@ -720,110 +711,160 @@ fn sorted_names<'a, I: Iterator<Item = &'a str>>(names: I) -> Vec<String> {
     names
 }
 
-/// Foreign-constraint drift: every derived foreign key must have an
-/// observed foreign constraint on its column.
-fn compare_foreign_keys(
-    declared: &crate::storage_projection::derivation::DerivedTable,
-    observed: &super::introspection::ObservedTable,
+/// Consume each observation at most once. Prefer an exact target so a
+/// second constraint on the same column cannot mask a correct match.
+fn compare_foreign_keys<'a>(
+    keys: impl Iterator<Item = (&'a str, &'a str)>,
+    observed: &ObservedTable,
     findings: &mut Vec<Finding>,
 ) {
-    for foreign_key in declared.foreign_keys() {
-        let observed_constraint = observed.constraints().iter().find(|constraint| {
-            constraint.kind().key() == "foreign"
-                && constraint.columns().len() == 1
-                && constraint.columns()[0] == foreign_key.column().as_str()
+    let mut remaining: Vec<_> = observed
+        .constraints()
+        .iter()
+        .filter(|c| c.kind() == ConstraintKind::Foreign)
+        .collect();
+    for (column, target) in keys {
+        let matched = remaining
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.columns() == [column])
+            .min_by_key(|(_, c)| c.target() != Some(target))
+            .map(|(position, _)| position);
+        let matched = matched.map(|position| remaining.remove(position));
+        let (kind, detail) = match matched {
+            Some(c) if c.target() == Some(target) => continue,
+            Some(_) => (FindingKind::Divergent, "foreign-target"),
+            None => (FindingKind::Missing, "foreign-missing"),
+        };
+        findings.push(Finding {
+            kind,
+            path: format!("tables/{}/foreign/{column}", observed.name()),
+            detail: detail.to_owned(),
         });
-        match observed_constraint {
-            None => {
-                findings.push(Finding {
-                    kind: FindingKind::Missing,
-                    path: format!(
-                        "tables/{}/foreign/{}",
-                        declared.table(),
-                        foreign_key.column()
-                    ),
-                    detail: "foreign-missing".to_owned(),
-                });
-            }
-            Some(constraint) => {
-                if constraint.target() != Some(foreign_key.references_table().as_str()) {
-                    findings.push(Finding {
-                        kind: FindingKind::Divergent,
-                        path: format!(
-                            "tables/{}/foreign/{}",
-                            declared.table(),
-                            foreign_key.column()
-                        ),
-                        detail: "foreign-target".to_owned(),
-                    });
-                }
-            }
-        }
+    }
+    for constraint in remaining {
+        findings.push(Finding {
+            kind: FindingKind::Extra,
+            path: format!(
+                "tables/{}/foreign/{}",
+                observed.name(),
+                constraint.columns().join("_")
+            ),
+            detail: "foreign-extra".to_owned(),
+        });
     }
 }
 
-/// Index drift: declared and derived indexes must be observed with the
-/// same uniqueness and partiality.
 fn compare_indexes(
-    declared: &crate::storage_projection::derivation::DerivedTable,
-    observed: &super::introspection::ObservedTable,
+    declared: &[Index],
+    primary: &[String],
+    observed: &ObservedTable,
     findings: &mut Vec<Finding>,
 ) {
-    for index in declared.indexes() {
-        let declared_columns: Vec<String> = index
-            .columns()
+    // Match named indexes first. An unnamed index on the same columns
+    // may otherwise consume the only candidate for a named declaration.
+    let backing = constraint_indexes(declared, primary, observed, findings);
+    let mut remaining: Vec<_> = observed.indexes().iter().enumerate().collect();
+    // Prefer a backing index over an equivalent standalone index. Otherwise
+    // naming alone decides whether the standalone index is reported.
+    remaining.sort_by_key(|(id, _)| !backing.contains(id));
+    let mut expected: Vec<_> = declared.iter().collect();
+    expected.sort_by_key(|index| index.name().is_none());
+    for index in expected {
+        let columns: Vec<_> = index.columns().iter().map(|c| c.as_str()).collect();
+        let name = index.name().map(|n| n.as_str());
+        let matched = remaining
             .iter()
-            .map(|column| column.as_str().to_owned())
-            .collect();
-        let observed_index = observed.indexes().iter().find(|observed| {
-            observed.columns() == declared_columns
-                && index
-                    .name()
-                    .is_none_or(|name| observed.name() == Some(name.as_str()))
-        });
-        match observed_index {
-            None => {
-                findings.push(Finding {
-                    kind: FindingKind::Missing,
-                    path: format!(
-                        "tables/{}/indexes/{}",
-                        declared.table(),
-                        index
-                            .name()
-                            .map(|name| name.as_str().to_owned())
-                            .unwrap_or_else(|| index
-                                .columns()
-                                .iter()
-                                .map(|column| column.as_str())
-                                .collect::<Vec<&str>>()
-                                .join("_"))
-                    ),
-                    detail: "index-missing".to_owned(),
-                });
-            }
-            Some(observed) => {
-                if observed.unique() != index.unique()
-                    || observed.partial() != index.where_().is_some()
-                {
-                    findings.push(Finding {
-                        kind: FindingKind::Divergent,
-                        path: format!(
-                            "tables/{}/indexes/{}",
-                            declared.table(),
-                            index
-                                .name()
-                                .map(|name| name.as_str().to_owned())
-                                .unwrap_or_else(|| index
-                                    .columns()
-                                    .iter()
-                                    .map(|column| column.as_str())
-                                    .collect::<Vec<&str>>()
-                                    .join("_"))
-                        ),
-                        detail: "index-shape".to_owned(),
-                    });
+            .enumerate()
+            .filter(|(_, (_, i))| i.columns() == columns && (name.is_none() || name == i.name()))
+            .map(|(position, (_, i))| {
+                (
+                    position,
+                    i.unique() != index.unique() || i.partial() != index.where_().is_some(),
+                )
+            })
+            .min_by_key(|(_, divergent)| *divergent);
+        let (kind, detail) = match matched {
+            None => (FindingKind::Missing, "index-missing"),
+            Some((position, divergent)) => {
+                remaining.remove(position);
+                if !divergent {
+                    continue;
                 }
+                (FindingKind::Divergent, "index-shape")
             }
+        };
+        let key = name.map(str::to_owned).unwrap_or_else(|| columns.join("_"));
+        findings.push(Finding {
+            kind,
+            path: format!("tables/{}/indexes/{key}", observed.name()),
+            detail: detail.to_owned(),
+        });
+    }
+
+    for (id, index) in remaining {
+        if backing.contains(&id) {
+            continue;
+        }
+        let key = index
+            .name()
+            .map(str::to_owned)
+            .unwrap_or_else(|| index.columns().join("_"));
+        findings.push(Finding {
+            kind: FindingKind::Extra,
+            path: format!("tables/{}/indexes/{key}", observed.name()),
+            detail: "index-extra".to_owned(),
+        });
+    }
+}
+
+/// PostgreSQL may also expose the unique index backing a constraint.
+/// Account for at most one such index per constraint, never a partial one.
+fn constraint_indexes(
+    declared: &[Index],
+    primary: &[String],
+    observed: &ObservedTable,
+    findings: &mut Vec<Finding>,
+) -> std::collections::BTreeSet<usize> {
+    let mut backing = std::collections::BTreeSet::new();
+    let unique: Vec<_> = declared
+        .iter()
+        .filter(|index| index.unique() && index.where_().is_none())
+        .map(|index| sorted_names(index.columns().iter().map(|c| c.as_str())))
+        .collect();
+    for constraint in observed
+        .constraints()
+        .iter()
+        .filter(|c| matches!(c.kind(), ConstraintKind::Primary | ConstraintKind::Unique))
+    {
+        let columns = sorted_names(constraint.columns().iter().map(String::as_str));
+        if constraint.kind() == ConstraintKind::Unique
+            && columns != primary
+            && !unique.contains(&columns)
+        {
+            findings.push(Finding {
+                kind: FindingKind::Extra,
+                path: format!("tables/{}/unique/{}", observed.name(), columns.join("_")),
+                detail: "unique-extra".to_owned(),
+            });
+        }
+        if let Some((id, _)) = observed
+            .indexes()
+            .iter()
+            .enumerate()
+            .filter(|(id, i)| {
+                !backing.contains(id)
+                    && i.unique()
+                    && !i.partial()
+                    && i.columns() == constraint.columns()
+                    && (constraint.name().is_none()
+                        || i.name().is_none()
+                        || i.name() == constraint.name())
+            })
+            .min_by_key(|(_, i)| i.name() != constraint.name())
+        {
+            backing.insert(id);
         }
     }
+    backing
 }
