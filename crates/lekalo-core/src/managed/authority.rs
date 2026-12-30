@@ -918,8 +918,25 @@ fn scalar_matches(value: &super::wire::Scalar, spelling: &str) -> bool {
         "string" | "date" | "datetime" | "uuid" | "uri" => {
             matches!(value, super::wire::Scalar::Text(_))
         }
-        "number" | "integer" => matches!(value, super::wire::Scalar::Count(_)),
+        "number" => matches!(value, super::wire::Scalar::Count(_)),
+        // The wire represents counts as f64. Reject fractional samples and
+        // integers outside the range that can round-trip without ambiguity.
+        "integer" => matches!(value, super::wire::Scalar::Count(n)
+            if n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0),
         "boolean" => matches!(value, super::wire::Scalar::Flag(_)),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn integer_samples_must_round_trip_through_the_wire() {
+    use super::wire::Scalar::Count;
+    for n in [0.0, -42.0, 9_007_199_254_740_991.0] {
+        assert!(scalar_matches(&Count(n), "integer"));
+    }
+    for n in [-0.5, 9_007_199_254_740_992.0, -9_007_199_254_740_992.0] {
+        assert!(!scalar_matches(&Count(n), "integer"));
+        assert!(scalar_matches(&Count(n), "number"));
     }
 }
