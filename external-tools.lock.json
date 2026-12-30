@@ -3,11 +3,11 @@
   "packages": {
     "lekalo-adapter-sdk": {
       "repository": "https://github.com/ichinya/lekalo-adapter-sdk.git",
-      "commit": "2e77d52e4a740f1372620e3d5b4797cb5be522d4"
+      "commit": "1fd977e83e5aea28135ac6ad428cbb4aea491652"
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "d3b244da0ea9e0645721912de71b6c775c270abc",
+      "commit": "dd798f6f3c1671f9f7cc3c75f484b2b80afc8ce6",
       "testFixtures": [
         "tests/fixtures/adoption/app",
         "tests/fixtures/ai-lint/model/src",
