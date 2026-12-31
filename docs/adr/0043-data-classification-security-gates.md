@@ -140,6 +140,6 @@ silent lowering the check exists to catch.
   merge).
 - The diagnostic-registry v0.4.0 successor created here is shared
   custody with #85 (its thirteen `nfr.*` rows are preserved
-  byte-semantically and the additive chain is proven by
-  `scripts/test-classification-contracts.mjs`); whichever sibling
-  lands second merges rather than duplicates.
+  byte-semantically). The Rust classification gate verifies the additive
+  chain with
+  `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- classification`.

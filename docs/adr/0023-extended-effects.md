@@ -230,10 +230,9 @@ classification.
   strict/permissive decision table is normative for them.
 - #25 owns the enforcement side of publication consent; the consent
   and approval vocabulary here is its portable declaration.
-- The pinned goldens under `tests/fixtures/extended-effects` are
-  gate-checked with exact Ajv 8.17.1 on Node 18 and 24 by
-  `scripts/test-extended-effects-contracts.mjs` (additive CI line,
-  pinned-Ajv step) and byte-compared by the Rust fixture suite.
+- The Rust fixture suite byte-compares the pinned goldens under
+  `tests/fixtures/extended-effects`. The independent Boon CI gate runs with
+  `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- extended-effects`.
 
 ## References
 

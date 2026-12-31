@@ -119,12 +119,11 @@ lekalo bindings audit [--project DIR]
 #27/#28 protocol (safe describe handshake, strict capability policy — the
 scanner must declare `scan.symbols: full` and the requested target), runs
 the read-only `scan` exchange inside the confined sandbox, and merges the
-inventory through the accepted #39 merge rules. The reference
-node-typescript scanner (`tests/fixtures/bindings/ts-scanner.mjs`) is a
-real native adapter: it extracts exported classes, functions, interfaces,
-types, enums, and constants with stable keys and proposed semantic ids.
-Any future PHP/Go adapter speaks the same protocol and gets the same
-pipeline.
+inventory through the accepted #39 merge rules. The binding CLI tests
+use the Rust `typescript-scan-adapter` fixture. It extracts exported
+classes, functions, interfaces, types, enums, and constants with stable
+keys and proposed semantic IDs. Other language adapters can use the
+same protocol and binding pipeline.
 
 `bindings list` projects the whole registry with the data above.
 `bindings propose` derives one deterministic proposal (`prop-<64 hex>`)

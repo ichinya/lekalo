@@ -200,10 +200,7 @@ validly, and a recorder failure never rewrites the operation outcome.
 
 ## Gates
 
-- `node scripts/test-run-history-contracts.mjs` (Ajv 8.20.0, canonical form,
-  adversarial vectors);
-- `node scripts/test-run-history-cli.mjs` (offline end-to-end over the real
-  binary);
-- `cargo test -p lekalo-workflows --lib run_history` (validation, store,
-  retention, recovery, dependents, isolation);
-- `cargo test -p lekalo-cli --test history` (CLI surface).
+- `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- run-history-contracts` checks the schemas, canonical form, and refusal vectors.
+- `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- run-history-cli` exercises the offline flow using the built CLI.
+- `cargo test -p lekalo-workflows --lib run_history` covers validation, storage, retention, recovery, dependents, and isolation.
+- `cargo test -p lekalo-cli --test history` covers the CLI surface.

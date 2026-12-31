@@ -25,13 +25,13 @@ package revisions for the contract gates.
 
 ## Development and integration tests
 
-`external-tools.lock.json` pins integration dependencies. Run `node scripts/external-tool.mjs --provision` before compiling tests that embed external artifact fixtures. Tests that exercise discovery/requirements/trace also need the separate service build and explicit selections described in [external services](external-services.md#development-and-ci). Checkouts are cached outside the host and exposed through ignored `tests/external/<name>` links. There are no package installation or lifecycle hooks in this step. The host production build does not fetch or compile those JavaScript packages.
+`external-tools.lock.json` pins integration dependencies. Run `cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision` before compiling tests that embed external artifact fixtures. Tests that exercise discovery/requirements/trace also need the separate service build and explicit selections described in [external services](external-services.md#development-and-ci). Checkouts are cached outside the host and exposed through ignored `tests/external/<name>` links. There are no package installation or lifecycle hooks in this step. The host production build does not fetch or compile those JavaScript packages.
 
 For a development checkout, `LEKALO_EXTERNAL_TOOLS` may explicitly map package names to absolute local roots. This override is for testing uncommitted package changes; release and CI runs use the committed lock.
 
 The small SDK/framework scripts remaining in `scripts/` delegate to their owning repository. Host/schema fixtures remain in core where they test admission. Public schema snapshots in the SDK have an exact origin/digest receipt; they contain protocol data, not a copy of host implementation.
 
-Storage commands use the [project-selected SQL provider](external-services.md#sql-providers-and-component-selection). For projects without a SQL selection, legacy PostgreSQL commands accept `LEKALO_STORAGE_PROVIDER`, encoded as a JSON Source, for example `"path:/absolute/path/lekalo-sql"` or `{"command":["node","/absolute/path/lekalo-sql/bin/lekalo-sql.mjs"]}`. The default installed command is `lekalo-sql`. A missing provider stops the command before DDL generation. The provider runs in the same empty strict sandbox as an external runtime, with JSON inputs and no database authority.
+Storage commands use the [project-selected SQL provider](external-services.md#sql-providers-and-component-selection). For projects without a SQL selection, legacy PostgreSQL commands accept `LEKALO_STORAGE_PROVIDER`, encoded as a JSON Source, for example `{"command":["/absolute/path/to/lekalo-sql"]}`. The default installed command is `lekalo-sql`. A missing provider stops the command before DDL generation. The provider runs in the same empty strict sandbox as an external runtime, with JSON inputs and no database authority.
 
 ## Remaining legacy boundaries
 

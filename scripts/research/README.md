@@ -1,5 +1,8 @@
 # Framework Lift research helpers (#167)
 
+Run the Node.js research commands below in the [TypeScript package's staged host checkout](https://github.com/ichinya/lekalo-typescript/tree/8f0dddd551a80695e75c599bf6025a5af74d19eb/host-tests/scripts/research).
+The core checkout still provides the Rust report and admission commands.
+
 ## Public-fixture research recipe
 
 `public-fixture-research/1` is a separate descriptive research format. Its
@@ -12,8 +15,8 @@ classification, declassification or consent evidence. Raw account exports and
 the conservative internal history records remain private.
 
 ```text
-node scripts/research/framework-lift-research-report.mjs ORIGINAL_ARCHIVE ORIGINAL_MANIFEST_SHA256 ADMISSION_ARCHIVE ADMISSION_MANIFEST_SHA256 NEW_OUTPUT_JSON
-node --test scripts/research/test-framework-lift-research-report.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research -- research-report ORIGINAL_ARCHIVE ORIGINAL_MANIFEST_SHA256 ADMISSION_ARCHIVE ADMISSION_MANIFEST_SHA256 NEW_OUTPUT_JSON
+cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research
 ```
 
 The helper rehashes both archives, checks admitted arm/result joins and original
@@ -95,15 +98,15 @@ not semantic Model conformance or human review. Private export rules stay intact
 
 ## Actual history / privacy preview
 
-`framework-lift-history-preview.mjs` verifies both immutable evidence manifests,
+`framework-lift-research history-preview` verifies both immutable evidence manifests,
 projects the representable metrics of all eight admitted arms into a fresh #121
 history store, checks exact input/output/total parity and executor completion,
 then calls the existing #102 `metrics export --dry-run` twice. No source archive,
 history schema, aggregation recipe, consent evidence or minimum sample is changed.
 
 ```text
-node scripts/research/framework-lift-history-preview.mjs ADMISSION_ARCHIVE ADMISSION_MANIFEST_SHA256 ORIGINAL_ARCHIVE NEW_PROJECT
-node --test scripts/research/test-framework-lift-history-preview.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research -- history-preview ADMISSION_ARCHIVE ADMISSION_MANIFEST_SHA256 ORIGINAL_ARCHIVE NEW_PROJECT
+cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research
 ```
 
 This is an explicitly limited compatibility projection, not full 1.1.0 history
@@ -144,12 +147,14 @@ in the local evidence bundle; the report is a research disclosure, not a product
 public-export receipt.
 
 ```text
-node scripts/research/framework-lift-import.mjs ARCHIVE_ROOT MANIFEST_SHA256 NEW_OUTPUT_DIRECTORY
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research -- import ARCHIVE_ROOT MANIFEST_SHA256 NEW_OUTPUT_DIRECTORY
 ```
 
 The output directory must be new and outside the source archive. Full normalized
 records and CLI operation receipts stay local-private. Provenance binds the
 original campaign, manifest and translator; the import is explicitly post-run.
+The Rust translator has its own revision and source digest. A replay derives
+new campaign, arm and comparison digests and keeps any existing receipts intact.
 Both results remain `recorded-unverified`, with partial profiles and unknown
 prices/telemetry/server revisions. Source read lower bounds have separate fields;
 exact all-native `filesRead` stays unknown. This is admission and arithmetic
@@ -174,8 +179,8 @@ raw account exports and workstation paths stay local. It never rewrites an
 archive or an existing output. Use an output path that does not yet exist:
 
 ```text
-node scripts/research/framework-lift-public-result.mjs ARCHIVE_ROOT MANIFEST_SHA256 NEW_OUTPUT.json
-node --test scripts/research/test-framework-lift-public-result.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research -- public-result ARCHIVE_ROOT MANIFEST_SHA256 NEW_OUTPUT.json
+cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research
 ```
 
 This is not a product privacy-export receipt or provider-authenticated execution.
@@ -189,7 +194,7 @@ campaign passes; unknown temperature/top-p/max-output/pricing and an unbounded
 token limit each refuse with `evaluation.protocol-invalid / closed-contract`:
 
 ```text
-node scripts/research/framework-lift-admission-probe.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin framework-lift-research -- admission-probe
 ```
 
 At the original disclosure, actual `record-arm/compare` were **NOTRUN**. The 0.6.4 protocol requires
@@ -265,7 +270,7 @@ partial authored Model in `host-tests/tests/fixtures/public-typescript-scan/plan
 From the host checkout, prepare the pinned adapter and compiler once:
 
 ```sh
-node scripts/external-tool.mjs --provision
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
 npm ci --prefix tests/external/lekalo-typescript/adapters/node-typescript --ignore-scripts --no-audit --no-fund
 node tests/external/lekalo-typescript/adapters/node-typescript/provision-compiler.mjs
 ```

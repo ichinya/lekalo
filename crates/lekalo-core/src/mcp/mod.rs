@@ -53,7 +53,7 @@ mod tests {
             union.len()
         );
         // A landed family that vanishes from the union is a stale-merge
-        // failure (the check-registry-union.mjs live-line invariant).
+        // failure (the ci-registry-union live-line invariant).
         for family in [
             "format.",
             "adoption.",

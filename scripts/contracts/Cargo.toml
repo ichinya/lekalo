@@ -1,0 +1,77 @@
+[package]
+name = "lekalo-contract-gates"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.91"
+publish = false
+
+[workspace]
+
+[dependencies]
+boon = "0.6.1"
+percent-encoding = "2"
+regex = "1"
+roxmltree = "0.21"
+ryu-js = "1.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+sha2 = "0.11"
+syn = { version = "2", features = ["full"] }
+tempfile = "3"
+unicode-normalization = "0.1"
+wait-timeout = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
+
+[lib]
+path = "wire.rs"
+
+[[test]]
+name = "ai_workspace_hook_gate"
+path = "tests/ai_workspace_hook_gate.rs"
+harness = false
+
+[[bin]]
+name = "change-contract-gates"
+path = "change.rs"
+
+[[bin]]
+name = "trace-contract-gates"
+path = "trace.rs"
+
+[[bin]]
+name = "foundation-contract-gates"
+path = "foundation.rs"
+
+[[bin]]
+name = "protocol-schema-tool"
+path = "protocol_schemas.rs"
+
+[[bin]]
+name = "lekalo-ai-workspace-hook"
+path = "ai_workspace_hook.rs"
+
+[[bin]]
+name = "benchmark-ai-workspace-context"
+path = "benchmark_ai_workspace_context.rs"
+
+[[bin]]
+name = "framework-lift-research"
+path = "framework_lift_research.rs"
+
+[[bin]]
+name = "docs-maintenance"
+path = "docs_maintenance.rs"
+
+[[bin]]
+name = "golden-fixture-gates"
+path = "golden_fixture_gates.rs"
+
+[[bin]]
+name = "structure-contract-gates"
+path = "structure_contract_gates.rs"
+
+[[bin]]
+name = "authority-check"
+path = "authority_check.rs"

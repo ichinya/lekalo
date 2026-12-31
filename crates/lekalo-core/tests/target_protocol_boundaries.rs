@@ -1,5 +1,8 @@
 //! Real OS-boundary regressions. All hostile reads and writes address
 //! private test-owned projects and every case includes preserved-byte checks.
+#[path = "../../../tests/fixtures/target-protocol/fake-adapter/binaries.rs"]
+mod adapters;
+
 use lekalo_core::{
     project_fs::Fs,
     target_protocol::{
@@ -28,12 +31,8 @@ impl Project {
     }
     fn command(&self, mode: &str) -> AdapterCommand {
         AdapterCommand {
-            program: "node".into(),
+            program: adapters::binary("boundary-adapter").to_owned(),
             args: vec![
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../tests/fixtures/target-protocol/boundary-adapter.mjs")
-                    .to_string_lossy()
-                    .into_owned(),
                 "--mode".into(),
                 mode.into(),
                 "--host-root".into(),
@@ -600,4 +599,29 @@ fn unicode_error_codes_preserve_classification_and_public_redaction() {
         }
         p.unchanged();
     }
+}
+
+#[test]
+fn file_only_adapter_negotiates_on_stdin_then_scans_via_a_request_file() {
+    use lekalo_core::target_protocol::wire::Transport;
+    let project = Project::new();
+    let mut client = client();
+    let cmd = AdapterCommand {
+        program: adapters::binary("file-only-adapter").to_owned(),
+        args: vec!["--check-channel".into()],
+    };
+    let caps = &client.describe(&cmd, project.root()).unwrap().capabilities;
+    assert_eq!(caps.transports, [Transport::File]);
+    let scan = CallRequest {
+        target: Some("file-exchange-fixture"),
+        profile: None,
+        ir_path: None,
+        ..request(Operation::Scan, None, None)
+    };
+    let result = call(&mut client, &cmd, &project, scan).unwrap();
+    let entries = result.response.result.unwrap().entries.unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].kind, "source");
+    assert_eq!(entries[0].path, "src/main.ts");
+    project.unchanged();
 }

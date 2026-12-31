@@ -149,16 +149,15 @@ byte-sorted object keys and sorted set-like collections, behaviorally
 ordered arrays untouched, path-independent, with no trailing LF. The
 wire transport and the #7 loader own byte-level input classification
 (BOM, comments, trailing bytes, duplicate JSON keys); the committed
-Node gate proves every golden is canonical and duplicate-key-free.
+schema gate proves every golden is canonical and duplicate-key-free.
 
 ### 8. No CLI command in v1
 
 `lekalo` gains no scenario command: CLI vectors require an
 owner-approved command and the accepted #11 renderer handoff, so the
 surface ships as the pure typed library, the committed fixtures, and
-the two release gates (`scripts/test-scenario-contracts.mjs` under
-exact Ajv 8.17.1 on Node 18 and 24 — added only to the pinned-Ajv CI
-step — and `crates/lekalo-core/tests/scenario.rs`).
+the two release gates ([the scenario schema gate](../../scripts/contracts/foundation_scenario.rs)
+and `crates/lekalo-core/tests/scenario.rs`).
 
 ## Consequences
 

@@ -107,10 +107,10 @@ paths, or digests.
 
 The diagnostic registry advances 1.24.0 → 0.2.16 additively with the
 nine `expression.*` rules (LEK-EXPR-001..009). The product carries
-prospective version 0.2.15. The Node release gate
-`scripts/test-expressions-contracts.mjs` is the independent second
-canonical implementation of the wire contracts, joined to the pinned
-Ajv 8.17.1 CI sequence. Runtime enforcement (where conditions
+prospective version 0.2.15. The independent wire contract gate uses
+Boon in CI. Run it with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- expressions`.
+Runtime enforcement (where conditions
 actually gate), scenario execution, Model-bound field resolution,
 and code-generation integration stay with #24/#23/#107 and the
 target adapters; this family supplies the declared, typed,

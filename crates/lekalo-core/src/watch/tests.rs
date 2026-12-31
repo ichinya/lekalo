@@ -405,6 +405,54 @@ fn inventory_projection_and_streaming_hashes_keep_exact_digest_spelling() {
 
 #[cfg(unix)]
 #[test]
+fn selected_owner_execute_is_captured_without_copying_other_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = project();
+    let entry = "adapters/fixture";
+    let sibling = "adapters/unselected";
+    std::fs::create_dir(root.path().join("adapters")).unwrap();
+    for path in [entry, sibling] {
+        std::fs::write(root.path().join(path), b"same bytes").unwrap();
+        std::fs::set_permissions(
+            root.path().join(path),
+            std::fs::Permissions::from_mode(0o4755),
+        )
+        .unwrap();
+    }
+    let policy = snapshot::CapturePolicy {
+        target_roots: BTreeSet::from(["adapters".to_owned(), entry.to_owned()]),
+        ..Default::default()
+    };
+    let enabled = snapshot::capture_with_policy(root.path(), &policy).unwrap();
+    assert!(enabled.files[entry].owner_execute);
+    assert!(!enabled.files[sibling].owner_execute);
+    let scratch = tempfile::tempdir().unwrap();
+    materialize(&enabled, scratch.path()).unwrap();
+    let mode = |path| {
+        std::fs::metadata(scratch.path().join(path))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o7777
+    };
+    assert_eq!(mode(entry), 0o700);
+    assert_eq!(mode(sibling) & 0o7111, 0);
+
+    std::fs::set_permissions(
+        root.path().join(entry),
+        std::fs::Permissions::from_mode(0o600),
+    )
+    .unwrap();
+    let disabled = snapshot::capture_with_policy(root.path(), &policy).unwrap();
+    assert_eq!(enabled.files[entry].sha256, disabled.files[entry].sha256);
+    assert!(!enabled.same_inventory(&disabled.without_bytes()));
+    assert_ne!(enabled.source_revision(), disabled.source_revision());
+    assert_eq!(diff(&enabled, &disabled).dirty_paths(), [entry]);
+}
+
+#[cfg(unix)]
+#[test]
 fn no_follow_capture_refuses_links() {
     let root = project();
     let outside = tempfile::tempdir().unwrap();

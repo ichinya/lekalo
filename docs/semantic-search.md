@@ -182,10 +182,18 @@ is republished as-is — reuse avoids rewriting the durable store, not
 re-decoding producers or recomputing the projection, and the
 derivation proof stays decisive on every path.
 
-Implemented: the pure core (`lekalo_core::search`), the CLI surface,
-the durable generation store, the diagnostic family, the four wire
-contracts, and the `scripts/test-search-contracts.mjs`,
-`scripts/test-search-cli.mjs`, and `scripts/bench-search.mjs` gates.
-The benchmark gate records the reproducible `rg` comparison with
-pre-authored answer sets; its timings are local-run distributions,
-never universal claims.
+The contract gate checks the search schemas, registry, and recorded evidence.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- search-contracts
+```
+
+The live CLI gate checks queries, indexing, producer inputs, and scale. The
+benchmark compares against `rg` using pre-authored answer sets and reports local
+timing distributions for both tools. Run it with the built CLI, pinned Taskhub fixture
+and discovery service, and `rg` on `PATH`.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- search-cli
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- search-benchmark
+```

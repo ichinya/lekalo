@@ -69,7 +69,7 @@ opaque versioned pins: there is no assumption about issue #84's contract names.
 Private observed campaigns require local-only provider/executor policy and disabled
 telemetry. Declared policy cannot attest an arbitrary executor's real containment.
 
-The `scripts/lib/framework-lift-executor.mjs` callback seam preflights before
+The callback seam in `scripts/contracts/framework_lift_executor.rs` preflights before
 calling an explicitly supplied executor. Both arms receive the same profile and
 request digest with a declared exposure policy. The embedding harness enforces
 separate candidate copies; the supplied baseline workspace stays unchanged.
@@ -137,9 +137,14 @@ facts. These measurements must be collected by the explicit executor and backed
 by the versioned `measurementSources` references. Result rows retain arm digests;
 importers resolve those arm documents to obtain the sources, assertions and events.
 
-Run `node scripts/test-framework-lift-contracts.mjs` with exact Ajv 8.20.0 on
-`NODE_PATH` and a locked built CLI. CI runs this live gate after cargo build for
-each family. It checks schema/Rust closure, independent arithmetic expectations,
+Run the live gate against a locked build of the CLI.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-gate --check
+```
+
+CI runs the gate after building the CLI for each family. It checks schema/Rust
+closure, independent arithmetic expectations,
 baseline mutation, source provenance, stale receipts, arm contamination, provider
 costs, lost slots and a hard failure with judge score 100. No external agent is
 invoked. The gate checks the supplied-record evaluator; it does not establish
@@ -147,10 +152,19 @@ real agent outcomes, provider billing or production qualification.
 
 ## Explicit 1.1.0 import and measurement recipe
 
-All joined documents must use the same contract generation. There is no automatic
-upgrade of 0.6.4 records. `scripts/gen-framework-lift-v11.mjs --check` verifies the
-five committed successor schemas; `scripts/test-framework-lift-v11.mjs` checks
-live admission, arithmetic, unavailable state closure and privacy boundaries.
+All joined documents must use the same contract generation. Verify the five
+committed successor schemas from the repository root.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-v11 --check
+```
+
+Run the successor gate after building the CLI to check live admission,
+arithmetic, unavailable state closure and privacy boundaries.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- framework-lift-v11-gate --check
+```
 
 Sampling numbers and pricing may retain `unknown/withheld/unsupported` states.
 Each resource limit is either a bounded integer, `{ "state": "unbounded" }` or
@@ -178,7 +192,7 @@ ordinary files such as `.gitignore` can be pinned; traversal and unsafe aliases
 remain refused. Exact `filesRead` stays unknown when only a subset was audited;
 `sourceFilesReadLowerBound` and `sourceMarkerBytes` preserve that separate evidence.
 
-The offline `scripts/research/framework-lift-import.mjs` verifies the original
+The offline `framework-lift-research import` command verifies the original
 manifest and raw usage before writing to a fresh directory outside the archive.
 It checks record-arm/compare parity with the independently audited disclosure,
 retains the incomplete Devin B1 and unknown costs, and makes no provider request.

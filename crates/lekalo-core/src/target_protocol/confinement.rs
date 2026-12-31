@@ -922,6 +922,16 @@ impl Sandbox {
                 return Err(refusal("evidence-producer"));
             }
         }
+        if filename.eq_ignore_ascii_case("lekalo-cpython")
+            || filename.eq_ignore_ascii_case("lekalo-cpython.exe")
+        {
+            let entry = args
+                .first()
+                .map(Path::new)
+                .filter(|entry| entry.parent() == Some(self.runtime.as_path()) && entry.is_file())
+                .ok_or_else(|| refusal("sandbox-runtime"))?;
+            stage_cpython(&program, entry, &self.runtime)?;
+        }
         let pre_args = interpreter_pre_args(&destination);
         if !pre_args.is_empty() {
             args.splice(0..0, pre_args.iter().map(|arg| (*arg).to_owned()));
@@ -1279,6 +1289,75 @@ fn checked_destination(
     Ok(current)
 }
 
+// An explicit portable interpreter can be relocated without exposing the
+// host installation. The script (pinned as the entry) binds every companion.
+// Neither input documents nor project paths can supply file names.
+fn stage_cpython(program: &Path, entry: &Path, runtime: &Path) -> Result<(), TargetFailure> {
+    use std::io::{BufRead, Read, Write};
+    const HEADER: &str = "# lekalo-cpython/1 ";
+    const ASSETS: &[&str] = &[
+        "python313.zip",
+        "python313.dll",
+        "vcruntime140.dll",
+        "vcruntime140_1.dll",
+        "unicodedata.pyd",
+        "_hashlib.pyd",
+        "libcrypto-3.dll",
+        "Python",
+        "_sha2.so",
+        "_md5.so",
+        "_sha1.so",
+        "_sha3.so",
+        "_blake2.so",
+        "unicodedata.so",
+        "math.so",
+        "_struct.so",
+        "binascii.so",
+        "_opcode.so",
+    ];
+    let invalid = || refusal("sandbox-runtime");
+    let file = std::fs::File::open(entry).map_err(|_| invalid())?;
+    let mut line = Vec::new();
+    std::io::BufReader::new(file.take(4096))
+        .read_until(b'\n', &mut line)
+        .map_err(|_| invalid())?;
+    let header = std::str::from_utf8(&line)
+        .map_err(|_| invalid())?
+        .strip_prefix(HEADER)
+        .and_then(|s| s.strip_suffix('\n'))
+        .ok_or_else(invalid)?;
+    let assets: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(header).map_err(|_| invalid())?;
+    if !assets.contains_key("python313.zip") || assets.keys().any(|k| !ASSETS.contains(&k.as_str()))
+    {
+        return Err(invalid());
+    }
+    let source = Fs::open(program.parent().ok_or_else(invalid)?).map_err(|_| invalid())?;
+    let install = |name: &str, data: &[u8]| {
+        std::fs::File::create_new(runtime.join(name))
+            .and_then(|mut output| output.write_all(data))
+            .map_err(|_| invalid())
+    };
+    let mut remaining = 128 * 1024 * 1024;
+    for (name, expected) in assets {
+        let bytes = source
+            .read_file_opt("", &name, remaining.min(64 * 1024 * 1024))
+            .map_err(|_| invalid())?
+            .ok_or_else(invalid)?;
+        if plan::sha256_hex(&bytes) != expected {
+            return Err(invalid());
+        }
+        remaining -= bytes.len();
+        install(&name, &bytes)?;
+    }
+    // A fixed ._pth avoids site initialization, registry and environment paths.
+    install("lekalo-cpython._pth", b"python313.zip\n.\n")?;
+    if cfg!(windows) {
+        install("python313._pth", b"python313.zip\n.\n")?;
+    }
+    Ok(())
+}
+
 fn bounded_launch_digest(path: &Path) -> Option<String> {
     use sha2::{Digest, Sha256};
     use std::io::Read;
@@ -1336,6 +1415,11 @@ struct InterpreterRuntimeSpec {
 }
 
 const INTERPRETER_RUNTIME_SPECS: &[InterpreterRuntimeSpec] = &[
+    InterpreterRuntimeSpec {
+        stem: "lekalo-cpython",
+        pre_args: &["-I", "-S", "-B"],
+        windows_assets: &[],
+    },
     // Node otherwise walks every host ancestor of an absolute main script with
     // lstat; preserving symlinks avoids granting access to C:\ or user-home ancestors.
     InterpreterRuntimeSpec {
@@ -1386,6 +1470,42 @@ fn runtime_assets(program: &Path) -> &'static [&'static str] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portable_python_requires_the_pinned_library_and_only_known_assets() {
+        let source = tempfile::tempdir().unwrap();
+        let program = source.path().join("lekalo-cpython");
+        let entry = source.path().join("entry.py");
+        let library = source.path().join("python313.zip");
+        std::fs::write(&library, b"library").unwrap();
+        let digest = super::plan::sha256_hex(b"library");
+        let run = |key: &str| {
+            let runtime = tempfile::tempdir().unwrap();
+            let header = serde_json::json!({"python313.zip": &digest, (key): &digest});
+            std::fs::write(&entry, format!("# lekalo-cpython/1 {header}\npass\n")).unwrap();
+            super::stage_cpython(&program, &entry, runtime.path()).map(|()| runtime)
+        };
+        let staged = run("python313.zip").unwrap();
+        assert_eq!(
+            std::fs::read(staged.path().join("python313.zip")).unwrap(),
+            b"library"
+        );
+        let opcode = source.path().join("_opcode.so");
+        std::fs::write(&opcode, b"library").unwrap();
+        let staged = run("_opcode.so").unwrap();
+        assert_eq!(
+            std::fs::read(staged.path().join("_opcode.so")).unwrap(),
+            b"library"
+        );
+        std::fs::write(&opcode, b"changed").unwrap();
+        assert!(run("_opcode.so").is_err());
+        std::fs::write(source.path().join("unexpected.so"), b"library").unwrap();
+        assert!(run("unexpected.so").is_err());
+        assert!(run("../library").is_err());
+        assert!(run("sitecustomize.py").is_err());
+        std::fs::write(&library, b"changed").unwrap();
+        assert!(run("python313.zip").is_err());
+    }
 
     #[test]
     fn an_already_staged_program_is_not_copied_over_itself() {
@@ -1533,78 +1653,66 @@ mod tests {
         assert!(lane_memory_bound(ReadOnlyLane::LinuxNamespace).is_some());
     }
 
-    // Qualification-only evidence from fixed code and owned synthetic data.
-    // Product diagnostics must continue to discard raw backend/provider stderr.
+    // Runtime-specific Node qualification runs in lekalo-typescript's
+    // public scan suite. The core suite exercises both confined transports.
     #[cfg(unix)]
     #[test]
-    fn unix_confined_runtime_qualification() {
+    fn unix_confined_scan_fixture_qualification() {
         let root = tempfile::tempdir().unwrap();
-        let sandbox = Sandbox::new(root.path(), &[], &[], false, SandboxPolicy::strict()).unwrap();
         let command = transport::AdapterCommand {
-            program: "node".into(),
-            args: vec![
-                "-e".into(),
-                "process.stdout.write('lekalo-confined-node-ok')".into(),
-            ],
-        };
-        let limits = transport::TransportLimits {
-            timeout_ms: 5_000,
-            max_output_bytes: 1_024,
-            max_stderr_bytes: 8_192,
-            ..Default::default()
-        };
-        let result = sandbox
-            .run(&command, b"", &limits, false, None, &[])
-            .unwrap();
-        assert_eq!(
-            result.exit_code,
-            0,
-            "private synthetic launch evidence: stderr={:?}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        assert_eq!(result.stdout, b"lekalo-confined-node-ok");
-
-        // Loading a copied module and reading the request exercise runtime
-        // paths that the inline startup control above does not touch.
-        let sandbox = Sandbox::new(root.path(), &[], &[], false, SandboxPolicy::strict()).unwrap();
-        let command = transport::AdapterCommand {
-            program: "node".into(),
-            args: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../tests/fixtures/target-protocol/fake-adapter.mjs")
-                .to_string_lossy()
-                .into_owned()],
+            program: super::super::fake_adapter::binary("typescript-scan-adapter").to_owned(),
+            args: vec![],
         };
         let request = include_bytes!(
             "../../../../tests/fixtures/target-protocol/valid/describe-request.json"
         );
+        let sent: serde_json::Value = serde_json::from_slice(request).unwrap();
         let limits = transport::TransportLimits {
+            timeout_ms: 5_000,
             max_output_bytes: 8_192,
-            ..limits
+            max_stderr_bytes: 8_192,
+            ..Default::default()
         };
-        let result = sandbox
-            .run(&command, request, &limits, false, None, &[])
-            .unwrap();
-        assert_eq!(
-            result.exit_code,
-            0,
-            "private synthetic adapter evidence: stderr={:?}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        let response: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
-        assert_eq!(response["operation"], "describe");
+        for file in [false, true] {
+            let sandbox =
+                Sandbox::new(root.path(), &[], &[], false, SandboxPolicy::strict()).unwrap();
+            let result = sandbox
+                .run(&command, request, &limits, file, None, &[])
+                .unwrap();
+            assert_eq!(
+                result.exit_code,
+                0,
+                "private scan fixture stderr: {:?}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            let response: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+            assert_eq!(response["operation"], "describe");
+            assert_eq!(response["request_id"], sent["request_id"]);
+            assert_eq!(response["status"], "ok");
+        }
+    }
 
+    #[cfg(unix)]
+    #[test]
+    fn unix_confined_runtime_qualification() {
+        let root = tempfile::tempdir().unwrap();
+        let request = include_bytes!(
+            "../../../../tests/fixtures/target-protocol/valid/describe-request.json"
+        );
+        let limits = transport::TransportLimits {
+            timeout_ms: 5_000,
+            max_output_bytes: 8_192,
+            max_stderr_bytes: 8_192,
+            ..Default::default()
+        };
         // Denied absolute writes must fail inside the namespace as well as
         // preserve the real project. Empty mount ancestors are not outputs.
         std::fs::create_dir_all(root.path().join(".lekalo/ir")).unwrap();
         std::fs::write(root.path().join(".lekalo/ir/input.json"), b"owned input").unwrap();
         let sandbox = Sandbox::new(root.path(), &[], &[], false, SandboxPolicy::strict()).unwrap();
         let command = transport::AdapterCommand {
-            program: "node".into(),
+            program: super::super::fake_adapter::binary("boundary-adapter").to_owned(),
             args: vec![
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../tests/fixtures/target-protocol/boundary-adapter.mjs")
-                    .to_string_lossy()
-                    .into_owned(),
                 "--mode".into(),
                 "describe-read".into(),
                 "--host-root".into(),
@@ -1670,15 +1778,12 @@ mod tests {
     }
 
     #[test]
-    fn isolated_node_handshake_has_a_working_positive_control() {
+    fn isolated_adapter_handshake_has_a_working_positive_control() {
         let root = tempfile::tempdir().unwrap();
         let mut client = super::super::TargetClient::default();
         let command = transport::AdapterCommand {
-            program: "node".into(),
-            args: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../tests/fixtures/target-protocol/fake-adapter.mjs")
-                .to_string_lossy()
-                .into_owned()],
+            program: super::super::fake_adapter::executable().to_owned(),
+            args: vec![],
         };
         let result = client.describe(&command, root.path());
         assert!(result.is_ok(), "{result:?}");

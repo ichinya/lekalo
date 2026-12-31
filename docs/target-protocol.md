@@ -175,9 +175,11 @@ preflight refusals retain `unsupported-version`, exit 5/stderr.
 ## Transport and decoding
 
 The executable is launched from an argv vector without a command interpreter.
-Requests use stdin or an exclusively created bounded request file, passed as
-`--lekalo-request-file PATH`. Owned request resources are cleaned on every
-return path, including spawn failure; Unix request files use mode 0600.
+The host sends `describe` on stdin. When the adapter advertises only the
+`file` transport, the host sends subsequent requests in an exclusively
+created bounded file and passes `--lekalo-request-file PATH`. The host cleans
+up the request file on every return path, including spawn failure. Unix
+request files use mode 0600.
 The response is one JSON envelope on stdout. Stderr is captured under a
 64 KiB cap and never parsed as protocol or projected into public diagnostics.
 
@@ -319,10 +321,27 @@ terminates/reaps the owned process, with no ambient fallback. Successful CI
 execution does not strengthen sampled supervision into a hard resource cap.
 
 The executable and a first-argument script are copied into a private runtime.
+On Unix, a watch capture records the owner execute bit for explicitly selected
+files and restores it on their private copies. The lockfile still pins the
+adapter bytes. A change to this bit is visible as a source revision change.
 Additional external runtime assets/packages need an explicit bundle
 contract (**Planned**) and receive no implicit host grant. Node's preserve-symlinks flags
-avoid reading host ancestors of the already link-free copied script. The
-reference adapter is a standalone Node script; these host tests do not qualify every target package. The PHP adapter and native tutorial have separate checks and explicit execution limits.
+avoid reading host ancestors of the already link-free copied script.
+
+The kernel, core and CLI tests share standalone Rust adapters in
+`tests/fixtures/target-protocol/fake-adapter/`. Each suite builds them on
+first use with Cargo in offline mode. The fixture lockfile pins dependencies
+already used by the root workspace. Keep both lockfiles in sync when updating
+those crates.
+
+The filesystem boundary, containment and Unix transport suites run without
+Node.js. The containment tests package the native probe with its own manifest.
+The Unix transport tests build their probe before starting the watchdog and
+check that a surviving descendant would leave a detectable marker.
+The separate Unix interpreter test exercises Node startup, loading a copied
+scanner module and returning the request ID over stdin/stdout.
+The PHP adapter and native tutorial have separate checks and explicit
+execution limits.
 
 ## The Node/TypeScript kernel adapter (issue #43)
 
@@ -452,6 +471,15 @@ The host sends the selected family digests to the adapter using
 `--lekalo-evidence-pins-json`. Generic facts are admitted by the standalone scan path. Watch partitions continue to use their native inventory.
 
 ## Failure classification and integration
+
+The contract gate checks the canonical wire fixtures, logical path and scope
+boundaries, and lint evidence compatibility across the negotiated schemas.
+The kernel conformance tests execute contextual refusal vectors and check their
+registered diagnostics.
+
+Run `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- target-protocol-gate --check`
+for the contract fixtures and `cargo test -p lekalo-kernel --lib target_protocol_conformance --locked`
+for the kernel vectors.
 
 | Failure | Public status / exit / stream |
 | --- | --- |

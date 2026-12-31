@@ -39,16 +39,14 @@ jobs:
           ref: refs/tags/${{ env.RELEASE_TAG }}
           path: source
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@stable
+      - name: Build the release helper
+        run: cargo build --manifest-path automation/scripts/ci/Cargo.toml --locked --bin lekalo-release --target-dir automation/scripts/ci/target
       - name: Verify tag, release title, Cargo versions and clean source
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node automation/scripts/release.mjs prepare
+        run: ./automation/scripts/ci/target/debug/lekalo-release prepare
 
   build:
     name: Build ${{ matrix.target }}
@@ -83,10 +81,6 @@ jobs:
           ref: ${{ needs.prepare.outputs.source-commit }}
           path: source
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -94,7 +88,7 @@ jobs:
         working-directory: source
         run: cargo build --release --locked -p lekalo-cli --bin lekalo --target ${{ matrix.target }}
       - name: Package and run the extracted executable
-        run: node automation/scripts/release.mjs package
+        run: cargo run --manifest-path automation/scripts/ci/Cargo.toml --locked --bin lekalo-release -- package
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.target }}
@@ -123,18 +117,17 @@ jobs:
           ref: refs/tags/${{ env.RELEASE_TAG }}
           path: source
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the release helper
+        run: cargo build --manifest-path automation/scripts/ci/Cargo.toml --locked --bin lekalo-release --target-dir automation/scripts/ci/target
       - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: dist
           merge-multiple: true
       - name: Verify all five archives and write SHA256SUMS.txt
-        run: node automation/scripts/release.mjs collect
+        run: ./automation/scripts/ci/target/debug/lekalo-release collect
       - name: Upload assets and verify the downloaded release files
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node automation/scripts/release.mjs publish
+        run: ./automation/scripts/ci/target/debug/lekalo-release publish

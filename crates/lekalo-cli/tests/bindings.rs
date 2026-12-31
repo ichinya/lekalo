@@ -13,7 +13,6 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 const APP: &str = "tests/fixtures/bindings/app";
-const SCANNER: &str = "tests/fixtures/bindings/ts-scanner.mjs";
 
 fn alias_free_path(path: &Path) -> PathBuf {
     let canonical = path.canonicalize().expect("canonicalize path");
@@ -104,16 +103,13 @@ impl Sandbox {
             "default",
             "--project",
             "proj",
-            "node",
             scanner.as_str(),
         ];
         args.extend_from_slice(extra);
         self.run(&args)
     }
     fn scanner(&self) -> String {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../")
-            .join(SCANNER)
+        alias_free_path(crate::fake_adapter::binary("typescript-scan-adapter"))
             .to_string_lossy()
             .into_owned()
     }
@@ -202,7 +198,6 @@ fn scan_refuses_an_undeclared_target_through_the_protocol() {
         "php-laravel",
         "--project",
         "proj",
-        "node",
         &sandbox.scanner(),
     ]);
     // The reference scanner declares only node-typescript, so the

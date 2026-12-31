@@ -33,7 +33,10 @@
       ],
       "properties": {
         "script": {
-          "const": "scripts/gen-suite-coverage.mjs"
+          "enum": [
+            "scripts/gen-suite-coverage.mjs",
+            "scripts/contracts/golden_coverage_author.rs"
+          ]
         },
         "reviewed": {
           "type": "boolean"

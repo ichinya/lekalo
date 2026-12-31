@@ -18,10 +18,12 @@ services:
       - lekalo-rust-discovery
   discovery/typescript:
     command:
-      - lekalo-typescript-discovery
+      - node
+      - tools/lekalo-typescript-discovery.mts
   discovery/python:
     command:
-      - lekalo-python-discovery
+      - python3
+      - tools/lekalo-python-discovery.py
   requirements:
     command:
       - lekalo-openspec
@@ -40,12 +42,18 @@ own service results. It does not run every service's domain check automatically.
 Service sources accept installed commands, `path:...`, `gh/OWNER/REPO#REF` and the
 other runtime coordinates. Repository sources must contain a valid runtime
 `lekalo.package.json` and the runnable files it declares. Source-only Rust
-repositories are not compiled by the product resolver. Build/install these six
-executables separately, or publish a package containing a prebuilt executable.
-For example, `cargo install --locked --path crates/discovery --root /your/tools`
-from a language repository installs its discovery executable. HLV/OpenSpec use
-`--path .`. Add `/your/tools/bin` to PATH before locking. Cargo's installed copy
-is a regular file; its hardlinked `target/debug` output is not an installation.
+repositories are not compiled by the product resolver. Install compiled commands on PATH before locking.
+For Go, install `./cmd/lekalo-go-discovery` from the Go module. For the Rust
+discovery service use `cargo install --locked --path crates/discovery` from
+the Rust package. HLV and OpenSpec use `--path .`. Copy the standalone Python
+and TypeScript scripts from each package's `services/` folder into `tools/`
+as shown above. Use CPython 3.13 and Node.js 22.18+ or 24.
+The default development map selects the standalone Python script on Linux,
+where the sandbox can read the system standard library under `/usr`.
+On Windows and macOS, build the [portable CPython directory](public-python-scan.md#build-and-provision).
+For `discovery/python`, set the command to the absolute paths of
+`lekalo-cpython` (`.exe` on Windows) and `discovery.py`, in that order.
+Keep the interpreter and its companion files together when moving the directory.
 
 Service keys `discovery` and `discovery/NAME` select discovery providers;
 `requirements` and `trace` each select exactly one provider. There may be at most
@@ -88,31 +96,91 @@ Responses must have the expected schema and no unknown fields.
 * **Trace** calls `trace.mappings` with opaque mapping IDs, required systems,
   revisions and aliases. Every requested ID must receive exactly one accepted
   state. HLV owns its ambiguity/staleness rules. Core retains graph validation,
-  evidence admission and diagnostics; the bridge does not execute an HLV tracer.
+  evidence admission and diagnostics. Selecting `lekalo-hlv` as `services.trace`
+  only enables mapping.
 
 These are service extensions around existing adoption/requirements/trace formats.
 The older requirement ID grammar and trace system vocabulary remain bounded host
 contracts. This extraction does not make every legacy format extensible.
 
+### Running HLV tests
+
+To run tests and produce HLV execution evidence, install the separate
+[`lekalo-hlv-run` command](https://github.com/ichinya/lekalo-hlv#исполнение-с-hlv-evidence-v1)
+with `cargo install --locked --path runner` from the `lekalo-hlv` repository.
+It requires the upstream `hlv` executable on PATH or supplied via `--hlv`.
+Run it explicitly with a trusted plan. Each command runs with your permissions
+in the project root.
+
 ## Development and CI
 
 `external-tools.lock.json` pins the owner repositories and service build targets.
-It is integration tooling, not a product language registry. Run:
+The native service build needs Rust and Go 1.24 with its local toolchain.
+For a service with a `go.mod` manifest, the build selects `./cmd/<binary>`
+when the module has a `cmd` directory. Single-command modules without that
+directory build at the module root. Both use `CGO_ENABLED=0`.
+CI uses the same SQL executable for the named catalog service and the legacy
+storage provider.
+
+For local integration tests, `--stage` exports the Git index to a new temporary
+directory, provisions package inputs there and prints its path. Staged changes
+are included. Unstaged edits, untracked files and Git history stay in the
+original checkout. The directory is created under `BB_THREAD_STORAGE` when set
+or the system temporary directory otherwise. Keep the directory for repeat
+runs or remove it when finished. Pinned package checkouts stay in their cache.
 
 ```sh
-node scripts/external-tool.mjs --provision
-node scripts/external-tool.mjs --build-services
-export LEKALO_SERVICES="$(node --input-type=module -e 'import {serviceEnvironment} from "./scripts/lib/external-services.mjs"; console.log(serviceEnvironment("target"))')"
+settings=$(mktemp)
+snapshot=$(GITHUB_ENV="$settings" cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --stage) || exit 1
+cd "$snapshot" || exit 1
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
+while IFS= read -r setting; do export "$setting"; done < "$settings"
+rm -f -- "$settings"
 cargo test --locked -p lekalo-core --test requirements --test trace_assessment --test init_adopt_boundary
 ```
+
+CI and checks that require Git history use `--provision` in a disposable
+checkout. This writes the package files directly into that checkout.
+
+For package integration jobs, the SDK's `stage-host-tests` action selects
+`tests/host/<package-id>/crates/` from the pinned host revision. It copies
+the tracked Rust tests and examples into the corresponding crates and registers
+the test targets in that disposable checkout. Each job stages one candidate.
+This keeps the different `package_adoption` suites separate and leaves the
+default Cargo test suite independent of package toolchains.
 
 The explicit `LEKALO_SERVICES` JSON Source map is for development/embedding and
 bypasses project selection/lock. Production projects should use `lekalo.yaml` and
 its lock. CI provisions exact commits, builds separate executables with debug
 information and incremental compilation disabled, then includes them in the
 existing digest-checked runtime artifact. Consumer jobs reuse that artifact.
-Core's Cargo graph contains none of these six packages. Their library tests run
-in the owner repositories; host process and confinement tests remain here.
+The default `--service-environment` map matches the native services in CI.
+On macOS, scripts with `macosCacheMajor` use the latest matching interpreter
+in the runner tool cache for the current architecture. The TypeScript package
+uses the relocatable Node.js 24 binary because the sandbox cannot load the
+Homebrew installation's libraries. If the cache is absent, provide a
+self-contained interpreter on PATH. This selection only affects CI tooling.
+Use `--service-environment --with-packages` for the package commands,
+including managed TypeScript rendering, Java discovery and Ruby discovery.
+These require the dependencies of the selected packages. For a project
+using just one of these services, select it directly in `lekalo.yaml`.
+To exercise the core Rust lane after provisioning, run the following commands
+from the repository root.
+
+```sh
+cargo build --locked --bins --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --target-dir target/debug/adapter-fixture
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-rust-tests -- --lane=core
+```
+
+For the kernel and core integration suites, this runner supplies a temporary
+Rust process that replays exact managed requests from the pinned TypeScript
+package's `test/managed-host.json`. The package checks each response and
+refusal against its renderer. The host checks the inspection bytes and rejects
+unknown requests. An explicitly selected managed service takes precedence.
+The fixture is scoped to these tests and is absent from runtime artifacts.
+Use the runner for those suites in a checkout without Node.js.
+Library tests run in the owner repositories. Host process and confinement
+tests remain here.
 
 
 ## Expression generators
@@ -120,10 +188,11 @@ in the owner repositories; host process and confinement tests remain here.
 `lekalo expressions render FILE --target NAME --project DIR` selects the service
 `expressions/NAME` from DIR. Set its `command` to an installed executable or
 use a Git package implementing `expressions.render`. Run `lekalo runtime lock`
-after selecting it. The TypeScript, PHP and Go repositories ship the original
-generators in `crates/expressions`. For example, install the PHP package with
-`cargo install --locked --path crates/expressions` in its checkout, then select
-`services: {"expressions/php": {"command": ["lekalo-expressions-php"]}}`.
+after selecting it. For TypeScript, copy `services/lekalo-expressions-node.mts`
+from the TypeScript package to `tools/` and use `node` followed by
+`tools/lekalo-expressions-node.mts` as separate command arguments.
+In the Go package, run `go install ./cmd/lekalo-expressions-go`.
+For PHP, use the script described below.
 
 The host sends `schema: lekalo/expression-projection/v1`, the semantic identity
 and the ordered records. Each record has an id, typed parameters, result type
@@ -134,20 +203,56 @@ and the generated source in `program`. A new target uses the same operation.
 ## Pre-generation attachment checks
 
 Projects using the legacy operations and route inputs select `attachments/operations`
-and `attachments/routes` independently. The Laravel owner ships
-`lekalo-laravel-attachments`. Install it with `cargo install --locked --path crates/attachments`
-in that checkout, select its command for both roles, and lock the selections.
+and `attachments/routes` independently. Both roles use the same validator in
+[lekalo-php](https://github.com/ichinya/lekalo-php/tree/main/services).
+
 Before generation the host supplies the input text, validated canonical IR,
 registry bindings, transport and evidence digests. The selected service returns
 the semantic findings through `attachments.check`. The host refuses unavailable
 validators, incomplete responses and findings before accepting generated writes.
 
+## PHP service commands
+
+Copy the selected standalone files from `lekalo-php/services/` into `tools/`
+in your project. PHP CLI 8.0 or later must be on PATH. Use one argument per
+line in `lekalo.yaml`. Keep only the roles your project uses.
+
+```yaml
+schema: lekalo/runtime-config/v1
+services:
+  discovery/php:
+    command:
+      - php
+      - tools/lekalo-php-discovery.php
+  expressions/php:
+    command:
+      - php
+      - tools/lekalo-expressions-php.php
+  attachments/routes:
+    command:
+      - php
+      - tools/lekalo-laravel-attachments.php
+  attachments/operations:
+    command:
+      - php
+      - tools/lekalo-laravel-attachments.php
+```
+
+When replacing the former single-binary commands, run `lekalo runtime lock`
+and `lekalo runtime check`. The lock covers both PHP and the script. Repeat
+these steps after updating either file.
+
 ## Project discovery
 
-Ruby and Java discovery can be selected with `discovery/ruby: gh/ichinya/lekalo-ruby`
-and `discovery/java: gh/ichinya/lekalo-java`. These packages run on Node and inspect
-manifest names, including Gradle settings files at a workspace root. Composer and
-Deno observations come from the PHP and TypeScript discovery services.
+Select `gh/ichinya/lekalo-ruby` for `discovery/ruby` with a system Ruby
+installation and `json` available in the isolated process. Select
+`gh/ichinya/lekalo-java` for `discovery/java` after installing
+[the Java native image](https://github.com/ichinya/lekalo-java#сборка)
+as `lekalo-java-discovery` on PATH. The JVM launcher needs a full JDK
+directory and cannot run as a copied executable inside the sandbox.
+Both services inspect manifest names only. Gradle settings files identify
+a workspace root. Composer and Deno observations come from the PHP and
+TypeScript discovery services.
 
 ## Native pilot profiles
 
@@ -164,13 +269,16 @@ stages the verified worker bytes and observes the execution itself.
 
 A project can install one SQL provider for several application components. The
 service source may be a Git package, a local package directory or a command.
-For example, the following entries belong in a `lekalo/runtime-config/v1`
-configuration alongside the component runtimes.
+The example uses the standalone Go binary `lekalo-sql` on PATH. Build it
+in the SQL package with `go build -trimpath -o lekalo-sql .` using Go 1.24
+or later. The Git source `gh/ichinya/lekalo-sql` uses that same executable.
 
 ```yaml
 schema: lekalo/runtime-config/v1
 services:
-  sql: gh/ichinya/lekalo-sql
+  sql:
+    command:
+      - lekalo-sql
 components:
   api:
     path: api
@@ -180,7 +288,9 @@ components:
       dialect: postgres
   app:
     path: app
-    runtime: gh/ichinya/lekalo-typescript
+    runtime:
+      command:
+        - lekalo-rust-check
     sql:
       service: sql
       dialect: sqlite

@@ -1,50 +1,106 @@
 # Maintenance scripts
 
-Platform CI uses [ci-runtime-artifacts.mjs](ci-runtime-artifacts.mjs) to package
-and verify debug/release CLI files and the debug TypeScript native example on
-Linux, Windows and macOS. Its manifest binds source/run/producer attempt,
+Platform CI uses [the Rust runtime handoff](ci/runtime_artifacts.rs) to package
+and verify the debug/release CLI files, the watch test adapters and driver,
+and the orchestration and TypeScript scan adapters on Linux, Windows and macOS. Its manifest binds source/run/producer attempt,
 OS/architecture/runner label/hosted `ImageOS` family/profile and every file's
 size and SHA-256. Verification
 rejects unknown files, unsafe paths, symlinks and missing or mismatched data
 before installing anything. Executable permissions are restored afterwards.
+The debug handoff includes the watch test adapters and driver.
 
-[check-ci-platform.mjs](check-ci-platform.mjs) checks the reusable job graph,
+To run the watch CLI probes locally, build the test adapters alongside a
+debug CLI and run the checks from the repository root.
+
+```sh
+cargo build -p lekalo-cli --bin lekalo --locked
+cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-adapter --bin watch-selective-adapter --bin orchestration-adapter --bin typescript-scan-adapter --target-dir target/test-fixtures --locked
+cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin watch-cli-probe --features watch-contract-probes --target-dir target/test-fixtures --locked
+./target/test-fixtures/debug/watch-cli-probe platform
+./target/test-fixtures/debug/watch-cli-probe boundaries
+./target/test-fixtures/debug/watch-cli-probe faults
+./target/test-fixtures/debug/watch-cli-probe successor
+./target/test-fixtures/debug/watch-cli-probe equivalence
+./target/test-fixtures/debug/watch-cli-probe consumers
+```
+
+[ci-platform](ci/platform_ci.rs) checks the reusable job graph,
 runtime handoff, path-filter lane routing, `ci-gate` aggregator, original gate
 inventory and unchanged event/release policies.
-[ci-select-lanes.mjs](ci-select-lanes.mjs) computes affected areas on pull
+[The Rust lane selector](ci/select_lanes.rs) computes affected areas on pull
 requests (fail-closed to a full run for unclassified paths or non-PR events)
 and verifies every selected lane in `ci-gate`.
-[lib/ci-workflow.mjs](lib/ci-workflow.mjs) reads the repository's strict block
+[workflow.rs](ci/workflow.rs) reads the repository's strict block
 layout and complete setup-step aliases; actionlint validates the YAML itself.
-Run `node --test scripts/ci-runtime-artifacts.test.mjs scripts/ci-platform.test.mjs scripts/ci-select-lanes.test.mjs`
-for the handoff, lane-selection and negative graph controls. See the [contributor guide](../docs/contributing.md#platform-ci-lanes)
-for owners, prerequisites, cache separation and rerun procedure. The separate
-Linux/x64 Contracts helper keeps its existing ABI and artifact contract.
+Run `cargo test --manifest-path scripts/ci/Cargo.toml --locked` for the lane policy and runtime handoff.
+Run `cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform`
+for the handoff, lane-selection and negative graph controls. The reviewed
+transitions in [platform-transitions.json](../.github/ci/platform-transitions.json)
+map current workflows to the frozen inventory. See the [contributor guide](../docs/contributing.md#platform-ci-lanes)
+for owners, prerequisites, cache separation and rerun procedure. The Linux/x64
+Contracts producer also packages the privacy checker for its contract gates.
 
-[ci-rust-tests.mjs](ci-rust-tests.mjs) partitions remaining tests into independent
+[The Rust test runner](ci/rust_tests.rs) partitions tests into independent
 `--lane=core` and `--lane=process` jobs. The latter owns CLI tests and the bounded
 Windows watch/boundary fixtures; qualifications stay in the former. Use
 `--check-coverage` across all lanes to detect omitted or repeated cases.
-[privacy-runtime-helpers.test.mjs](privacy-runtime-helpers.test.mjs) verifies
-that privacy runtime gates use the required debug handoff with Cargo absent
-and refuse a missing handoff rather than building or using a release binary.
-Run it with `node --test scripts/privacy-runtime-helpers.test.mjs`.
+The Rust privacy runtime gates reuse the verified debug handoff in CI.
+Run `cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates foundation_privacy_runtime::tests`
+to check debug-only selection in CI and the standalone release fallback.
+
+The [Rust Change contract gates](contracts/change.rs) drive the provisioned CLI
+through planning, application, replay and refusal cases. Boon validates checked-in
+schemas independently of the CLI. Run a gate against the debug artifact or set
+`LEKALO_BIN` to an absolute executable path. The `bindings` gate uses the
+pinned TypeScript sources installed by the external fixture provisioner.
+The `ownership` gate uses a read-only Rust fixture for managed admission.
+The TypeScript package runs the renderer and generated-test acceptance gate.
+The `query-transport-bindings` gate uses the CI-built `orchestration-adapter`
+fixture. Set `LEKALO_ORCHESTRATION_FIXTURE` to use an alternate build.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- defaults
+```
+
+Verify the versioned ownership schemas with `ownership-contracts`. Append
+`--write` to regenerate the published schema files.
+
+Regenerate Module API goldens with the built CLI and
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- module-api-fixtures --write`.
+Run the boundary suite with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- module-api-gate --check`.
+Seal the two independently authored mapping examples with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- module-mapping-fixtures --write`.
+Verify the ten Adoption schemas with
+`cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- adoption --check`.
+The same command with `--write` publishes the reviewed shapes in [the Adoption schema declarations](contracts/adoption_schema_shapes.json).
+Run `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- adoption-gate --check`
+to check the registry and exercise Adoption against the built CLI and scanner.
 
 Scripts here are maintained repository tools. Use [contributing](../docs/contributing.md) for setup and check selection. This page inventories script roles. A fixture writer may be required even when CI invokes only its verifier.
 
 | Family | Purpose and entry points |
 | --- | --- |
-| Verifiers | `test-*.mjs`, `check-*.mjs` and [run-golden.mjs](run-golden.mjs); required invocations and prerequisites are in [CI](../.github/workflows/ci.yml) and their owning reference pages. |
-| Documentation | [test-docs-ownership.mjs](test-docs-ownership.mjs), [test-docs-examples.mjs](test-docs-examples.mjs); both accept `--static` for prose maintenance. Runtime replay additionally needs the matching built CLI and lane dependencies. |
-| Documentation writer | [update-docs-owners.mjs](update-docs-owners.mjs) requires `--write` and a matching built CLI; updates the ownership inventory and CLI index. |
-| Fixture and contract writers | `gen-*.mjs`, `regen-*.mjs`, [gen-trace-fixtures.cjs](gen-trace-fixtures.cjs) and `update-golden-*.mjs`; inspect each script's accepted arguments and output paths before use. Some write immediately; others require `--write`. Review exact versions, hashes and provenance. |
-| Shared helpers | `lib/`, privacy helpers, [registry-union.mjs](registry-union.mjs), [model-fixture-manifest.mjs](model-fixture-manifest.mjs) and [requirements-trace-canonical.mjs](requirements-trace-canonical.mjs). |
-| Benchmarks and integrations | [bench-search.mjs](bench-search.mjs), [bench-cli-timings.mjs](bench-cli-timings.mjs), [bench-parallel-208.mjs](bench-parallel-208.mjs), [perf-baseline-report.mjs](perf-baseline-report.mjs), [test-bench-cli-timings.mjs](test-bench-cli-timings.mjs), [benchmark-ai-workspace-context.mjs](benchmark-ai-workspace-context.mjs), [ai-workspace-hook.mjs](ai-workspace-hook.mjs) and [pilot-brownfield-ts.mjs](pilot-brownfield-ts.mjs); use the owning reference's declared scope. |
-| Release tooling | [release.mjs](release.mjs), [release.test.mjs](release.test.mjs) and [release maintainer guide](../docs/releasing.md). |
-| CI artifact handoff | [ci-contracts-cli.mjs](ci-contracts-cli.mjs) packages and verifies the Contracts Linux CLI against the checkout SHA and content digest; `prepare <directory> --strip` removes unneeded symbols from the copy before hashing, leaving Cargo output intact. [ci-contracts-cli.test.mjs](ci-contracts-cli.test.mjs) covers refused and matching artifacts, including real Linux executables. SDK oracles and release gates retain their own builds. |
+| Verifiers | [Contract gates](contracts/Cargo.toml) and [CI tools](ci/Cargo.toml). See [CI](../.github/workflows/ci.yml) and the reference pages for invocations and prerequisites. |
+| Documentation | [docs-maintenance](contracts/docs_maintenance.rs) verifies ownership and replays examples. Both modes accept `--static` for prose maintenance. Runtime replay needs the matching built CLI and lane dependencies. |
+| Documentation writer | [docs-maintenance](contracts/docs_maintenance.rs) with `--write` refreshes the ownership inventory and CLI index from the matching built CLI. See [the contributor commands](../docs/contributing.md#documentation-changes). |
+| Fixture and contract writers | [protocol-schema-tool](contracts/protocol_schemas.rs) and [golden-fixture-gates](contracts/golden_fixture_gates.rs). Check each tool's arguments, versions, output paths and provenance before writing. |
+| Shared helpers | [Registry union guard](ci/registry_union.rs) and [model fixture manifest](model-fixture-manifest.json). |
+| Benchmarks and integrations | [Search benchmark](contracts/foundation_search_bench.rs), [ci-perf-benchmark](ci/perf_benchmark.rs), [ci-parallel-benchmark](ci/parallel_benchmark.rs), [ci-perf-report](ci/perf_report.rs), [benchmark-ai-workspace-context](contracts/benchmark_ai_workspace_context.rs) and [lekalo-ai-workspace-hook](contracts/ai_workspace_hook.rs). |
+| Release tooling | [Rust release helper](ci/release.rs), [release tests](ci/release_test.rs) and [release maintainer guide](../docs/releasing.md). |
+| CI artifact handoff | [ci-contracts-cli](ci/contracts_cli.rs) packages and verifies the Contracts Linux CLI, privacy checker and services against the checkout SHA and content digests. `prepare <directory> --strip` strips the staged copies before hashing. The [handoff tests](ci/contracts_cli_test.rs) exercise matching and invalid artifacts, including real Linux executables. |
 
 Do not use fixture generators as a way to make failing gates pass. Keep committed schemas, goldens and manifests as reviewed inputs. Runtime output, logs, per-run reviews and temporary helper scripts belong under ignored `target/`, outside public fixture trees.
 
-The [reference-project quickstart](../examples/README.md) owns `test-reference-projects.mjs` (static pins or real HTTP/PostgreSQL), `test-reference-model.mjs` (production CLI and standalone exports), `test-reference-contract.mjs` (actual maintained reference bindings and drift refusals), `materialize-reference-project.mjs` (explicit new-directory export) and `update-reference-projects.mjs` (explicit reviewed source/adapter lock writer). Provision application dependencies and the isolated database before verification; verifiers never run the updater or installers.
+Run the parallel scaling benchmark against a built checkout binary:
+
+```sh
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-parallel-benchmark -- --bin target/release/lekalo --sizes 1k --iterations 1
+```
+
+The default run covers both size profiles and 1, 2, 4 and 8 threads.
+Use `--out-json` and `--out-md` to write the reports to files.
+
+The [reference-project quickstart](../examples/README.md) uses `materialize-reference-project` for exports, source verification (`--check-source`), standalone model and binding checks (`--check-models`) and explicit lock updates (`--update-lock`). The Laravel package runs `php scripts/test-reference-projects.php` for the live HTTP and PostgreSQL scenarios. Provision the applications and database separately before those scenarios.
 
 The four `reserve-030/031/032/040-regen.mjs` recipes were one-time migrations pinned to obsolete product binaries; they were removed from the current checkout. Their historical implementations remain in [Git history](https://github.com/ichinya/lekalo/tree/f1876ebca20a260b8a300d6bcde7bc8561977567/scripts). They are not a current release or suite-wide regeneration path.

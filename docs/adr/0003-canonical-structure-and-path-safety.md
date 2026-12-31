@@ -22,8 +22,8 @@ Structure validation cannot pre-empt those contracts.
 
 Adopt [`docs/canonical-structure.md`](../canonical-structure.md) as the
 structure contract, with
-[`scripts/check-structure.mjs`](../../scripts/check-structure.mjs) as the
-dependency-free reference checker and `tests/fixtures/structure/**` as the
+[`structure_reference.rs`](../../scripts/contracts/structure_reference.rs) as the
+reference checker and `tests/fixtures/structure/**` as the
 portable fixtures.
 
 The closed decisions are:

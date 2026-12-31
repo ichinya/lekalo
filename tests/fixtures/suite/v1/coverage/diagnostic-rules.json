@@ -4,7 +4,7 @@
   "registryIdentity": "dev.lekalo.diagnostic-registry@0.6.4",
   "registryDigest": "sha256:323d4614eef262b5d4a3a0afaab9e07a4921a7c409bb3f64d16c93060ff71e9f",
   "generatedBy": {
-    "script": "scripts/gen-suite-coverage.mjs",
+    "script": "scripts/contracts/golden_coverage_author.rs",
     "reviewed": true
   },
   "rules": [
@@ -255,7 +255,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
+          "gate": "scripts/contracts/ai_lint_gate.rs",
           "note": "live admission and policy/refusal vectors in family gates"
         }
       ]
@@ -267,7 +267,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
+          "gate": "scripts/contracts/ai_lint_gate.rs",
           "note": "live admission and policy/refusal vectors in family gates"
         }
       ]
@@ -279,7 +279,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
+          "gate": "scripts/contracts/ai_lint_gate.rs",
           "note": "live admission and policy/refusal vectors in family gates"
         }
       ]
@@ -291,7 +291,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
+          "gate": "scripts/contracts/ai_lint_gate.rs",
           "note": "live admission and policy/refusal vectors in family gates"
         }
       ]
@@ -303,7 +303,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
+          "gate": "scripts/contracts/ai_lint_gate.rs",
           "note": "live admission and policy/refusal vectors in family gates"
         }
       ]
@@ -315,7 +315,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
+          "gate": "scripts/contracts/ai_lint_gate.rs",
           "note": "live admission and policy/refusal vectors in family gates"
         }
       ]
@@ -327,8 +327,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced ambiguity.implicit-target-defaults finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced ambiguity.implicit-target-defaults finding and registered diagnostic"
         }
       ]
     },
@@ -339,8 +339,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced ambiguity.multiple-resolutions finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced ambiguity.multiple-resolutions finding and registered diagnostic"
         }
       ]
     },
@@ -351,8 +351,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced ambiguity.scattered-state-writes finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced ambiguity.scattered-state-writes finding and registered diagnostic"
         }
       ]
     },
@@ -1203,7 +1203,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-coupling-contracts.mjs",
+          "gate": "scripts/contracts/coupling_gate.rs",
           "note": "unknown required metric production comparison"
         }
       ]
@@ -1215,7 +1215,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-coupling-contracts.mjs",
+          "gate": "scripts/contracts/coupling_gate.rs",
           "note": "strict-baseline-regression production probe"
         }
       ]
@@ -1227,7 +1227,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-coupling-contracts.mjs",
+          "gate": "scripts/contracts/coupling_gate.rs",
           "note": "configured artifact amplification production probe"
         }
       ]
@@ -1251,7 +1251,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-coupling-contracts.mjs",
+          "gate": "scripts/contracts/coupling_gate.rs",
           "note": "explicit replica divergence production probe"
         }
       ]
@@ -1263,7 +1263,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-coupling-contracts.mjs",
+          "gate": "scripts/contracts/coupling_gate.rs",
           "note": "member-fallback-is-not-exact production probe"
         }
       ]
@@ -1275,7 +1275,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-coupling-contracts.mjs",
+          "gate": "scripts/contracts/coupling_gate.rs",
           "note": "configured neighbor threshold production probe"
         }
       ]
@@ -1287,7 +1287,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-coupling-contracts.mjs",
+          "gate": "scripts/contracts/coupling_gate.rs",
           "note": "closed-schemas and duplicate-keys-fail production probes"
         }
       ]
@@ -1299,7 +1299,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-coupling-contracts.mjs",
+          "gate": "scripts/contracts/coupling_gate.rs",
           "note": "denial-retains-report production probe"
         }
       ]
@@ -1311,7 +1311,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-coupling-contracts.mjs",
+          "gate": "scripts/contracts/coupling_gate.rs",
           "note": "unsupported-version production probe"
         }
       ]
@@ -1323,7 +1323,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-coupling-contracts.mjs",
+          "gate": "scripts/contracts/coupling_gate.rs",
           "note": "configured public radius production probe"
         }
       ]
@@ -1347,7 +1347,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-coupling-contracts.mjs",
+          "gate": "scripts/contracts/coupling_gate.rs",
           "note": "shared abstraction threshold production probe"
         }
       ]
@@ -1563,7 +1563,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-semantic-diff-contracts.mjs",
+          "gate": "crates/lekalo-cli/tests/diff.rs",
           "note": "unknown profile name asserts the rule"
         }
       ]
@@ -1743,7 +1743,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-framework-lift-contracts.mjs",
+          "gate": "scripts/contracts/framework_lift_gate.rs",
           "note": "live different profile and A Lekalo exposure refusal"
         }
       ]
@@ -1755,7 +1755,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-framework-lift-contracts.mjs",
+          "gate": "scripts/contracts/framework_lift_gate.rs",
           "note": "live changed approval and current workspace bytes refusal"
         }
       ]
@@ -1767,7 +1767,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-framework-lift-contracts.mjs",
+          "gate": "scripts/contracts/framework_lift_gate.rs",
           "note": "live missing source and cache-subset refusal"
         }
       ]
@@ -1779,7 +1779,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-framework-lift-contracts.mjs",
+          "gate": "scripts/contracts/framework_lift_outcomes_gate.rs",
           "note": "live private campaign cloud policy refusal before executor"
         }
       ]
@@ -1791,7 +1791,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-framework-lift-contracts.mjs",
+          "gate": "scripts/contracts/framework_lift_gate.rs",
           "note": "live nested closure and duplicate-key refusal"
         }
       ]
@@ -1803,7 +1803,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-framework-lift-contracts.mjs",
+          "gate": "scripts/contracts/framework_lift_gate.rs",
           "note": "live stale candidate assertion refusal"
         }
       ]
@@ -2055,8 +2055,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.convention-only-path finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.convention-only-path finding and registered diagnostic"
         }
       ]
     },
@@ -2067,8 +2067,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.dispatch-without-binding finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.dispatch-without-binding finding and registered diagnostic"
         }
       ]
     },
@@ -2079,8 +2079,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.observer-write finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.observer-write finding and registered diagnostic"
         }
       ]
     },
@@ -2091,8 +2091,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.path-without-trace-owner finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.path-without-trace-owner finding and registered diagnostic"
         }
       ]
     },
@@ -2103,8 +2103,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.reflective-call finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.reflective-call finding and registered diagnostic"
         }
       ]
     },
@@ -2115,8 +2115,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.string-reference finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.string-reference finding and registered diagnostic"
         }
       ]
     },
@@ -2127,8 +2127,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced hidden.undeclared-effect finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced hidden.undeclared-effect finding and registered diagnostic"
         }
       ]
     },
@@ -2463,8 +2463,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/lib/ai-lint-contract-gate.mjs",
-          "note": "reportCases requires a freshly produced indirection.depth-exceeded finding and registered diagnostic"
+          "gate": "scripts/contracts/ai_lint_gate.rs",
+          "note": "the AI lint report gate requires a freshly produced indirection.depth-exceeded finding and registered diagnostic"
         }
       ]
     },
@@ -2795,7 +2795,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-extended-effects-contracts.mjs",
+          "gate": "scripts/contracts/foundation_behavior_attachments.rs",
           "note": "job contract vectors"
         }
       ]
@@ -3466,7 +3466,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-native-gate-contracts.mjs",
+          "gate": "scripts/contracts/foundation_native_gate.rs",
           "note": "invalid plan vectors"
         }
       ]
@@ -3490,7 +3490,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-native-gate-contracts.mjs",
+          "gate": "scripts/contracts/foundation_native_gate.rs",
           "note": "invalid policy vectors"
         }
       ]
@@ -3934,7 +3934,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-openapi-contracts.mjs",
+          "gate": "scripts/contracts/foundation_openapi.rs",
           "note": "schema-invalid vectors"
         }
       ]
@@ -3958,8 +3958,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "tests/external/lekalo-php-laravel/host-tests/scripts/test-php-operations-contracts.mjs",
-          "note": "invalid join vectors"
+          "gate": "crates/lekalo-core/src/orchestration/generate.rs",
+          "note": "operations_join_tests::a_bogus_policy_binding_refuses_the_generate_run"
         }
       ]
     },
@@ -3971,7 +3971,7 @@
       "testWitness": [
         {
           "gate": "crates/lekalo-core/src/orchestration/generate.rs",
-          "note": "the unregistered php-routes result resolves to the registered rule; exercised by tests/external/lekalo-php-laravel/host-tests/scripts/test-php-laravel-routes.mjs"
+          "note": "routes_join_tests::an_unresolvable_endpoint_refuses_the_generate_run"
         }
       ]
     },
@@ -4602,7 +4602,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-storage-engine-contracts.mjs",
+          "gate": "scripts/contracts/foundation_storage.rs",
           "note": "invalid input vectors"
         }
       ]
@@ -4674,7 +4674,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-storage-engine-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_storage.rs",
           "note": "invalid profile vectors"
         }
       ]
@@ -5250,7 +5250,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-target-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_attachments.rs",
           "note": "unsatisfied capability vectors"
         }
       ]
@@ -5262,7 +5262,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-target-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_attachments.rs",
           "note": "incompatible combination vectors"
         }
       ]
@@ -5274,7 +5274,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-target-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_attachments.rs",
           "note": "unknown component vectors"
         }
       ]
@@ -5286,7 +5286,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-target-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_attachments.rs",
           "note": "invalid document vectors"
         }
       ]
@@ -5298,7 +5298,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-target-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_attachments.rs",
           "note": "weakening inheritance vectors"
         }
       ]
@@ -5310,7 +5310,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-target-profile-contracts.mjs",
+          "gate": "scripts/contracts/foundation_attachments.rs",
           "note": "invalid reference vectors"
         }
       ]
@@ -5694,7 +5694,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-transport-contracts.mjs",
+          "gate": "crates/lekalo-core/tests/transport_http.rs",
           "note": "unsatisfied capability vectors"
         }
       ]
@@ -5814,7 +5814,7 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "scripts/test-validation-contracts.mjs",
+          "gate": "scripts/contracts/foundation_diagnostics.rs",
           "note": "profile identity checks"
         }
       ]

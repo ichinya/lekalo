@@ -144,18 +144,23 @@ incomplete, never clean.
 
 ## Verification
 
-Provision exact Ajv `8.20.0`, TypeScript and `@vue/compiler-sfc` through
-the [CI setup](../.github/workflows/ci.yml) before these checks. Expose that
-dependency directory through `NODE_PATH` using your shell's environment
-syntax; see [contributing](contributing.md#dependencies-and-generated-files).
+Provision the pinned TypeScript fixtures before running the standalone
+SDK contract and Rust suites. The contract check uses Boon.
 
 ```sh
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
 cargo test --locked -p lekalo-workflows --lib client_sdk
 cargo test --locked -p lekalo-core --test client_sdk
-cargo test --locked -p lekalo-cli --test client_sdk
-node scripts/test-client-sdk-contracts.mjs
-node scripts/test-client-sdk-runtime.mjs
-node scripts/test-node-client-sdk.mjs                    # adapter gate
+cargo test --locked -p lekalo-cli --test cli_suite client_sdk::
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- client-sdk
+```
+
+The [TypeScript package](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/scripts/test-node-client-sdk.mjs) owns
+the adapter runtime check. Run it in the package checkout after installing
+the package's compiler dependencies and the Go toolchain.
+
+```sh
+node --test scripts/test-node-client-sdk.mjs
 ```
 
 Golden regeneration is an explicit authoring operation, separate from the

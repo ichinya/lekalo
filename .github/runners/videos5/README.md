@@ -23,9 +23,7 @@ overflow checks, tests and Clippy warnings remain enabled. Release profiles
 keep their existing settings. See the
 [Cargo profile documentation](https://doc.rust-lang.org/cargo/reference/profiles.html#debug).
 Each worker retains its own Actions tool cache and Cargo registry beneath
-`worker-NN/_work/.cache` across executor recreation. Node 24 is seeded into
-the Actions cache from the identical Node binary/npm shipped in the image;
-`setup-node` still selects and verifies the requested version normally.
+`worker-NN/_work/.cache` across executor recreation.
 The Mago installer may reuse an archive from the checksum-keyed tool cache;
 the committed SHA-256 is always verified before extraction and the real-toolchain
 gates always execute. Logs rotate at 10 MB with three files retained.
@@ -53,13 +51,19 @@ ordinary stable build/test and Clippy lanes still update normally. Hosted
 producers retain `dtolnay/rust-toolchain@stable`. No worker restart or image
 deployment is needed for this workflow change.
 
-Only this producer compiles Contracts Rust code. The Node 18/24 matrix downloads
+Only this producer compiles Contracts Rust code. The Contracts job downloads
 its CLI artifact and verifies checkout SHA, size, digest and Linux/x64 runtime
 before executing it. Trusted producer and consumers use the same Ubuntu 24.04
 runner image; fork jobs all use the hosted Ubuntu image. Preparation strips
 unneeded symbols from the artifact copy using the image's binutils, leaving
 Cargo output intact; the manifest hashes the final copy. No running worker or
 Compose configuration needs to be changed for this workflow-local target path.
+
+The image compiles and tests [runner.rs](runner.rs) with the installed Rust
+toolchain. The listener starts through `lekalo-runner start`. The two Linux
+job hooks in the image only forward to `lekalo-runner prepare` and
+`lekalo-runner cleanup`. A new image takes effect when the pool is rebuilt
+and recreated during maintenance.
 
 The pre-job hook restores the image's PHP CLI configuration before every job,
 so Mago's extension disabling cannot leak into later contract/pilot jobs.

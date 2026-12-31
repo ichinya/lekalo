@@ -5,19 +5,11 @@
 
 use lekalo_core::adapter_conformance::{run, SuiteOptions};
 use lekalo_core::target_protocol::transport::AdapterCommand;
-use std::path::{Path, PathBuf};
 
 fn adapter_command(extra: &[&str]) -> AdapterCommand {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/target-protocol/fake-adapter.mjs")
-        .display()
-        .to_string();
-    let mut args = vec![script];
-    let mut extra = extra.iter().map(|s| s.to_string()).collect();
-    args.append(&mut extra);
     AdapterCommand {
-        program: PathBuf::from("node"),
-        args,
+        program: crate::fake_adapter::executable().to_owned(),
+        args: extra.iter().map(|s| s.to_string()).collect(),
     }
 }
 

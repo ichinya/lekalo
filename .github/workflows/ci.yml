@@ -49,18 +49,17 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
       - name: Verify lane-selection policy tests
-        run: node --test scripts/ci-select-lanes.test.mjs
+        run: cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-select-lanes
+      - name: Check all tracked sources before selecting CI lanes
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform -- sources
       - name: Compute affected areas and CI lanes
         id: select
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           GITHUB_REF: ${{ github.ref }}
-        run: node scripts/ci-select-lanes.mjs --github-output "$GITHUB_OUTPUT"
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked -- --github-output "$GITHUB_OUTPUT"
 
   release-version:
     name: Release tag and Cargo version parity
@@ -68,16 +67,12 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@stable
       - name: Reject a tag with a different Cargo version
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_SOURCE_DIR: .
-        run: node scripts/release.mjs check-version
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-release -- check-version
 
   contracts-rust:
     name: Contracts Rust producer
@@ -89,20 +84,13 @@ jobs:
       RUSTUP_AUTO_INSTALL: "0"
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
       - name: Keep the trusted worker's Cargo target outside checkout cleanup
         if: runner.environment == 'self-hosted'
         run: |
-          node --input-type=module <<'NODE'
-          import { appendFileSync, mkdirSync } from 'node:fs';
-          import { resolve } from 'node:path';
-          const target = resolve(process.env.RUNNER_TEMP, '..', '.lekalo-contracts-target');
-          mkdirSync(target, { recursive: true });
-          appendFileSync(process.env.GITHUB_ENV, `CARGO_TARGET_DIR=${target}\n`);
-          NODE
+          set -euo pipefail
+          target=$(realpath -ms -- "$RUNNER_TEMP/../.lekalo-contracts-target")
+          mkdir -p -- "$target"
+          printf 'CARGO_TARGET_DIR=%s\n' "$target" >> "$GITHUB_ENV"
       - name: Verify the trusted image's installed stable toolchain
         if: runner.environment == 'self-hosted'
         run: |
@@ -115,15 +103,21 @@ jobs:
         with:
           shared-key: contracts-rust
       - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.x'
+          cache: false
       - name: Build pinned external services
-        run: node scripts/external-tool.mjs --build-services
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - name: Build the checkout CLI for live contract probes
         run: cargo build --workspace --locked
+      - name: Check privacy coherence and authorization subject binding
+        run: cargo test --locked -p lekalo-cli --bin privacy-contract-check
       # Protocol semantic vectors belong to core-lib in Build and test on all
       # three OSes. Do not compile that full unit-test executable again here.
       - name: Package the CLI with its checkout SHA and content digest
-        run: node scripts/ci-contracts-cli.mjs prepare "$RUNNER_TEMP/contracts-cli" --strip
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contracts-cli -- prepare "$RUNNER_TEMP/contracts-cli" --strip
       - name: Share the verified Contracts CLI
         uses: actions/upload-artifact@v7
         with:
@@ -133,147 +127,128 @@ jobs:
           retention-days: 1
 
   contracts:
-    name: Contracts (Node ${{ matrix.node-version }})
+    name: Contracts
     needs: [changes, contracts-rust]
     if: needs.changes.outputs.contracts == 'true'
     runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || 'ubuntu-latest' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: [18.x, 24.x]
     steps:
       - uses: actions/checkout@v7
         with:
           # The AI Workspace hook gate checks historical contract commits.
           fetch-depth: 0
-      - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
-      - uses: actions/setup-node@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Provide PHP for external services
+        uses: shivammathur/setup-php@v2
         with:
-          node-version: ${{ matrix.node-version }}
-          package-manager-cache: false
+          php-version: '8.3'
+          tools: none
+      - name: Provision pinned external integration packages
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - name: Receive the checkout CLI from the Rust producer
         uses: actions/download-artifact@v8
         with:
           name: contracts-cli
           path: target/debug
       - name: Verify CLI provenance before any contract probe executes
-        run: node scripts/ci-contracts-cli.mjs verify target/debug
-      - name: Provision exact Ajv 8.20.0 and the OpenAPI validator outside the checkout
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contracts-cli -- verify target/debug
+      - name: Run Rust schema release gates
         run: |
           set -euo pipefail
-          npm install --prefix "$RUNNER_TEMP/lekalo-ajv-8.20.0" --ignore-scripts --no-audit --no-fund --no-save ajv@8.20.0 @seriousme/openapi-schema-validator@2.8.0 ajv-draft-04@1.0.0 ajv-formats@3.0.1
-          test "$(node -p "require('$RUNNER_TEMP/lekalo-ajv-8.20.0/node_modules/ajv/package.json').version")" = "8.20.0"
-      - name: Run pinned Ajv schema release gate
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
-        run: |
-          set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-model-ajv.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-lockfile-ajv.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-adapter-manifest-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-diagnostic-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-validation-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-graph-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-scenario-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-effect-graph-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-evidence-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-trace-assessment-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-inspect-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-artifact-manifest-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-cache-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-doctor-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ci-report-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-impact-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-context-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-semantic-diff-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-transaction-concurrency-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-format-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-watch-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-authorization-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-error-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-client-sdk-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-extended-effects-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-invariant-transition-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-task-links-contracts.mjs --schema-only
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-reference-evaluation-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-storage-projection-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-storage-engine-profile-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-storage-introspection-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-storage-mysql-binding.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-storage-engine-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-observed-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-bindings-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-query-model-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-expressions-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-contracted-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-target-protocol-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-target-profile-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-requirements-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-nfr-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-classification-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-implementation-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-orchestration-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-transport-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-openapi-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-run-history-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-search-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-workspace-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-provider-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-mcp-contracts.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-mcp-boundaries.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-mcp-union.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-explain-contracts.mjs --schema-only
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- model
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- lock-schema
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- adapter-manifest
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- diagnostics
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- validation
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- graph
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- scenario
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- effect-graph
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- manifest
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- evidence
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin trace-contract-gates -- assessment
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- inspect
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- artifact-manifest
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- cache
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- doctor
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- ci-report
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- impact
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- context
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- semantic-diff
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- transaction-concurrency
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- format-contracts
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- watch-gate --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- authorization
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- error-contracts
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- client-sdk
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- extended-effects
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- invariant-transition
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- task-links-contracts --schema-only
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- reference-evaluation
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- storage-projection
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- storage-engine-profile
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- storage-introspection
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- storage-mysql-binding
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- storage-engine
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- observed
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- bindings
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- query-model
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- expressions
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- contracted
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- target-protocol-gate --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- target-profile
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- requirements
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- nfr
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- classification
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- implementation
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- orchestration
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- transport
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- openapi
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- run-history-contracts
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- native-gate-contracts
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- search-contracts
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- ai-workspace-contracts
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- provider --require-binary
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-gate --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-boundaries --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-union --check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- explain --schema-only
       - name: Run contract checkers and suites
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
-          node scripts/check-contract-versions.mjs --base HEAD^
-          node scripts/check-registry-union.mjs
-          node scripts/test-contract-versions.mjs
-          node --test scripts/ci-rust-tests.test.mjs
-          node --test scripts/ci-contracts-cli.test.mjs
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-ai-workspace-hook.mjs
-          node scripts/check-authority.mjs
-          node scripts/test-authority-contracts.mjs
-          node scripts/test-authority-cli.mjs
-          node scripts/test-authority-boundaries.mjs
-          node scripts/check-privacy.mjs
-          node scripts/test-privacy-contracts.mjs
-          node scripts/test-privacy-cli.mjs
-          node scripts/test-privacy-coherence.mjs
-          node scripts/test-privacy-decisions.mjs
-          node scripts/test-privacy-output-schema.mjs
-          node scripts/test-privacy-schema-parity.mjs
-          node scripts/test-privacy-review-regressions.mjs
-          node scripts/test-privacy-authorizing-evidence.mjs
-          node scripts/test-privacy-authorization-subject.mjs
-          node scripts/test-fixture-provenance.mjs
-          node scripts/test-fixture-git.mjs
-          node scripts/test-schema-json.mjs
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions -- --base HEAD^
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-registry-union
+          cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions --test contract_versions
+          cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-rust-tests
+          cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contracts-cli --test contracts_handoff
+          cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates --bin lekalo-ai-workspace-hook --test ai_workspace_hook_gate
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check
+          cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check --test authority_cli
+          ./target/debug/privacy-contract-check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-documents
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-checker
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-policy-matrices
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- privacy-evidence
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance
+          cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance --test fixture_git
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp --check
       - name: Validate documentation ownership and replay metadata (issue #105)
         run: |
-          node scripts/test-docs-ownership.mjs --static
-          node scripts/test-docs-examples.mjs --static
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance -- --static
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin docs-maintenance -- examples --static
       - name: Run the golden fixture suite catalog gates (issue #90)
-        # Catalog/hygiene/adapter-shared are Node-only. The
+        # The catalog and custody checks run without the product binary. The
         # normalization gate's newline/separator vectors execute the
         # cargo-built CLI, so it runs in build-test with the other
         # binary-dependent gates (the update-policy rehearsal too).
-        env:
-          LEKALO_AJV_NODE_PATH: ${{ runner.temp }}/lekalo-ajv-8.20.0/node_modules
         run: |
           set -euo pipefail
-          NODE_PATH="$LEKALO_AJV_NODE_PATH" node scripts/test-golden-catalog.mjs
-          node scripts/test-golden-hygiene.mjs
-          node scripts/test-golden-adapter-shared.mjs
-          node scripts/check-structure.mjs
-          node scripts/test-structure-contracts.mjs
-          node scripts/check-model.mjs
-          node scripts/test-model-contracts.mjs
-          node scripts/test-versioning-contracts.mjs
-          node scripts/test-lockfile-contracts.mjs
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- catalog
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- hygiene
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- adapter-shared
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- check
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- contracts
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- model
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin structure-contract-gates -- model-contracts
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions -- --registry
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- lock
 
   fmt:
     name: Rustfmt
@@ -302,11 +277,11 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
-      - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - name: Provision pinned external integration packages
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: Swatinem/rust-cache@v2
         if: runner.environment == 'github-hosted'
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -322,11 +297,11 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
-      - name: Provision pinned external integration packages
-        run: node scripts/external-tool.mjs --provision
       - uses: dtolnay/rust-toolchain@1.91.0
         with:
           components: clippy
+      - name: Provision pinned external integration packages
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - uses: Swatinem/rust-cache@v2
         if: runner.environment == 'github-hosted'
       - run: cargo check --workspace --all-targets --locked
@@ -357,23 +332,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Check that Python and TypeScript sources belong to external packages
-        run: |
-          files=$(git ls-files -- '*.py' '*.pyi' '*.ts' '*.tsx' '*.cts' '*.mts')
-          if [[ -n "$files" ]]; then
-            printf 'Move language sources to their owning packages.\n%s\n' "$files" >&2
-            exit 1
-          fi
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v8
         with:
           name: contracts-cli
           path: target/debug
       - name: Verify CLI and external services
-        run: node scripts/ci-contracts-cli.mjs verify target/debug
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contracts-cli -- verify target/debug
       - name: Prepare bubblewrap on GitHub-hosted Linux
         if: runner.os == 'Linux' && runner.environment == 'github-hosted'
         id: confinement
@@ -385,7 +350,7 @@ jobs:
             sudo apt-get install --yes bubblewrap
           fi
           if ! /usr/bin/bwrap --unshare-all --ro-bind / / --dev /dev --proc /proc /bin/true; then
-            bash ./.github/ci/bwrap-apparmor.sh load
+            cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- load
             echo 'loaded=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Verify the Linux namespace backend
@@ -400,26 +365,36 @@ jobs:
         run: |
           set -euo pipefail
           cargo install --locked --debug --git https://github.com/ichinya/lekalo-rust.git \
-            --rev fa2fa022c4ce44d07fab3cbb8e869734af4d9b5f --root "$RUNNER_TEMP/lekalo-rust-check" lekalo-rust-check
-          PATH="$RUNNER_TEMP/lekalo-rust-check/bin:$PATH" bash scripts/test-self-runtime.sh
-      - name: Check portable runtime rules, workspace imports and selected services
+            --rev "$(jq -er '.packages["lekalo-rust"].commit' external-tools.lock.json)" --root "$RUNNER_TEMP/lekalo-rust-check" lekalo-rust-check
+          PATH="$RUNNER_TEMP/lekalo-rust-check/bin:$PATH" cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-self-runtime
+      # The platform Rust process lane already runs every lekalo-cli test.
+      # external_protocol also hides bubblewrap in a private mount namespace (#287).
+      # Keep the same coverage for changes limited to the self-runtime.
+      - name: Check native external protocol and workspace imports when the Rust lane is absent
+        if: needs.changes.outputs.run_rust != 'true'
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/external-protocol
+        run: cargo test --locked -p lekalo-cli --test external_protocol
+      - name: Check external packages, bindings and temporal decisions
         run: |
           set -euo pipefail
-          npm install --prefix "$RUNNER_TEMP/lekalo-ajv-8.20.0" --ignore-scripts --no-audit --no-fund --no-save ajv@8.20.0
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/runtime-gates"
+          cargo test --manifest-path scripts/ci/Cargo.toml --locked --test external_tool
+          cargo build --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates
           unset LEKALO_SERVICES LEKALO_PROJECT
-          NODE_PATH="$RUNNER_TEMP/lekalo-ajv-8.20.0/node_modules" node --test --test-concurrency=1 scripts/test-external-tool.mjs scripts/test-runtime-workspace.mjs scripts/test-external-runtime.mjs scripts/test-external-services.mjs scripts/test-binding-assessment.mjs scripts/test-temporal-decisions.mjs
-      - name: Check Linux runtime lock without bubblewrap in a private mount namespace (issue #287)
-        run: |
-          set -euo pipefail
-          export BB_THREAD_STORAGE="$RUNNER_TEMP" TMPDIR="$RUNNER_TEMP"
-          export LEKALO_BIN="$GITHUB_WORKSPACE/target/debug/lekalo"
-          /usr/bin/bwrap --ro-bind / / --bind "$RUNNER_TEMP" "$RUNNER_TEMP" \
-            --tmpfs /usr/bin --dev /dev --proc /proc -- "$(command -v node)" \
-            --test --test-name-pattern='runtime lock names missing bubblewrap' scripts/test-external-runtime.mjs
+          export LEKALO_EXTERNAL_TOOL_BIN="$CARGO_TARGET_DIR/debug/lekalo-external-tool"
+          tools=$(mktemp -d)
+          trap 'rm -rf -- "$tools"' EXIT
+          for tool in git python3; do
+            ln -s "$(command -v "$tool")" "$tools/$tool"
+          done
+          PATH="$tools" "$CARGO_TARGET_DIR/debug/foundation-contract-gates" external-runtime
+          PATH="$tools" "$CARGO_TARGET_DIR/debug/foundation-contract-gates" binding-assessment
+          PATH="$tools" "$CARGO_TARGET_DIR/debug/foundation-contract-gates" temporal-decisions
       - name: Remove the job's AppArmor policy
         if: always() && steps.confinement.outputs.loaded == 'true'
         shell: bash
-        run: bash ./.github/ci/bwrap-apparmor.sh remove
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- remove
 
   ci-gate:
     name: CI gate
@@ -428,12 +403,9 @@ jobs:
     runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","videos5-lekalo"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24.x
-          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@stable
       - name: Verify every selected lane passed and no lane failed or was cancelled
         env:
           GITHUB_REF: ${{ github.ref }}
           NEEDS_JSON: ${{ toJSON(needs) }}
-        run: node scripts/ci-select-lanes.mjs --verify-gate
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked -- --verify-gate

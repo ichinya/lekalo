@@ -156,22 +156,35 @@ grants adapters no new filesystem or network scope.
 
 ## Gates
 
-- `scripts/check-privacy.mjs` — the reference evaluator and its
-  custody chain (Node).
-- `scripts/test-privacy-*.mjs` — the contract corpus gates (Node).
-- `scripts/test-privacy-evaluator-parity.mjs` — the Rust evaluator
-  must reproduce the JS evaluator's outcomes over the full pinned
-  corpus (120 vectors).
-- `scripts/test-privacy-runtime-cli.mjs` — the `lekalo privacy`
+- `privacy-contract-check` verifies the on-disk custody chain and evaluates
+  optional decision input with the Rust evaluator.
+- `foundation-contract-gates privacy-checker` replays the original CLI
+  cases and checks the published decision and startup-error schemas.
+- `foundation-contract-gates privacy-policy-matrices` replays the reviewed
+  disposition and regression inputs captured from the independent evaluator.
+  It validates the 100 schema-parity inputs with a separate schema engine.
+  The checker binary's coherence test exercises the repository and provenance
+  combinations against the original matrix results.
+- `foundation-contract-gates privacy-documents` verifies policy, schema,
+  evidence, documentation and custody invariants.
+- `foundation-contract-gates privacy-evidence` replays the authorizing-purpose
+  and subject-binding decisions. The checker binary's subject test verifies
+  the independently recorded digest for each semantic inventory entry.
+- `foundation-contract-gates privacy-evaluator-parity` compares the Rust
+  evaluator with the recorded outcomes of the independent evaluator on
+  all 120 vectors. The [frozen parity corpus](../tests/fixtures/privacy/evaluator-parity.json)
+  includes the exact policy references and the input mutations for each case.
+- `foundation-contract-gates privacy-runtime` exercises the `lekalo privacy`
   surface end to end, including the written-bytes-are-secret-free
   proofs.
-- `scripts/test-privacy-leak-corpus.mjs` — the synthetic leak corpus
+- `foundation-contract-gates privacy-leak-corpus` exercises the synthetic leak corpus
   (`tests/fixtures/privacy-leaks/`): every declared class must appear
   in the redaction diff, every refusing class must refuse the export
   with its `leak.*` code, and hygiene classes must ship
   pseudonymized.
-- `scripts/test-fixture-provenance.mjs` — every fixture family is
-  declared synthetic or evidence-backed.
+- Run both runtime checks with `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- <gate>`.
+- `ci-fixture-provenance` checks that every fixture family is declared
+  synthetic or evidence-backed.
 
 ## Receipt envelope propagation (fix round 2, C-F5)
 

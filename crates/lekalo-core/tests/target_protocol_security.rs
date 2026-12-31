@@ -20,7 +20,8 @@ use lekalo_core::target_protocol::transport::AdapterCommand;
 use lekalo_core::target_protocol::wire::Operation;
 use lekalo_core::target_protocol::{CallRequest, TargetClient, TargetFailure};
 
-const FIXTURE: &str = "tests/fixtures/adapter-security/adapter.mjs";
+#[path = "../../../tests/fixtures/target-protocol/fake-adapter/binaries.rs"]
+mod adapters;
 
 static NEXT_ROOT: AtomicU32 = AtomicU32::new(0);
 
@@ -60,21 +61,6 @@ impl Drop for Sandbox {
     }
 }
 
-/// The absolute fixture path, 8.3-alias-free on Windows runners.
-fn fixture_path() -> String {
-    let canonical = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(FIXTURE)
-        .canonicalize()
-        .expect("fixture exists");
-    #[cfg(windows)]
-    match canonical.to_string_lossy().strip_prefix(r"\\?\") {
-        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => return rest.to_owned(),
-        _ => {}
-    }
-    canonical.to_string_lossy().into_owned()
-}
-
 /// The fixture command vector with one hostile mode.
 fn fixture_command(fault: &str) -> AdapterCommand {
     fixture_command_with(fault, &[])
@@ -82,15 +68,11 @@ fn fixture_command(fault: &str) -> AdapterCommand {
 
 fn fixture_command_with(fault: &str, extra_args: &[String]) -> AdapterCommand {
     AdapterCommand {
-        program: "node".into(),
-        args: vec![
-            fixture_path(),
-            "--lekalo-security-fault".into(),
-            fault.into(),
-        ]
-        .into_iter()
-        .chain(extra_args.iter().cloned())
-        .collect(),
+        program: adapters::binary("security-adapter").to_owned(),
+        args: vec!["--lekalo-security-fault".into(), fault.into()]
+            .into_iter()
+            .chain(extra_args.iter().cloned())
+            .collect(),
     }
 }
 
@@ -148,6 +130,14 @@ fn run_session_with(
             None,
         )
         .expect("dry-run");
+    // The probe hashes its sorted write list. The client separately binds
+    // that plan to the session before issuing the apply request.
+    let writes = serde_json::to_value(planned.response.writes.as_ref().unwrap()).unwrap();
+    let digest = lekalo_core::digest::sha256_hex(&serde_json::to_vec(&writes).unwrap());
+    assert_eq!(
+        planned.response.evidence.plan_id,
+        Some(format!("plan-{digest}"))
+    );
     let plan_id = planned.plan_id.clone().expect("plan id");
     let outcome = client
         .call(
@@ -443,12 +433,10 @@ fn a_fork_bomb_stays_bounded() {
     let (outcome, _sandbox) =
         run_session("forkbomb", "fork-bomb", SessionBudget::strict_implicit());
     let detail = fault_detail(&outcome);
-    let parts: Vec<&str> = detail.split(' ').collect();
-    let spawned: u64 = parts
-        .iter()
-        .find(|part| part.starts_with("spawned="))
-        .and_then(|part| part.strip_prefix("spawned="))
-        .and_then(|value| value.parse().ok())
+    let spawned: u64 = detail
+        .strip_prefix("attempts=200 spawned=")
+        .expect("fixed attempt count")
+        .parse()
         .expect("spawn count");
     let enforcement = outcome.confinement.budget.children.enforcement;
     if cfg!(windows) {
@@ -544,8 +532,10 @@ fn scope_exceeds_the_manifest_permission_ceiling() {
     let _ = std::fs::remove_dir_all(&root);
     let pkg = root.join("pkg");
     std::fs::create_dir_all(&pkg).expect("pkg");
-    let entry_bytes = std::fs::read(fixture_path()).expect("fixture bytes");
-    std::fs::write(pkg.join("probe.mjs"), &entry_bytes).expect("entry");
+    let entry = format!("probe{}", std::env::consts::EXE_SUFFIX);
+    let executable = pkg.join(&entry);
+    std::fs::copy(adapters::binary("security-adapter"), &executable).expect("copy probe");
+    let entry_bytes = std::fs::read(&executable).expect("fixture bytes");
     let manifest_json = serde_json::json!({
         "schemaVersion": lekalo_core::adapter_package::version::MANIFEST_SCHEMA_VERSION,
         "identity": lekalo_core::adapter_package::version::MANIFEST_IDENTITY,
@@ -561,9 +551,9 @@ fn scope_exceeds_the_manifest_permission_ceiling() {
             "readScopes": [".lekalo/ir/**", ".lekalo/cache/ir/**"], "writeScopes": ["out/**"],
             "transports": ["stdin"]
         },
-        "executable": { "runtime": { "kind": "node", "minVersion": "18.0.0" }, "entry": "probe.mjs", "argvPreview": ["node", "probe.mjs"], "assets": [] },
+        "executable": { "runtime": { "kind": "native-binary", "minVersion": "0.3.2" }, "entry": entry, "argvPreview": [entry], "assets": [] },
         "platforms": ["any"],
-        "integrity": { "packageDigest": format!("sha256:{}", "0".repeat(64)), "files": [ { "path": "probe.mjs", "digest": format!("sha256:{}", lekalo_core::digest::sha256_hex(&entry_bytes)), "bytes": entry_bytes.len() } ], "signaturePolicy": "unsigned", "signature": null },
+        "integrity": { "packageDigest": format!("sha256:{}", "0".repeat(64)), "files": [ { "path": entry, "digest": format!("sha256:{}", lekalo_core::digest::sha256_hex(&entry_bytes)), "bytes": entry_bytes.len() } ], "signaturePolicy": "unsigned", "signature": null },
         // The runtime ceiling is NARROWER than the capability surface:
         // describe is an escalation against the budget.
         "permissions": { "filesystem": { "readScopes": [], "writeScopes": [] }, "network": { "mode": "denied", "destinations": [] }, "environment": { "allowlist": [] }, "processes": { "children": "denied" }, "secrets": { "handles": [] } },
@@ -577,7 +567,7 @@ fn scope_exceeds_the_manifest_permission_ceiling() {
     let parsed = ManifestDocument::from_bytes(&provisional).expect("manifest parses");
     let entry_part = {
         let mut part = Vec::new();
-        part.extend_from_slice(b"probe.mjs");
+        part.extend_from_slice(entry.as_bytes());
         part.push(0);
         part.extend_from_slice(&(entry_bytes.len() as u64).to_be_bytes());
         part.push(0);
@@ -606,12 +596,9 @@ fn scope_exceeds_the_manifest_permission_ceiling() {
     // Session over the manifested package: the budget comes from the
     // manifest ceiling, not describe.
     let mut client = TargetClient::default();
-    let supply = lekalo_core::orchestration::AdapterSupply::new(
-        &pkg,
-        "node",
-        vec![pkg.join("probe.mjs").to_string_lossy().into_owned()],
-    )
-    .expect("supply");
+    let supply =
+        lekalo_core::orchestration::AdapterSupply::new(&pkg, &executable.to_string_lossy(), vec![])
+            .expect("supply");
     let discovered = lekalo_core::orchestration::catalog::discover(
         &mut client,
         &supply,

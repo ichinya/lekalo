@@ -1,0 +1,28 @@
+{
+  "1": {
+    "interpretation": {
+      "sample": "Two A/B pairs per CLI on one small public fixture; descriptive only.",
+      "claim": "No demonstrated general token savings. Both profiles used more total tokens in B.",
+      "causality": "Added prompt/capsule overhead and conversation replay are plausible contributors; this campaign does not isolate their causal shares.",
+      "admission": "Post-run 1.1 admission preserves the original observations. It is not provider authentication.",
+      "export": "Research disclosure, not #102 public metrics export; internal history labels and existing disclosure thresholds remain unchanged."
+    }
+  },
+  "2": {
+    "interpretation": {
+      "sample": "Two A/B pairs per CLI on one small public fixture; descriptive only.",
+      "claim": "Descriptive within-campaign comparisons only; no general efficiency claim.",
+      "causality": "Compact instruction and grouped pointers are a combined intervention. Historical comparisons also change adapter/harness pins; no pooling or isolated causal patch effect.",
+      "admission": "Post-run 1.1 admission preserves the original observations. It is not provider authentication.",
+      "export": "Research disclosure, not #102 public metrics export; internal history labels and existing disclosure thresholds remain unchanged."
+    },
+    "limitations": [
+      "Two pairs per CLI on one small public fixture in nonrandom A1/B1/B2/A2 order. All incomplete/failed attempts stay in the denominator.",
+      "Cached input is a subset of input and reasoning a subset of output; never add them again. Money, hidden provider revision, authoring and human review costs remain unknown.",
+      "Source files are verified src-only lower bounds; exhaustive all-file delivery is unknown. Native Read/Edit/diff deliveries need separate review.",
+      "Manifest hashes establish local receipt integrity, not provider authentication. Raw account exports remain private.",
+      "Partial authored Model retains strict authorization gaps and lacks canonical/native ID joins. Native tests do not qualify full semantic adoption.",
+      "Research disclosure is an explicit allowlist, not a #102 privacy-export receipt."
+    ]
+  }
+}

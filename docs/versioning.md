@@ -8,7 +8,7 @@ The product version is `workspace.package.version` in [Cargo.toml](../Cargo.toml
 
 When a contract changes, its new version is the product version of the implementing commit. Update the filename, identity/discriminator, embedded constants, consumer pins and digests together. Contracts whose bytes do not change retain their accepted versions. A product release does not rewrite every contract to the product number.
 
-An archival exception permits restoring the exact bytes previously committed at the same contract path, preserving that historical version. [The version checker](../scripts/check-contract-versions.mjs) verifies the path's Git history. Editing a restored artifact is a change, not an archival restore.
+An archival exception permits restoring the exact bytes previously committed at the same contract path, preserving that historical version. [The version checker](../scripts/ci/contract_versions.rs) verifies the path's Git history. Edited artifacts must use the current product version.
 
 Acceptance is exact. A higher filename, matching major version or newer product does not grant compatibility. Use the producing component, admitted manifest and matching schema. The [ownership inventory](documentation-owners.json) identifies the reference for each public contract.
 
@@ -30,6 +30,12 @@ When adding a transition, register its source/target versions and add transfer, 
 
 ## Contributor checks
 
-`node scripts/check-contract-versions.mjs` compares the working tree with `HEAD`; `--base REF` selects another base. CI uses its workflow's declared base. This checks product-version naming and exact-byte archival restoration. Schema, generator, digest and runtime gates still verify content and behavior.
+Run the version checker from the checkout to compare the working tree with `HEAD`.
+
+```sh
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-contract-versions
+```
+
+Append `-- --base REF` to select another base. The checker verifies product-version naming and byte-for-byte archival restoration. Schema, generator, digest and runtime gates verify content and behavior.
 
 [Contributing](contributing.md) owns build/check setup. [Release maintainers](releasing.md) verify tag, Cargo, title and binary parity. Installed users should follow [installation](releases.md).

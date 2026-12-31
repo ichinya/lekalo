@@ -15,7 +15,7 @@ project/
   src/ and native tests/      # maintained or explicitly owned generated code
 ```
 
-This diagram is a role map, not a permissive declaration that every path under these roots is admitted. [Authority](authority.md) and the exact [structure checker](../scripts/check-structure.mjs) determine permitted homes. Module IDs come from declarations, not directory names; source paths do not create semantic identity.
+The [authority rules](authority.md) and [structure checker](../scripts/contracts/structure_reference.rs) determine which paths each root admits. Module declarations set semantic identity.
 
 ## Minimal project
 

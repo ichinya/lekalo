@@ -94,15 +94,18 @@ openapi:
 
 ## Validation
 
-Rendered documents validate against the official OpenAPI Initiative
-3.1 meta-schema (pinned file + sha256 sidecar under
-`tests/fixtures/openapi/meta/`). The document pass runs through the
-plan's sanctioned fallback `@seriousme/openapi-schema-validator`
-(pinned 2.8.0, Ajv 8.x family), because the upstream meta-schema's
-`$dynamicRef`-based Parameter/Response discrimination is unreliable
-under direct Ajv 2020-12 compilation; the official schema itself stays
-compiled and pinned as the custody contract — see
-`scripts/test-openapi-contracts.mjs`. Render evidence lands under
+The Rust gate compiles the pinned OpenAPI Initiative 3.0 and 3.1
+meta-schemas and validates the rendered fixtures with Boon using the
+exact validation schemas from `@seriousme/openapi-schema-validator@2.8.0`.
+All four schemas and their SHA-256 sidecars live under
+`tests/fixtures/openapi/meta/`. The gate also resolves document references
+and checks the YAML rendering, ownership, diff, and trace fixtures.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- openapi
+```
+
+Render evidence lands under
 `.lekalo/cache/openapi/<project>.json` beside the transport evidence.
 Import bounds `openapi.yaml` by the closed loader frontend: plain
 scalars must not be float-like, so the OpenAPI version is quoted

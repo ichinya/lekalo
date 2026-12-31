@@ -110,6 +110,30 @@ execution. Without live owner execution, core facts and target guarantees
 stay `unknown` and are refused under `strict`; `executed` remains empty
 in file-admitted summaries.
 
+## Contract maintenance
+
+Run the contract suite with the built CLI:
+
+```bash
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- task-links-contracts
+```
+
+The default run checks the effects graph, provider changes, per-field
+impact paths and public CLI output. Append `--with-engine` to run the
+scenario, retry and execution-owner tests in `core_cwd_suite` as well.
+Use `--schema-only` to validate the schemas, registry and public fixtures
+without building the CLI.
+
+After changing the pilot Model or its owner contracts, refresh the derived
+fixture pins with the rebuilt CLI.
+
+```bash
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- task-links --write
+```
+
+Both commands accept `LEKALO_BIN` to select the checkout binary when it
+was built outside the default target directory.
+
 ## Execution-owner channel
 
 `lekalo task-links execute PATH --project DIR` executes all ten compiled
@@ -167,13 +191,13 @@ provider contract, decision matrix with explicit partial-capability
 subsets, outbox leasing with fencing and time-bound expiry,
 acceptance-pending-ack uncertainty, bounded retry with durable
 attempt accounting, echo suppression, crash recovery) is exercised by
-the Rust battery and the six family gates under
-`scripts/test-task-links-*.mjs`, and the qualified native legs run a
-pinned bundled-SQLite runner under provisioning, followed by the maintained
-Laravel multi-process battery above. The Rust leg covers identity races,
-in-process acknowledgement recovery, durable attempts and child-process
-transaction interruption; the maintained leg adds synchronized process
-races, real acknowledgement-window termination and full-context restart.
+the Rust contract suite and the engine tests. The Laravel package runs
+`scripts/test-task-links-native.php` in a staged host. With
+`LEKALO_TASKLINKS_NATIVE=1` and a disposable SQLite path in
+`LEKALO_TASKLINKS_NATIVE_DB`, it checks the four Rust recovery and
+identity tests against the run receipt and durable rows, then runs the
+maintained Laravel workers. Those workers exercise synchronized process
+races, acknowledgement-window termination and full-context restart.
 Mock/file evidence never satisfies native qualification, and a co-located
 receipt alone cannot establish authenticated execution provenance. The external
 identity tuple is `(workspace_id, installation_id, provider_id,

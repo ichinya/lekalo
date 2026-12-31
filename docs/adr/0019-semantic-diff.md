@@ -155,10 +155,10 @@ accepted 0/1 exit contract.
   ownership (#21), and transaction guarantees (#24) each extend the
   taxonomy later through a Diff contract successor — this module has no
   wildcard escape hatch.
-- The pinned goldens under `tests/fixtures/diff/cases` are gate-checked
-  with exact Ajv 8.17.1 on Node 18 and 24 by
-  `scripts/test-semantic-diff-contracts.mjs`, and byte-compared by the
-  Rust fixture test. The eight fixture cases provoke 37 of the 38
+- The Rust fixture test byte-compares the pinned goldens under
+  `tests/fixtures/diff/cases`. The independent Boon gate runs with
+  `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- semantic-diff`.
+  The eight fixture cases provoke 37 of the 38
   producible kinds; `symbol.kind-changed` has no fixture because it is
   unreachable by construction (subjects key on family, and family is
   one-to-one with definition kind).

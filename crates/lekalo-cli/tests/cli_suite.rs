@@ -3,6 +3,9 @@
 //! Grouping these suites into one binary avoids linking dozens of duplicate
 //! test executables while preserving every test module and file path.
 
+#[path = "../../../tests/fixtures/target-protocol/fake-adapter/fixture.rs"]
+mod fake_adapter;
+
 #[path = "adapter_test.rs"]
 mod adapter_test;
 #[path = "authorization.rs"]
@@ -37,10 +40,6 @@ mod effects;
 mod explain;
 #[path = "expressions.rs"]
 mod expressions;
-#[path = "external_runtime.rs"]
-mod external_runtime;
-#[path = "external_services.rs"]
-mod external_services;
 #[path = "format.rs"]
 mod format;
 #[path = "generate.rs"]
@@ -131,8 +130,6 @@ fn all_cli_integration_test_files_are_registered() {
         "effects.rs",
         "explain.rs",
         "expressions.rs",
-        "external_runtime.rs",
-        "external_services.rs",
         "format.rs",
         "generate.rs",
         "generate_orchestrate.rs",

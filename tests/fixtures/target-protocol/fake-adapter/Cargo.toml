@@ -1,0 +1,85 @@
+[package]
+name = "lekalo-fake-adapter"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone test processes for the kernel, core and CLI.
+[workspace]
+
+[lib]
+path = "lib.rs"
+
+[[bin]]
+name = "lekalo-fake-adapter"
+path = "main.rs"
+
+[[bin]]
+name = "boundary-adapter"
+path = "boundary.rs"
+
+[[bin]]
+name = "conformance-evidence"
+path = "conformance-evidence.rs"
+
+[[bin]]
+name = "observed-evidence"
+path = "observed-evidence.rs"
+
+[[bin]]
+name = "file-only-adapter"
+path = "file-only.rs"
+
+[[bin]]
+name = "unix-transport"
+path = "unix-transport.rs"
+
+[[bin]]
+name = "security-adapter"
+path = "security.rs"
+
+[[bin]]
+name = "native-gate"
+path = "native-gate.rs"
+
+[[bin]]
+name = "native-verifier"
+path = "verifier.rs"
+
+[[bin]]
+name = "watch-adapter"
+path = "watch.rs"
+
+[[bin]]
+name = "watch-selective-adapter"
+path = "watch-selective.rs"
+
+[[bin]]
+name = "watch-cli-probe"
+path = "watch-cli-probe/main.rs"
+
+[[bin]]
+name = "orchestration-adapter"
+path = "orchestration.rs"
+
+[[bin]]
+name = "typescript-scan-adapter"
+path = "typescript-scan.rs"
+
+[features]
+watch-contract-probes = ["dep:lekalo-contract-gates", "serde_json/preserve_order"]
+
+[dependencies]
+lekalo-contract-gates = { path = "../../../../scripts/contracts", optional = true }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.dev]
+debug = 0
+incremental = false

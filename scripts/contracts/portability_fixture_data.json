@@ -1,0 +1,879 @@
+{
+  "modelPin": "sha256:ab765c6824e9af88aa643e29ca339574ba8c020ad3cb0f1d9d0a9a5ad8302e64",
+  "irPin": "sha256:f9a4b5d6649787482014dffcdac03de55e231950af28cd853e6deaa6f1a29578",
+  "receipt": {
+    "schemaVersion": "lekalo/portability-receipt/v0.8.0",
+    "identity": "dev.lekalo.portability-receipt@0.8.0",
+    "kind": "scenario",
+    "subject": "planner.focus_flow",
+    "targetId": "php-laravel",
+    "result": "pass",
+    "projectRef": {
+      "projectId": "planner",
+      "modelVersion": "0.2.16",
+      "irDigest": "$ir-pin"
+    },
+    "profileRef": {
+      "id": "laravel-postgres-http",
+      "version": "0.2.16",
+      "resolvedDigest": "sha256:501c4672bdca8dbc6e812f21fc4eb38ab7380fef34c1ab5c6e2d74826601511f"
+    }
+  },
+  "targets": {
+    "schemaVersion": "lekalo/portability-targets/v0.8.0",
+    "identity": "dev.lekalo.portability-targets@0.8.0",
+    "defaultSource": "node-typescript",
+    "defaultDestinations": [
+      "go-service",
+      "php-laravel"
+    ],
+    "targets": [
+      {
+        "targetId": "node-typescript",
+        "profileDocumentRef": "config/profiles/node.json",
+        "profileRef": {
+          "id": "node-postgres-http",
+          "version": "0.2.16",
+          "sourceDigest": "sha256:c1801eabea9b7fb409df06baeb09571801d9d5005b2ec2910756b4bba92d9f55",
+          "resolvedDigest": "sha256:aaa568174b6c74fcfc80f93916fd58c8cb722dedee503b2a589097e018fb8866"
+        },
+        "adapterEvidenceRef": null,
+        "storageProfileRefs": []
+      },
+      {
+        "targetId": "php-laravel",
+        "profileDocumentRef": "config/profiles/laravel.json",
+        "profileRef": {
+          "id": "laravel-postgres-http",
+          "version": "0.2.16",
+          "sourceDigest": "sha256:a8b2cffad215df41742a766b6d88d25fab977b5d047cb51d765b4a478a30fbc4",
+          "resolvedDigest": "sha256:501c4672bdca8dbc6e812f21fc4eb38ab7380fef34c1ab5c6e2d74826601511f"
+        },
+        "adapterEvidenceRef": null,
+        "storageProfileRefs": []
+      },
+      {
+        "targetId": "go-service",
+        "profileDocumentRef": "config/profiles/go.json",
+        "profileRef": {
+          "id": "go-postgres-http",
+          "version": "0.2.16",
+          "sourceDigest": "sha256:1b25c8389cfa74d0fabe325490a31b365b76798f0727a9f88b4aabc73c607392",
+          "resolvedDigest": "sha256:545aff6a01a77cdccf3d6644c2bc1f77f049097ad5cd30a7bf7cbda884aedece"
+        },
+        "adapterEvidenceRef": null,
+        "storageProfileRefs": []
+      }
+    ]
+  },
+  "evidence": {
+    "schemaVersion": "lekalo/portability-evidence/v0.8.0",
+    "identity": "dev.lekalo.portability-evidence@0.8.0",
+    "projectRef": {
+      "projectId": "planner",
+      "modelVersion": "0.2.16",
+      "irDigest": "$ir-pin"
+    },
+    "recipeRef": {
+      "id": "dev.lekalo.portability-recipe",
+      "version": "0.8.0",
+      "digest": "$recipe-digest"
+    },
+    "recordedContext": {
+      "state": "recorded",
+      "revision": null,
+      "note": "synthetic authored receipts; no native runtime executed"
+    },
+    "families": [
+      {
+        "family": "implementation",
+        "complete": true,
+        "artifactRef": "reports/implementation.json",
+        "digest": "$implementation-digest"
+      },
+      {
+        "family": "storage",
+        "complete": false,
+        "artifactRef": null,
+        "digest": null
+      },
+      {
+        "family": "scenario",
+        "complete": false,
+        "artifactRef": null,
+        "digest": null
+      }
+    ],
+    "adapters": [
+      {
+        "targetId": "node-typescript",
+        "state": "absent",
+        "identity": null,
+        "version": null,
+        "protocol": null,
+        "capabilityDigest": null
+      },
+      {
+        "targetId": "php-laravel",
+        "state": "absent",
+        "identity": null,
+        "version": null,
+        "protocol": null,
+        "capabilityDigest": null
+      },
+      {
+        "targetId": "go-service",
+        "state": "absent",
+        "identity": null,
+        "version": null,
+        "protocol": null,
+        "capabilityDigest": null
+      }
+    ],
+    "mappings": [
+      {
+        "id": "map.schedule-php",
+        "requirement": "behavior.hook",
+        "capability": "runtime.async",
+        "targetId": "php-laravel",
+        "subject": "planner.schedule_calculate",
+        "coverage": "full",
+        "conditions": [
+          "replacement-binding-declared",
+          "php-84",
+          "laravel-11"
+        ],
+        "definitionPins": [
+          {
+            "id": "runtime.async",
+            "version": "0.2.16"
+          }
+        ]
+      },
+      {
+        "id": "map.reading-go",
+        "requirement": "behavior.hook",
+        "capability": "storage.returning",
+        "targetId": "go-service",
+        "subject": "planner.count_focused",
+        "coverage": "full",
+        "conditions": [
+          "replacement-binding-declared",
+          "go-122"
+        ],
+        "definitionPins": [
+          {
+            "id": "storage.returning",
+            "version": "0.2.16"
+          }
+        ]
+      }
+    ],
+    "storageRequired": [
+      {
+        "subject": "scalar:planner.weight",
+        "policy": {
+          "kind": "decimal",
+          "value": "exact",
+          "precision": 18,
+          "scale": 6
+        }
+      },
+      {
+        "subject": "entity:planner.task",
+        "policy": {
+          "kind": "isolation",
+          "value": "repeatable-read"
+        }
+      }
+    ],
+    "storageOffered": [
+      {
+        "targetId": "php-laravel",
+        "policy": {
+          "kind": "decimal",
+          "value": "exact",
+          "precision": 10,
+          "scale": 2
+        }
+      },
+      {
+        "targetId": "go-service",
+        "policy": {
+          "kind": "decimal",
+          "value": "exact",
+          "precision": 18,
+          "scale": 6
+        }
+      }
+    ],
+    "operationalRequirements": [],
+    "scenarios": [
+      {
+        "scenario": "planner.focus_flow",
+        "targetId": "php-laravel",
+        "state": "recorded-pass",
+        "receiptRef": "reports/receipts/focus-flow.json",
+        "receiptDigest": "$receipt-digest"
+      },
+      {
+        "scenario": "planner.schedule_flow",
+        "targetId": "php-laravel",
+        "state": "untested",
+        "receiptRef": null,
+        "receiptDigest": null
+      }
+    ],
+    "gates": [
+      {
+        "gate": "planner.native-scenario-gate",
+        "scenarios": [
+          "planner.focus_flow",
+          "planner.schedule_flow"
+        ],
+        "state": "declared",
+        "targetId": null,
+        "receiptRef": null,
+        "receiptDigest": null
+      }
+    ],
+    "hooks": [
+      {
+        "subject": "command:planner.focus_task",
+        "hook": "implicit-observer",
+        "state": "observed-unsupported",
+        "targetId": "go-service"
+      }
+    ]
+  },
+  "controls": [
+    {
+      "path": "invalid/stale-project-pin.evidence.json",
+      "base": "evidence",
+      "reason": "project-pin",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/projectRef/projectId",
+          "value": "foreign-project"
+        }
+      ]
+    },
+    {
+      "path": "invalid/recipe-pin.evidence.json",
+      "base": "evidence",
+      "reason": "recipe-pin",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/recipeRef/digest",
+          "value": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      ]
+    },
+    {
+      "path": "invalid/unknown-source.targets.json",
+      "base": "targets",
+      "reason": "default-source",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/defaultSource",
+          "value": "ruby-rails"
+        }
+      ]
+    },
+    {
+      "path": "invalid/duplicate-binding.targets.json",
+      "base": "targets",
+      "reason": "target-binding",
+      "edits": [
+        {
+          "op": "copy-insert",
+          "path": "/targets/3",
+          "from": "/targets/0"
+        }
+      ]
+    },
+    {
+      "path": "invalid/stale-profile-pin.targets.json",
+      "base": "targets",
+      "reason": "profile-pin",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/targets/2/profileRef/resolvedDigest",
+          "value": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+        }
+      ]
+    },
+    {
+      "path": "invalid/unknown-member.evidence.json",
+      "base": "evidence",
+      "reason": "closed-shape",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/unexpectedMember",
+          "value": true
+        }
+      ]
+    },
+    {
+      "path": "invalid/cross-target-mapping.evidence.json",
+      "base": "evidence",
+      "reason": "cross-target-mapping",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/mappings/0/targetId",
+          "value": "go-service"
+        }
+      ]
+    },
+    {
+      "path": "invalid/mapping-unqualified.evidence.json",
+      "base": "evidence",
+      "reason": "mapping-unqualified",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/mappings/0/requirement",
+          "value": "unrelated.requirement"
+        },
+        {
+          "op": "set",
+          "path": "/mappings/0/capability",
+          "value": "analysis.lint"
+        },
+        {
+          "op": "set",
+          "path": "/mappings/0/definitionPins/0/id",
+          "value": "nonexistent.capability"
+        },
+        {
+          "op": "set",
+          "path": "/mappings/0/definitionPins/0/version",
+          "value": "99.0.0"
+        }
+      ]
+    },
+    {
+      "path": "invalid/mapping-conflict.evidence.json",
+      "base": "evidence",
+      "reason": "mapping-conflict",
+      "edits": [
+        {
+          "op": "insert",
+          "path": "/mappings/2",
+          "value": {
+            "id": "map.reading-go-partial",
+            "requirement": "behavior.hook",
+            "capability": "storage.returning",
+            "targetId": "go-service",
+            "subject": "planner.count_focused",
+            "coverage": "partial",
+            "conditions": [
+              "replacement-binding-declared",
+              "go-122"
+            ],
+            "definitionPins": [
+              {
+                "id": "storage.returning",
+                "version": "0.2.16"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "path": "invalid/forged-storage.evidence.json",
+      "base": "evidence",
+      "reason": "forged-storage",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/families/1/complete",
+          "value": true
+        },
+        {
+          "op": "set",
+          "path": "/families/1/artifactRef",
+          "value": "reports/nonexistent-storage.json"
+        },
+        {
+          "op": "set",
+          "path": "/families/1/digest",
+          "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "op": "set",
+          "path": "/storageRequired",
+          "value": []
+        },
+        {
+          "op": "set",
+          "path": "/storageOffered",
+          "value": []
+        }
+      ]
+    },
+    {
+      "path": "invalid/bad-family-digest.evidence.json",
+      "base": "evidence",
+      "reason": "family-digest",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/families/1/complete",
+          "value": true
+        },
+        {
+          "op": "set",
+          "path": "/families/1/artifactRef",
+          "value": "reports/implementation.json"
+        },
+        {
+          "op": "set",
+          "path": "/families/1/digest",
+          "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ]
+    },
+    {
+      "path": "invalid/forged-receipt.evidence.json",
+      "base": "evidence",
+      "reason": "receipt-unqualified",
+      "edits": [
+        {
+          "op": "insert",
+          "path": "/scenarios/2",
+          "value": {
+            "scenario": "planner.schedule_flow",
+            "targetId": "go-service",
+            "state": "recorded-pass",
+            "receiptRef": "reports/receipts/missing.json",
+            "receiptDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+          }
+        }
+      ]
+    },
+    {
+      "path": "invalid/receipt-conflict.evidence.json",
+      "base": "evidence",
+      "reason": "duplicate-receipt",
+      "edits": [
+        {
+          "op": "insert",
+          "path": "/scenarios/2",
+          "value": {
+            "scenario": "planner.focus_flow",
+            "targetId": "php-laravel",
+            "state": "recorded-fail",
+            "receiptRef": "reports/receipts/focus-flow.json",
+            "receiptDigest": "$receipt-digest"
+          }
+        }
+      ]
+    },
+    {
+      "path": "invalid/adapter-missing-version.evidence.json",
+      "base": "evidence",
+      "reason": "adapter-snapshot",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/adapters/1/state",
+          "value": "recorded"
+        },
+        {
+          "op": "set",
+          "path": "/adapters/1/identity",
+          "value": "composer/lekalo-planner-adapter"
+        },
+        {
+          "op": "set",
+          "path": "/adapters/1/capabilityDigest",
+          "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ]
+    },
+    {
+      "path": "invalid/omitted-nullable.evidence.json",
+      "base": "evidence",
+      "reason": "closed-shape",
+      "edits": [
+        {
+          "op": "remove",
+          "path": "/recordedContext/note"
+        }
+      ]
+    },
+    {
+      "path": "invalid/path-traversal.evidence.json",
+      "base": "evidence",
+      "reason": "artifact-ref",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/families/1/artifactRef",
+          "value": "reports/a/../b.json"
+        },
+        {
+          "op": "set",
+          "path": "/families/1/digest",
+          "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ]
+    },
+    {
+      "path": "invalid/duplicate-defaults.targets.json",
+      "base": "targets",
+      "reason": "default-destination",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/defaultDestinations/1",
+          "value": "go-service"
+        }
+      ]
+    },
+    {
+      "path": "invalid/empty-targets.targets.json",
+      "base": "targets",
+      "reason": "target-binding",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/targets",
+          "value": []
+        }
+      ]
+    },
+    {
+      "path": "invalid/defaults-null.targets.json",
+      "base": "targets",
+      "reason": "closed-shape",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/defaultDestinations",
+          "value": null
+        }
+      ]
+    },
+    {
+      "path": "invalid/revision-grammar.evidence.json",
+      "base": "evidence",
+      "reason": "recorded-context",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/recordedContext/revision",
+          "value": "zzz-not-hex"
+        }
+      ]
+    },
+    {
+      "path": "invalid/policy-precision-zero.evidence.json",
+      "base": "evidence",
+      "reason": "policy-shape",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/storageRequired/0/policy/precision",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "path": "invalid/policy-kind-evil.evidence.json",
+      "base": "evidence",
+      "reason": "policy-shape",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/storageRequired/0/policy/kind",
+          "value": "evil-kind"
+        }
+      ]
+    },
+    {
+      "path": "invalid/duplicate-required.evidence.json",
+      "base": "evidence",
+      "reason": "duplicate-requirement",
+      "edits": [
+        {
+          "op": "copy-insert",
+          "path": "/storageRequired/2",
+          "from": "/storageRequired/0"
+        }
+      ]
+    },
+    {
+      "path": "invalid/duplicate-offer.evidence.json",
+      "base": "evidence",
+      "reason": "duplicate-offer",
+      "edits": [
+        {
+          "op": "insert",
+          "path": "/storageOffered/0",
+          "value": {
+            "targetId": "php-laravel",
+            "policy": {
+              "kind": "decimal",
+              "value": "exact",
+              "precision": 18,
+              "scale": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "path": "invalid/adapter-bad-version.evidence.json",
+      "base": "evidence",
+      "reason": "adapter-snapshot",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/adapters/1/state",
+          "value": "recorded"
+        },
+        {
+          "op": "set",
+          "path": "/adapters/1/identity",
+          "value": "evil-adapter"
+        },
+        {
+          "op": "set",
+          "path": "/adapters/1/version",
+          "value": "banana"
+        },
+        {
+          "op": "set",
+          "path": "/adapters/1/protocol",
+          "value": "made/up"
+        },
+        {
+          "op": "set",
+          "path": "/adapters/1/capabilityDigest",
+          "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ]
+    },
+    {
+      "path": "invalid/mapping-identity.evidence.json",
+      "base": "evidence",
+      "reason": "mapping-identity",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/mappings/0/id",
+          "value": "INVALID ID"
+        }
+      ]
+    },
+    {
+      "path": "invalid/duplicate-storage-ref.targets.json",
+      "base": "targets",
+      "reason": "duplicate-storage-ref",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/targets/1/storageProfileRefs",
+          "value": [
+            "config/profiles/laravel.json",
+            "config/profiles/laravel.json"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "invalid/duplicate-conditions.evidence.json",
+      "base": "evidence",
+      "reason": "mapping-conditions",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/mappings/0/conditions",
+          "value": [
+            "php-84",
+            "php-84",
+            "laravel-11",
+            "replacement-binding-declared"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "invalid/requirement-grammar.evidence.json",
+      "base": "evidence",
+      "reason": "operational-requirement",
+      "edits": [
+        {
+          "op": "insert",
+          "path": "/operationalRequirements/0",
+          "value": {
+            "subject": "command:planner.focus_task",
+            "requirement": "bad requirement!",
+            "conditions": [
+              "recorded-scenario-receipt"
+            ],
+            "definitionPins": []
+          }
+        }
+      ]
+    },
+    {
+      "path": "invalid/gate-fabricated-executed.evidence.json",
+      "base": "evidence",
+      "reason": "gate-custody",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/gates/0/state",
+          "value": "executed"
+        }
+      ]
+    },
+    {
+      "path": "invalid/receipt-result-contradiction.evidence.json",
+      "base": "evidence",
+      "reason": "receipt-result",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/scenarios/0/state",
+          "value": "recorded-fail"
+        }
+      ]
+    },
+    {
+      "path": "invalid/gate-authored-failed.evidence.json",
+      "base": "evidence",
+      "reason": "gate-state",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/gates/0/state",
+          "value": "failed"
+        }
+      ]
+    },
+    {
+      "path": "invalid/gate-omitted-nullables.evidence.json",
+      "base": "evidence",
+      "reason": "closed-shape",
+      "edits": [
+        {
+          "op": "remove",
+          "path": "/gates/0/targetId"
+        },
+        {
+          "op": "remove",
+          "path": "/gates/0/receiptRef"
+        },
+        {
+          "op": "remove",
+          "path": "/gates/0/receiptDigest"
+        }
+      ]
+    },
+    {
+      "path": "invalid/gate-bad-custody-grammar.evidence.json",
+      "base": "evidence",
+      "reason": "gate-identity",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/gates/0/targetId",
+          "value": "INVALID TARGET"
+        },
+        {
+          "op": "set",
+          "path": "/gates/0/receiptRef",
+          "value": "../out"
+        },
+        {
+          "op": "set",
+          "path": "/gates/0/receiptDigest",
+          "value": "bad"
+        }
+      ]
+    },
+    {
+      "path": "invalid/policy-null-precision.evidence.json",
+      "base": "evidence",
+      "reason": "policy-shape",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/storageRequired/0/policy/precision",
+          "value": null
+        }
+      ]
+    },
+    {
+      "path": "invalid/duplicate-hooks.evidence.json",
+      "base": "evidence",
+      "reason": "duplicate-hook",
+      "edits": [
+        {
+          "op": "copy-insert",
+          "path": "/hooks/1",
+          "from": "/hooks/0"
+        }
+      ]
+    },
+    {
+      "path": "invalid/absent-adapter-bad-version.evidence.json",
+      "base": "evidence",
+      "reason": "adapter-snapshot",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/adapters/0/version",
+          "value": "bad"
+        }
+      ]
+    },
+    {
+      "path": "invalid/receipt-ref-trailing-dash.evidence.json",
+      "base": "evidence",
+      "reason": "artifact-ref",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/scenarios/0/receiptRef",
+          "value": "reports/x-/r.json"
+        }
+      ]
+    },
+    {
+      "path": "invalid/receipt-ref-device-stem.evidence.json",
+      "base": "evidence",
+      "reason": "artifact-ref",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/scenarios/0/receiptRef",
+          "value": "reports/nul/r.json"
+        }
+      ]
+    },
+    {
+      "path": "invalid/storage-ref-over-length.targets.json",
+      "base": "targets",
+      "reason": "artifact-ref",
+      "edits": [
+        {
+          "op": "insert",
+          "path": "/targets/1/storageProfileRefs/0",
+          "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json"
+        }
+      ]
+    }
+  ]
+}

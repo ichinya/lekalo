@@ -143,8 +143,8 @@ execution. The issue #48 fixture harness and frozen v0.4.0 documents retain thei
 historical meaning. A raw v0.4.0 `native run PLAN` still returns plan-only refusal.
 Production execution requires the selected policy and approved v0.9.1 outer plan.
 
-Acceptance uses `cargo build --release -p lekalo-cli --locked` then
-`node scripts/test-native-execution.mjs` with pinned Ajv. The public release CLI
+The [TypeScript package's acceptance gate](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/host-tests/scripts/test-native-execution.mjs)
+runs in its staged host checkout with a release CLI and pinned Ajv. The public release CLI
 executes `tests/fixtures/native-execution/project`; no test-only switch exists.
 Windows must pass real execution/refusal, original-byte, descendant and cleanup
 lanes. Other OS results report unsupported and do not qualify execution.
@@ -152,10 +152,10 @@ lanes. Other OS results report unsupported and do not qualify execution.
 ## Declared Vitest, TypeScript and Vite tools
 
 Status: **Implemented** for the same Windows x64 / pinned Node 24 profile.
-The reproducible [npm workspace](../tests/fixtures/node-native-tools/project/package.json)
+The reproducible [npm workspace](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/tests/fixtures/node-native-tools/project/package.json)
 has core and web packages, four explicit scripts, no HTTP server and no database.
 The acceptance lane pins Vitest 5.0.5, TypeScript 5.9.3 and Vite 8.3.5 with the
-[committed toolchain lock](../tests/fixtures/node-native-tools/toolchain-lock.json).
+[committed toolchain lock](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/tests/fixtures/node-native-tools/toolchain-lock.json).
 Vitest uses a threads pool with explicit preserve-symlinks worker arguments
 and disables its filesystem module cache; Vite loads
 native configuration and uses its in-process build backend. Both configure
@@ -168,8 +168,9 @@ subprocess configurations require their own qualification.
 
 Provision dependencies explicitly before planning, in a dedicated tool store.
 Execution does not run npm or use workspace node_modules. Inspect the locked
-package list and complete installation first. From the matching Lekalo source
-snapshot, create a catalog of the already installed physical tool tree:
+package list and complete installation first. The pinned TypeScript package
+provides the catalog writer for the physical tool tree. Run it from that
+package checkout.
 
 ~~~sh
 node scripts/create-node-tool-catalog.mjs /physical/tool-store/node_modules > controls/native-tools.json
@@ -244,9 +245,23 @@ with native-plan. Save the versioned JSON output explicitly. No report or caller
 receipt input substitutes for execution. A native error has execution=unverified;
 it does not claim that no process ran before an internal failure.
 
-Maintainer replay: build the release CLI, provision pinned Ajv, then run
-node scripts/test-node-native-tools.mjs --provision with an explicitly owned
-LEKALO_NODE_TOOLS_HOME directory. The lane executes all four tools and checks
+The wire contract gate validates the four v0.4.0 schemas, the committed
+acceptance and refusal vectors, and the shared canonical plan digest.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- native-gate-contracts
+```
+
+The TypeScript qualification lane uses the release CLI, pinned Ajv and a
+maintainer-owned directory set in `LEKALO_NODE_TOOLS_HOME`. Set `LEKALO_BIN`
+to the absolute release CLI path and run the [acceptance test](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/scripts/test-node-native-tools.mjs)
+from the TypeScript package checkout.
+
+```sh
+node scripts/test-node-native-tools.mjs --provision
+```
+
+The lane executes all four tools and checks
 real Vitest, typecheck and Vite failures, original bytes, output digests and
 approval/source/forged-receipt refusals. Other OSes validate planning and report
 unsupported execution; those lanes do not count as Windows qualification.

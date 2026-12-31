@@ -59,16 +59,10 @@ Hard boundaries (each is enforced and tested; research B1–B6):
    provenance wrapper defined below (parser string, source revision,
    per-file digests, staleness status).
 
-Lekalo is fully functional without AI Workspace. Every existing command —
-`inspect`, `impact`, `context`, `trace`, `privacy`, `history`, adapters —
-runs with no workspace binary, no workspace database, and no network. No
-Lekalo Rust code links to, shells out to, or reads AI Workspace state. The
-integration lives entirely in reviewed operator setup plus three
-dependency-free Node scripts (`scripts/ai-workspace-hook.mjs`,
-`scripts/test-ai-workspace-hook.mjs`,
-`scripts/benchmark-ai-workspace-context.mjs`) that are invoked manually or
-by an explicitly installed post-change/CI hook — never from Model
-compilation, protocol execution, `history`, or default `scan`/`verify`.
+The AI Workspace integration is opt-in. The operator runs the
+`lekalo-ai-workspace-hook` binary manually or from an explicitly installed
+post-change hook. The integration gate and benchmark are separate
+maintainer commands.
 
 ## Recommended local group and setup (AC1)
 
@@ -245,7 +239,7 @@ Target-protocol and schema changes must reach affected projects as
 typed provenance, and no idempotent creation; Lekalo supplies the missing
 seam with an opt-in adapter script:
 
-- `scripts/ai-workspace-hook.mjs` — detects approved public contract
+- `lekalo-ai-workspace-hook` — detects approved public contract
   changes between two commits, builds a bounded deterministic event
   envelope, and (only when explicitly enabled) sends the upstream
   `event create` command as an argv array and verifies delivery by
@@ -255,17 +249,15 @@ seam with an opt-in adapter script:
   identity `dev.lekalo.ai-workspace-event@0.6.3`). Per
   [`docs/versioning.md`](../versioning.md) the contract takes the product
   version of this change; validated by
-  `node scripts/test-ai-workspace-contracts.mjs`.
+  `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- ai-workspace-contracts`.
 - A reviewed routing manifest (operator input; committed example:
   `tests/fixtures/ai-workspace/routing-manifest.json`) declaring the
   approved public artifacts, the role routes, and each role's
   installation-local workspace slug.
 
-The hook is invoked manually or by an explicitly installed post-change/CI
-hook with explicit `--base`/`--head`. It is **not** called from Model
-compilation, target protocol execution, `history`, or default
-`scan`/`verify`, and it never posts to GitHub/Slack or any external
-service.
+Run `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin lekalo-ai-workspace-hook -- --base BASE --head HEAD --manifest ROUTING_JSON`
+from the checkout root to plan a change. An operator can also install the
+command as a post-change or CI hook.
 
 What the hook guarantees:
 
@@ -382,7 +374,7 @@ exactly the committed gates (no overstated test names):
 | B2 committed schemas win | Digest binding to public revision; DB bytes never a schema source | hook gate exact-byte read: the group-scoped read must equal the committed bytes by sha256 (a divergent share fails the gate); the DB itself is never read as a schema source |
 | B3 opt-in sharing | Config-before-init; sentinel files stay unshared | hook gate sentinel test (config-first registration; README/package/private sentinels invisible) |
 | B4 no project-wide access | Forced-off env flags; wrong-group and single-project denials; project-wide tools confined to shares | hook gate: wrong-group read denied, single-project read denied, tree/grep confined with positive controls, write tool refuses, hostile inherited flags refuse the send |
-| B5 no private identity out | Closed envelope schema; closed result; leak probes over every public channel, including failure paths | hook gate probes + `test-ai-workspace-contracts.mjs` |
+| B5 no private identity out | Closed envelope schema; closed result; leak probes over every public channel, including failure paths | hook gate probes and `foundation-contract-gates -- ai-workspace-contracts` |
 | B6 CodeGraph provenance | Provenance wrapper; stale/refused evidence states | benchmark protocol (asserted staleness + revocation gates) + doc rules |
 
 The leak-probe discipline follows the #118 pattern
@@ -433,17 +425,23 @@ database directly or by widening scopes:
 
 ## Context benchmark reproduction
 
-The manual [context benchmark](../../scripts/benchmark-ai-workspace-context.mjs) compares bounded file/grep retrieval with workspace context and CodeGraph on a pinned public core change. It measures cold/warm/changed/deleted phases, repeats retrieval per task and strategy, and asserts staleness and revoked-share refusal. Timing and context bytes do not establish AI answer quality; unavailable token counts remain unknown.
+The manual [context benchmark](../../scripts/contracts/benchmark_ai_workspace_context.rs) compares bounded file/grep retrieval with workspace context and CodeGraph on a pinned public core change. It measures cold, warm, changed and deleted phases, repeats retrieval per task and strategy, and checks staleness and revoked-share refusal. Token counts remain unknown.
 
 Pass the pinned upstream executable and use a private output directory under ignored `target/`. Raw rows can include local paths; stdout is the privacy-confined aggregate. Historical benchmark reports are not retained as current acceptance evidence.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin benchmark-ai-workspace-context -- --upstream /path/to/ai-workspace --out target/ai-workspace-benchmark
+```
 
 ## Reference
 
 - Envelope contract: `contracts/ai-workspace-event.schema.v0.6.3.json`
-- Hook: `scripts/ai-workspace-hook.mjs`; gates:
-  `scripts/test-ai-workspace-contracts.mjs` (CI),
-  `scripts/test-ai-workspace-hook.mjs` (requires pinned upstream binary),
-  `scripts/benchmark-ai-workspace-context.mjs` (manual, pinned)
+- Hook binary: `lekalo-ai-workspace-hook`.
+- Hook qualification:
+  `cargo test --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates --bin lekalo-ai-workspace-hook --test ai_workspace_hook_gate`.
+  Set `AI_WORKSPACE_BIN` to the pinned upstream binary to include the live
+  delivery and readback scenarios.
+- Manual benchmark: `benchmark-ai-workspace-context`.
 - Privacy runtime the exporter must eventually route through:
   [`docs/privacy-runtime.md`](../privacy-runtime.md)
 - Target protocol (the change surface): [`docs/target-protocol.md`](../target-protocol.md)

@@ -283,6 +283,52 @@ binding to read direct, literal routes in `web.php` or `routes/web.php` relative
 to the component. An independent runtime can derive the same facts from its own
 language. Changing the selected contract package changes its digest.
 
+The [Phalcon 6 rules](https://github.com/ichinya/lekalo-php-phalcon) check
+the route format, uniqueness of method and path pairs, and an explicit
+`GET /health`. Select `gh/ichinya/lekalo-php-phalcon` with `lekalo-php`
+version `>=0.4.0, <1.0.0`. The `php.instance-router/v1` binding reads direct
+registrations on a Router or Micro instance created in the same file.
+The check runs on source code without loading the Phalcon extension.
+
+### Framework packages and legacy adapters
+
+The Hono, Zod, Drizzle and FastAPI packages publish `kind: rules` manifests
+and compatible reader bindings for `lekalo runtime check`. Select framework
+packages per component in `lekalo.yaml`; the host pins their rule documents
+and the selected runtime, checks advertised capability/binding compatibility
+and validates reported facts against their schemas. A component with
+`rules: []` does not select or run any of the framework checks. These bounded
+source-reader contracts cover only their documented static subset, not
+execution of application or framework code.
+
+The legacy `lekalo scan`, `generate` and target-protocol framework implementations
+are separate. Success of portable checks or independent package ownership
+does not imply these legacy adapters no longer have build-time dependencies.
+A rules manifest cannot supply executable commands or choose a service.
+Any future executable framework extractor needs an explicitly selected and
+independently locked component service, a narrow versioned evidence operation
+with digest-verified source input, and fail-closed compatibility, conflict and
+output validation. The rule package itself must not select or execute
+arbitrary project plug-ins.
+
+Remaining legacy-provider migration (not a current config format):
+
+- Bind a capability and binding API to a separately selected runtime service
+  at component scope. Pin the service manifest, executable, protocol and
+  compatibility in the lock, and require explicit permission escalation when
+  adding executable authority. A rules package can declare required facts but
+  cannot install or choose the service.
+- Define a narrow evidence extraction operation carrying bounded, digest-verified
+  source snapshots and selected data-only rule descriptors. The host checks
+  request correlation, package identity, output schemas, coverage/completeness
+  and provenance. Missing, stale, incompatible or ambiguous providers must
+  refuse; partial facts must not be interpreted as a complete scan.
+- Keep existing legacy generation and observed-validation paths until exact
+  output and negative-control parity are demonstrated. Qualify an unmodified
+  host with an independently installed provider, an absent-provider neutral
+  runtime, invalid and conflicting providers, multiple languages and components,
+  lock/restore offline, and confinement on supported platforms.
+
 ## Independent projects in a workspace
 
 Use [`doctor --workspace`](doctor.md#workspace-diagnostics) to inspect the child
@@ -353,10 +399,37 @@ the external packages. Other language providers are at different stages of
 migration. Discovery, requirements and external trace mappings use selected
 process services. See [external services](external-services.md).
 
-Run the process and workspace examples against a built CLI:
+Run the native protocol tests with Cargo and Git. They exercise service
+selection, confinement, published schemas, configuration examples, package
+dependencies, offline restore, platform locks and process startup failures. On
+Linux they hide bubblewrap in a private mount namespace to check diagnostics
+from `runtime lock`, `doctor` and `scan`. The workspace tests cover
+imports, module API changes, child rules and evidence packages. The suite
+uses a local Rust provider and temporary Git repositories. No Node.js
+installation or external package setup is required. Linux requires working
+bubblewrap confinement.
 
 ```sh
-node --test scripts/test-external-runtime.mjs scripts/test-runtime-workspace.mjs
+cargo test --locked -p lekalo-cli --test external_protocol
+```
+
+Run the external package integrations against a built CLI. Follow the
+[native service build](external-services.md#development-and-ci) to select the
+pinned Go SQL provider or install `lekalo-sql` on PATH. The gate checks four
+dialects, composes three policies with a Rust fixture and exercises FastAPI
+and FastMCP with Python 3 on Linux. CI runs these checks with only Git and
+Python on PATH. The TypeScript package tests its
+[Hono, Zod and Drizzle bindings](https://github.com/ichinya/lekalo-typescript/blob/9844ec181567e121c2ee55afbfc35083a8fac4c9/test/portable-framework-packs.mjs)
+against the public CLI.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- external-runtime
+```
+
+On Windows, run just the packaged CLI launch diagnostics with the same gate.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- external-runtime --windows-launch
 ```
 
 The Laravel package runs its portable-rule integration tests against the CLI in
@@ -369,13 +442,22 @@ its [host CI workflow](https://github.com/ichinya/lekalo-php-laravel/blob/main/.
 | `gh/ichinya/lekalo-go`, `gh/ichinya/lekalo-rust` | Tree-sitter source declarations and rule-supplied syntax queries |
 | `gh/ichinya/lekalo-typescript` | TypeScript and TSX declarations and queries, Hono routes, exported Drizzle tables and Zod schemas |
 | `gh/ichinya/lekalo-python` | Python AST declarations, direct FastAPI routes and FastMCP tools |
-| `gh/ichinya/lekalo-php` | Static Laravel route registrations and direct Symfony controller route attributes |
+| `gh/ichinya/lekalo-php` | Laravel static calls, Symfony controller attributes and Phalcon 6 MVC Router and Micro registrations |
 
 Select framework rules by their repository coordinate, e.g. `gh/ichinya/lekalo-python-fastapi`,
 `gh/ichinya/lekalo-php-symfony` or `gh/ichinya/lekalo-typescript-drizzle`.
-The PHP and Python runtimes use an installed interpreter. The Go, Rust and
-TypeScript syntax readers use Node and packaged WebAssembly grammars. Each
-package README documents the syntax covered by its evidence.
+Symfony 0.1.1 requires `lekalo-php` >=0.3.1 and <1.0.0. FastAPI 0.3.1 and
+FastMCP 0.3.1 require `lekalo-python` >=0.3.3 and <1.0.0. The Laravel
+rules also work with independent providers of `php.static-router/v1`.
+
+The PHP and Python runtimes use an installed interpreter. In the Go checkout,
+run `go install ./cmd/lekalo-go-check` with cgo enabled and a C compiler
+available for Tree-sitter. In the Rust checkout, run
+`cargo install --locked --path crates/runtime`. Use `runtime.command` with a single entry,
+`lekalo-go-check` or `lekalo-rust-check`, then run `lekalo runtime lock`.
+The Go and Rust Git packages select the same executables on PATH. The
+TypeScript package uses Node and packaged WebAssembly grammars. Existing
+locks retain the selected revisions until updated.
 
 A package may mount pure data or code libraries using
 `"libraries": {"parser": "gh/owner/library#<40-hex-commit>"}`.

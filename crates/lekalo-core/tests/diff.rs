@@ -7,8 +7,8 @@
 //!
 //! Golden bytes are regenerated with `LEKALO_DIFF_REGENERATE=1 cargo test
 //! -p lekalo-core --test diff` and are otherwise compared byte-identical;
-//! the Node contract gate (`scripts/test-semantic-diff-contracts.mjs`)
-//! validates every golden against the closed wire schema independently.
+//! the independent Rust semantic-diff gate validates each golden against
+//! the closed wire schema with Boon.
 //!
 //! Project selections are relative to the workspace root and every chdir
 //! runs under the process-wide lock (the Windows selection policy denies

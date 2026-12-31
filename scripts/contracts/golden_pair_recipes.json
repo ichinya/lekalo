@@ -1,0 +1,454 @@
+[
+  {
+    "rule": "semantic.type-ref-unresolved",
+    "slug": "type-ref-unresolved",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}, {"name": "title", "type": {"ref": "planner.ghost"}, "required": true}], "identity": ["task_id"]}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}, {"name": "title", "type": {"ref": "planner.text"}, "required": true}], "identity": ["task_id"]}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.type-ref-kind-mismatch",
+    "slug": "type-ref-kind-mismatch",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}, {"name": "title", "type": {"ref": "planner.create_task"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.create_task", "kind": "command", "version": 1, "input": [{"name": "title", "type": {"ref": "planner.text"}, "required": true}]}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}, {"name": "title", "type": {"ref": "planner.text"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.create_task", "kind": "command", "version": 1, "input": [{"name": "title", "type": {"ref": "planner.text"}, "required": true}]}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.command-effect-unresolved",
+    "slug": "command-effect-unresolved",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.create_task", "kind": "command", "version": 1, "input": [{"name": "title", "type": {"ref": "planner.text"}, "required": true}], "effects": ["planner.ghost_effect"]}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/events.yaml": [
+        {"id": "planner.task_created", "kind": "event", "version": 1, "payload": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}]}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.effect_create", "kind": "effect", "version": 1, "operation": "create", "entity": "planner.task", "emits": ["planner.task_created"]},
+        {"id": "planner.create_task", "kind": "command", "version": 1, "input": [{"name": "title", "type": {"ref": "planner.text"}, "required": true}], "effects": ["planner.effect_create"]}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.command-effect-kind-mismatch",
+    "slug": "command-effect-kind-mismatch",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.create_task", "kind": "command", "version": 1, "input": [{"name": "title", "type": {"ref": "planner.text"}, "required": true}], "effects": ["planner.task"]}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/events.yaml": [
+        {"id": "planner.task_created", "kind": "event", "version": 1, "payload": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}]}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.effect_create", "kind": "effect", "version": 1, "operation": "create", "entity": "planner.task", "emits": ["planner.task_created"]},
+        {"id": "planner.create_task", "kind": "command", "version": 1, "input": [{"name": "title", "type": {"ref": "planner.text"}, "required": true}], "effects": ["planner.effect_create"]}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.query-read-unresolved",
+    "slug": "query-read-unresolved",
+    "trigger": {
+      "planner/queries.yaml": [
+        {"id": "planner.get_task", "kind": "query", "version": 1, "reads": ["planner.ghost"], "returns": {"ref": "planner.ghost"}}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/queries.yaml": [
+        {"id": "planner.get_task", "kind": "query", "version": 1, "reads": ["planner.task"], "returns": {"ref": "planner.task"}}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.query-read-kind-mismatch",
+    "slug": "query-read-kind-mismatch",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "planner/queries.yaml": [
+        {"id": "planner.list_text", "kind": "query", "version": 1, "reads": ["planner.text"], "returns": {"ref": "planner.text"}}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/queries.yaml": [
+        {"id": "planner.get_task", "kind": "query", "version": 1, "reads": ["planner.task"], "returns": {"ref": "planner.task"}}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.policy-operation-unresolved",
+    "slug": "policy-operation-unresolved",
+    "trigger": {
+      "planner/policies.yaml": [
+        {"id": "planner.allow_ghost", "kind": "policy", "version": 1, "applies_to": ["planner.ghost"], "decision": "allow"}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.create_task", "kind": "command", "version": 1, "input": [{"name": "title", "type": {"ref": "planner.text"}, "required": true}]}
+      ],
+      "planner/policies.yaml": [
+        {"id": "planner.allow_create", "kind": "policy", "version": 1, "applies_to": ["planner.create_task"], "decision": "allow"}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.policy-operation-kind-mismatch",
+    "slug": "policy-operation-kind-mismatch",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "planner/policies.yaml": [
+        {"id": "planner.allow_text", "kind": "policy", "version": 1, "applies_to": ["planner.text"], "decision": "allow"}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.create_task", "kind": "command", "version": 1, "input": [{"name": "title", "type": {"ref": "planner.text"}, "required": true}]}
+      ],
+      "planner/policies.yaml": [
+        {"id": "planner.allow_create", "kind": "policy", "version": 1, "applies_to": ["planner.create_task"], "decision": "allow"}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.effect-resource-unresolved",
+    "slug": "effect-resource-unresolved",
+    "trigger": {
+      "planner/commands.yaml": [
+        {"id": "planner.effect_create", "kind": "effect", "version": 1, "operation": "create", "entity": "planner.ghost"}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.effect_create", "kind": "effect", "version": 1, "operation": "create", "entity": "planner.task"}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.effect-resource-kind-mismatch",
+    "slug": "effect-resource-kind-mismatch",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.effect_touch", "kind": "effect", "version": 1, "operation": "create", "entity": "planner.text"}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.effect_create", "kind": "effect", "version": 1, "operation": "create", "entity": "planner.task"}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.effect-emits-unresolved",
+    "slug": "effect-emits-unresolved",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.effect_create", "kind": "effect", "version": 1, "operation": "create", "entity": "planner.task", "emits": ["planner.ghost_event"]}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/events.yaml": [
+        {"id": "planner.task_created", "kind": "event", "version": 1, "payload": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}]}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.effect_create", "kind": "effect", "version": 1, "operation": "create", "entity": "planner.task", "emits": ["planner.task_created"]}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.effect-emits-kind-mismatch",
+    "slug": "effect-emits-kind-mismatch",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.effect_create", "kind": "effect", "version": 1, "operation": "create", "entity": "planner.task", "emits": ["planner.task"]}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/events.yaml": [
+        {"id": "planner.task_created", "kind": "event", "version": 1, "payload": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}]}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.effect_create", "kind": "effect", "version": 1, "operation": "create", "entity": "planner.task", "emits": ["planner.task_created"]}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.endpoint-operation-unresolved",
+    "slug": "endpoint-operation-unresolved",
+    "trigger": {
+      "planner/bindings.yaml": [
+        {"id": "planner.endpoint_create", "kind": "endpoint", "version": 1, "invokes": "planner.ghost", "method": "POST", "path": "/tasks"}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.create_task", "kind": "command", "version": 1, "input": [{"name": "title", "type": {"ref": "planner.text"}, "required": true}]}
+      ],
+      "planner/bindings.yaml": [
+        {"id": "planner.endpoint_create", "kind": "endpoint", "version": 1, "invokes": "planner.create_task", "method": "POST", "path": "/tasks"}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.endpoint-operation-kind-mismatch",
+    "slug": "endpoint-operation-kind-mismatch",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "planner/bindings.yaml": [
+        {"id": "planner.endpoint_touch", "kind": "endpoint", "version": 1, "invokes": "planner.text", "method": "POST", "path": "/text"}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.create_task", "kind": "command", "version": 1, "input": [{"name": "title", "type": {"ref": "planner.text"}, "required": true}]}
+      ],
+      "planner/bindings.yaml": [
+        {"id": "planner.endpoint_create", "kind": "endpoint", "version": 1, "invokes": "planner.create_task", "method": "POST", "path": "/tasks"}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.scenario-operation-unresolved",
+    "slug": "scenario-operation-unresolved",
+    "trigger": {
+      "planner/scenarios.yaml": [
+        {"id": "planner.scenario_create", "kind": "scenario", "version": 1, "covers": ["planner.ghost"], "summary": "Create one task."}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "planner/commands.yaml": [
+        {"id": "planner.create_task", "kind": "command", "version": 1, "input": [{"name": "title", "type": {"ref": "planner.text"}, "required": true}]}
+      ],
+      "planner/scenarios.yaml": [
+        {"id": "planner.scenario_create", "kind": "scenario", "version": 1, "covers": ["planner.create_task"], "summary": "Create one task."}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.entity-identity-field-missing",
+    "slug": "entity-identity-field-missing",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "ghost_field", "type": {"ref": "planner.task_id"}, "required": true}, {"name": "title", "type": {"ref": "planner.text"}, "required": true}], "identity": ["task_id"]}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}, {"name": "title", "type": {"ref": "planner.text"}, "required": true}], "identity": ["task_id"]}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.type-recursion",
+    "slug": "type-recursion",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.loop_a", "kind": "value-object", "version": 1, "fields": [{"name": "other", "type": {"ref": "planner.loop_b"}, "required": true}]},
+        {"id": "planner.loop_b", "kind": "value-object", "version": 1, "fields": [{"name": "back", "type": {"ref": "planner.loop_a"}, "required": true}]}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.text", "kind": "scalar", "version": 1, "base": "string"},
+        {"id": "planner.loop_a", "kind": "value-object", "version": 1, "fields": [{"name": "other", "type": {"ref": "planner.loop_b"}, "required": true}]},
+        {"id": "planner.loop_b", "kind": "value-object", "version": 1, "fields": [{"name": "back", "type": {"ref": "planner.text"}, "required": true}]}
+      ]
+    }
+  },
+  {
+    "rule": "semantic.visibility-boundary-violation",
+    "slug": "visibility-boundary-violation",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.report", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "planner/queries.yaml": [
+        {"id": "planner.get_log", "kind": "query", "version": 1, "reads": ["audit.log"], "returns": {"ref": "planner.report"}}
+      ],
+      "audit/entities.yaml": [
+        {"id": "audit.log", "kind": "entity", "version": 1, "fields": [{"name": "line", "type": {"ref": "audit.entry"}, "required": true}], "identity": ["line"], "visibility": "module"},
+        {"id": "audit.entry", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "audit/queries.yaml": []
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/queries.yaml": [
+        {"id": "planner.get_task", "kind": "query", "version": 1, "reads": ["planner.task"], "returns": {"ref": "planner.task"}}
+      ],
+      "audit/entities.yaml": [
+        {"id": "audit.log", "kind": "entity", "version": 1, "fields": [{"name": "line", "type": {"ref": "audit.entry"}, "required": true}], "identity": ["line"], "visibility": "module"},
+        {"id": "audit.entry", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "audit/queries.yaml": []
+    }
+  },
+  {
+    "rule": "semantic.public-output-private-type",
+    "slug": "public-output-private-type",
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.report", "kind": "scalar", "version": 1, "base": "string"},
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/queries.yaml": [
+        {"id": "planner.get_log", "kind": "query", "version": 1, "reads": ["planner.task"], "returns": {"ref": "audit.log"}}
+      ],
+      "audit/entities.yaml": [
+        {"id": "audit.log", "kind": "entity", "version": 1, "fields": [{"name": "line", "type": {"ref": "audit.entry"}, "required": true}], "identity": ["line"], "visibility": "module"},
+        {"id": "audit.entry", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "audit/queries.yaml": []
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.report", "kind": "scalar", "version": 1, "base": "string"},
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"]}
+      ],
+      "planner/queries.yaml": [
+        {"id": "planner.get_task", "kind": "query", "version": 1, "reads": ["planner.task"], "returns": {"ref": "planner.report"}}
+      ],
+      "audit/entities.yaml": [
+        {"id": "audit.log", "kind": "entity", "version": 1, "fields": [{"name": "line", "type": {"ref": "audit.entry"}, "required": true}], "identity": ["line"], "visibility": "module"},
+        {"id": "audit.entry", "kind": "scalar", "version": 1, "base": "string"}
+      ],
+      "audit/queries.yaml": []
+    }
+  },
+  {
+    "rule": "semantic.portable-target-reference",
+    "slug": "portable-target-reference",
+    "advisory": true,
+    "trigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"], "portability": "portable"},
+        {"id": "planner.node_id", "kind": "scalar", "version": 1, "base": "uuid", "portability": "target-specific"},
+        {"id": "planner.node_task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.node_id"}, "required": true}], "identity": ["task_id"], "portability": "portable"}
+      ]
+    },
+    "nonTrigger": {
+      "planner/entities.yaml": [
+        {"id": "planner.task_id", "kind": "scalar", "version": 1, "base": "uuid"},
+        {"id": "planner.task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.task_id"}, "required": true}], "identity": ["task_id"], "portability": "portable"},
+        {"id": "planner.node_id", "kind": "scalar", "version": 1, "base": "uuid", "portability": "target-specific"},
+        {"id": "planner.node_task", "kind": "entity", "version": 1, "fields": [{"name": "task_id", "type": {"ref": "planner.node_id"}, "required": true}], "identity": ["task_id"], "portability": "target-specific"}
+      ]
+    }
+  }
+]

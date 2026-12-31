@@ -6,6 +6,8 @@ The `greenfield-consumer` is fictional. Reuse the committed target-neutral plann
 
 ## Contract the planner (C)
 
+From the repository root, run `cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision` to install the pinned TypeScript project manifest and test inputs before copying the tutorial project.
+
 Working root: [tests/fixtures/docs/contracted-module](../tests/fixtures/docs/contracted-module). Copy this synthetic tutorial variant into a disposable directory named `contract-planner` and enter that copy's root, which contains `lekalo/project.yaml`, `declarations/initial.json` and `test/native.test.mjs`. With the built `lekalo` on PATH and Node 24, execute every command in [contract one module](adoption.md#contract-one-module) from that root: update the declaration, run the two maintained-code tests, check the missing coverage, attach their IDs, then check clean conformance. The first check deliberately exits **1/stderr** with two `contracted.coverage-missing` findings; running tests alone does not attach evidence. The final check exits **0/stdout**.
 
 The variant omits the original corpus's deliberately unimplemented count query and absent generated support artifact. Its conformance example proves declared shape/effects, exact fingerprints and attached coverage presence; it does not establish Laravel production behavior. Laravel/Eloquent/Vue concepts stay in target configuration/native artifacts.
@@ -31,29 +33,32 @@ Expected: exit 0/stdout. Lock records zero adapters; check returns `verdict: cle
 **Implemented** contributor reproduction. From the repository root after building the CLI, this orchestrator uses disposable fixture copies and the shared trace fixture:
 
 ```sh docs-example=planner-chain
-node scripts/test-golden-planner-e2e.mjs
+cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- planner-e2e
 ```
 
 The host checks loading, validation, projections, semantic changes and canonical trace export. The six adapter scenarios run in the [TypeScript package suite](https://github.com/ichinya/lekalo-typescript).
 
 ## Laravel and Vue target evidence
 
-Prerequisites: PHP >=8.3 with the CI-listed extensions, Composer, the committed `tests/fixtures/php-laravel/planner/composer.lock`, Node 24, externally provisioned Ajv `8.20.0`, TypeScript `5.9.3` and `@vue/compiler-sfc@3.4.38` via `NODE_PATH`. The lock pins Laravel `13.33.0`, Testo `0.10.53` and Laratesto `v0.7.3`. Provisioning occurs before verification, never inside an adapter. Use the explicit setup steps in [CI](../.github/workflows/ci.yml); do not update the lock during an example run.
+Prerequisites: PHP >=8.3 with the CI-listed extensions, Composer, the committed `tests/fixtures/php-laravel/planner/composer.lock`, Node 24, externally provisioned Ajv `8.20.0`, TypeScript `5.9.3`, `@vue/compiler-sfc@3.4.38`, `vue@3.4.38` and `vue-tsc@3.1.8` via `NODE_PATH`. The lock pins Laravel `13.33.0`, Testo `0.10.53` and Laratesto `v0.7.3`. Follow the setup in the [Laravel package's host workflow](https://github.com/ichinya/lekalo-php-laravel/blob/6ee5ad064c1b5878fa6e64f629021a4c0c6c05d3/.github/workflows/host.yml).
 
-**Implemented** after those prerequisites, from the repository root:
+From the staged host checkout, run the PHP pilot after provisioning. The TypeScript package runs the Node baseline, Vue checks and generated Node scenarios. PHP runs Laratesto and compares the two sets of results.
 
 ```sh docs-example=laravel-vue-native
-node scripts/test-pilot-laravel-vue.mjs
+php scripts/test-pilot-laravel-vue.php
 ```
 
 Expected: exit 0 and all nine baseline legs pass: Model neutrality, observed baseline, operations, routes, checked client/UI, fake Mago, native-gate planning, actual scenario execution and Node/Laravel parity. A provisioned real Mago adds its real leg; CI's real-Mago job owns that proof. Missing vendor/toolchain is failure, never a skipped successful tutorial.
 
-The maintained screen is `tests/fixtures/php-laravel/routes/ui/src/PlannerBoard.vue`. UI evidence checks client/OpenAPI agreement, SFC compilation/typechecking and scenario/E2E-binding schemas. It does **not** execute a browser or generate the screen from Model. [Client SDK](client-sdk.md), [PHP operations](php-laravel-operations.md), [target protocol](target-protocol.md), [security](security.md).
+The TypeScript package supplies the Vue screen and TypeScript client.
+The Go package supplies the Go client. Provisioning assembles both in
+`tests/fixtures/php-laravel/routes/ui/`, with the screen at `src/PlannerBoard.vue`.
+UI evidence checks client/OpenAPI agreement, Vue script and template types and scenario/E2E-binding schemas. It does **not** execute a browser or generate the screen from Model. [Client SDK](client-sdk.md), [PHP operations](php-laravel-operations.md), [target protocol](target-protocol.md), [security](security.md).
 
-To replay exactly these displayed commands and assertions, run the documentation gate's `--lane planner` after setup. The gate requires this lane in CI; a portable-only run is not native tutorial acceptance. See [roadmap](roadmap.md) for release/version pins.
+The Laravel package owns the tutorial replay and native results. See [roadmap](roadmap.md) for release and version pins.
 
 ## Backend comparison and removal boundary
 
-The digest-pinned Node implementation under `tests/fixtures/pilot/observed-baseline/` remains the observed baseline. The parity gate compares canonical `(step_id, observes, kind, outcome)` rows for the shared corpus, including declared unsupported outcomes. Equality over an unsupported row does not prove either backend implements that behavior. Laravel HTTP enforcement and the maintained Vue screen have separate target evidence.
+The digest-pinned Node implementation under `tests/fixtures/pilot/observed-baseline/` remains the observed baseline. The PHP parity gate checks the complete step list against each scenario before comparing canonical `(step_id, observes, kind, outcome)` rows for the shared corpus, including declared unsupported outcomes. Equality over an unsupported row does not prove either backend implements that behavior. Laravel HTTP enforcement and the maintained Vue screen have separate target evidence.
 
 Removing an old backend surface requires fresh corpus equality, the shared lying-port negative control, current baseline pins, a reviewed inventory naming the exact removed surfaces, and no consumer coupling. Scanner, kernel, transport, SDK, Zod, scenario and native-gate fixtures retain their own roles. The comparison must not silently turn a narrow shared corpus into a claim of complete backend or UI equivalence. [The pilot architecture decision](adr/0047-laravel-vue-pilot-path.md) preserves this boundary.

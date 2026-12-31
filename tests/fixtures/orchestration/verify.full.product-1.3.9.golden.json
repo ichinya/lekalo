@@ -4,7 +4,7 @@
   "mode": "full",
   "identity": "dev.lekalo.orchestration-report@0.2.16",
   "project": "planner",
-  "lockDigest": "sha256:d83c2ecc40ad43ce7b2c920d5696f0ec5a4068b8e4a4fb974231b0422e3982a0",
+  "lockDigest": "sha256:ebea0256be5ee3f536ce1f6962b38c75d4ce37a3d1b422350f56a29a33a6c293",
   "locked": false,
   "inputs": {
     "modelVersion": "0.2.16",

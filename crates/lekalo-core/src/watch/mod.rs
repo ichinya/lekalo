@@ -301,6 +301,7 @@ pub struct AcceptedState {
     /// Digest-only view of the accepted semantic inputs.
     pub files: BTreeMap<String, (String, u64)>,
     pub generated: BTreeMap<String, (String, u64)>,
+    pub(crate) executable_inputs: BTreeSet<String>,
     pub module_index: ModuleIndex,
     pub symbols_by_path: BTreeMap<String, Vec<String>>,
     /// Module validation fingerprints of the accepted revision.
@@ -358,7 +359,10 @@ fn sha256_of(parts: &[&[u8]]) -> String {
     format!("sha256:{}", crate::digest::hex(&hasher.finalize()))
 }
 
-fn digest_records(map: &BTreeMap<String, (String, u64)>) -> BTreeMap<String, FileRecord> {
+fn digest_records(
+    map: &BTreeMap<String, (String, u64)>,
+    executable_inputs: &BTreeSet<String>,
+) -> BTreeMap<String, FileRecord> {
     map.iter()
         .map(|(path, (sha256, len))| {
             (
@@ -367,6 +371,7 @@ fn digest_records(map: &BTreeMap<String, (String, u64)>) -> BTreeMap<String, Fil
                     sha256: sha256.clone(),
                     len: *len,
                     bytes: None,
+                    owner_execute: executable_inputs.contains(path),
                 },
             )
         })
@@ -585,8 +590,8 @@ impl WatchService {
             .collect();
         let baseline = self.accepted.revision.is_empty();
         let previous_snapshot = InputSnapshot {
-            files: digest_records(&self.accepted.files),
-            generated: digest_records(&self.accepted.generated),
+            files: digest_records(&self.accepted.files, &self.accepted.executable_inputs),
+            generated: digest_records(&self.accepted.generated, &BTreeSet::new()),
             directories: BTreeSet::new(),
             selected_roots: BTreeSet::new(),
         };
@@ -1218,6 +1223,12 @@ impl WatchService {
             revision: source_revision.clone(),
             files,
             generated,
+            executable_inputs: snapshot
+                .files
+                .iter()
+                .filter(|(_, record)| record.owner_execute)
+                .map(|(path, _)| path.clone())
+                .collect(),
             module_index,
             symbols_by_path: symbols,
             fingerprints,

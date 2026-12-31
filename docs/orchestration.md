@@ -179,10 +179,9 @@ precedence (5 > 1 > 3 > 4).
 
 - `cargo test --workspace --locked` — the core pipeline, the CLI
   behavior, and the exit classes.
-- `node scripts/test-orchestration-contracts.mjs` — the receipt schema,
-  the pinned golden receipts (regenerate with the documented fixture
-  sequence when the fixture project bytes change), and the
-  cross-language invariants, with exact Ajv 8.20.0 on Node 18 and 24.
+- `cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- orchestration`
+  verifies the receipt schema, pinned goldens and cross-language invariants.
+  Use the documented fixture sequence when the fixture project bytes change.
 
 ## Adapter package gate (issue #32)
 

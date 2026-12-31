@@ -7,7 +7,7 @@ fn unbounded_host_refuses_target_execution_without_claiming_runtime_coverage() {
     let refused = preflight(root.path(), &["watch-fixture".to_owned()], 5000).unwrap_err();
     assert_eq!(refused.status(), Status::Unsupported);
     let policy = CapturePolicy {
-        target_roots: BTreeSet::from(["src".to_owned(), "adapters/fixture.mjs".to_owned()]),
+        target_roots: BTreeSet::from(["src".to_owned(), ENTRY.to_owned()]),
         ..CapturePolicy::default()
     };
     let result = execute(root.path(), &policy, 5000, false);

@@ -1,0 +1,4 @@
+[
+  ["src/tasks.ts", "task", "entity", "interface", "root"],
+  ["src/ids.ts", "task_id", "scalar", "variable", "dependency"]
+]

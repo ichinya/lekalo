@@ -68,7 +68,7 @@
       "id": "contract-planner",
       "document": "docs/adoption.md",
       "fixture": "tests/fixtures/docs/contracted-module",
-      "lane": "portable",
+      "lane": "typescript",
       "write": true,
       "commands": [
         {
@@ -171,19 +171,19 @@
       "write": false,
       "commands": [
         {
-          "line": "node scripts/check-authority.mjs",
+          "line": "cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin authority-check",
           "exit": 0,
           "stream": "stdout",
           "check": "authority"
         },
         {
-          "line": "node scripts/check-privacy.mjs",
+          "line": "cargo run --quiet --locked -p lekalo-cli --bin privacy-contract-check",
           "exit": 0,
           "stream": "stdout",
           "check": "privacy"
         },
         {
-          "line": "node scripts/test-fixture-provenance.mjs",
+          "line": "cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance",
           "exit": 0,
           "stream": "stdout",
           "check": "provenance"
@@ -198,7 +198,7 @@
       "write": false,
       "commands": [
         {
-          "line": "node scripts/test-golden-planner-e2e.mjs",
+          "line": "cargo run --quiet --manifest-path scripts/contracts/Cargo.toml --locked --bin golden-fixture-gates -- planner-e2e",
           "exit": 0,
           "stream": "stdout",
           "check": "planner-chain"
@@ -228,7 +228,7 @@
       "write": false,
       "commands": [
         {
-          "line": "node scripts/test-pilot-laravel-vue.mjs",
+          "line": "php scripts/test-pilot-laravel-vue.php",
           "exit": 0,
           "stream": "stdout",
           "check": "laravel-vue"

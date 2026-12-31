@@ -35,7 +35,7 @@ every preserved upstream contract keeps its frozen version.
 | `contracts/mcp-tool-<name>-output.schema.v0.8.0.json` | Seven closed result envelopes: `status: valid` carries the preserved core receipt, every other status a typed `failure` branch. |
 | `contracts/mcp-resource.schema.v0.8.0.json` | `dev.lekalo.mcp-resource@0.8.0`; the five resource families. |
 | `contracts/mcp-graph-query.schema.v0.8.0.json` | Describing schema for the frozen `graph show`/`callers`/`path` receipts. |
-| `contracts/diagnostic-registry.v0.8.0.json` | M8 grand union: every landed M8 family (`format.*`, `adoption.*`, `portability.*`, `worklog-changelog.*`, `managed.*`, `module-api.*`, `tasklink.*`) plus `mcp.*` (`LEK-MCP-001..011`) and every frozen predecessor entry; all family Rust accessors resolve this same 0.8.0 identity, and the merge-time union guard (`scripts/check-registry-union.mjs`) refuses a registry that drops a landed family. |
+| `contracts/diagnostic-registry.v0.8.0.json` | M8 grand union: every landed M8 family (`format.*`, `adoption.*`, `portability.*`, `worklog-changelog.*`, `managed.*`, `module-api.*`, `tasklink.*`) plus `mcp.*` (`LEK-MCP-001..011`) and every frozen predecessor entry; all family Rust accessors resolve this same 0.8.0 identity, and the merge-time union guard (`ci-registry-union`) refuses a registry that drops a landed family. |
 
 Tool output payloads stay byte-identical with the core contracts:
 inspect `0.8.0` (the merged #52 successor), impact `0.2.16`, context and
@@ -289,13 +289,13 @@ diagnostics and never rename them.
 ## Gates
 
 ```text
-node scripts/test-mcp-contracts.mjs
-node scripts/test-mcp-stdio.mjs
-node scripts/test-mcp-notifications.mjs
-node scripts/test-mcp-boundaries.mjs
-node scripts/test-mcp-host.mjs
-node scripts/test-mcp-union.mjs
-node scripts/test-classification-contracts.mjs
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-gate --check
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp --check
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-stdio --check
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-notifications --check
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-boundaries --check
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- mcp-union --check
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- classification
 cargo test --locked -p lekalo-core --test mcp
 cargo test --locked -p lekalo-cli --test mcp
 cargo test --locked -p lekalo-cli --test mcp_review
@@ -305,11 +305,15 @@ cargo test --locked -p lekalo-cli --test mcp_r8
 cargo test --locked -p lekalo-cli --bin lekalo mcp::work::tests
 ```
 
+The MCP schema writer bundles the pinned upstream contracts from
+`contracts/` with the MCP-owned declarations in
+`scripts/contracts/mcp_schema_shapes.json`. Use `mcp --write` with
+`protocol-schema-tool` to regenerate the published schemas.
+
 The stdio gate drives the real binary over a real pipe and validates
-every `structuredContent` with pinned Ajv against the closed output
-schemas, then proves the served root byte-identical, Ajv-validates a
-live resource envelope per family, and exercises the launch-group
-ceiling. The review gate (`mcp_review`) drives the closed review-round
+tool `structuredContent` and live resource envelopes with Boon. It
+checks the served root bytes and exercises the launch-group ceiling.
+The review gate (`mcp_review`) drives the closed review-round
 findings as wire behavior: duplicate keys, ancestor links, the output-
 limit substitution, subscribe authorization, and the launch-group
 narrowing. The host gate qualifies a real MCP host/SDK connection; when
@@ -324,9 +328,9 @@ on both surfaces, and exercise numeric spellings and request-id budgets.
 A deterministic evaluation checkpoint also proves mid-read Git drift
 returns snapshot-stale rather than a mixed candidate. Unix no-follow flags
 come from the target-aware rustix constants with a symlink-open regression.
-The union matrix removes each landed family against all eleven family
-gates, and the classification gate resolves every local schema reference,
-including otherwise-unused definitions.
+The union matrix verifies ten gates against each of eight missing
+diagnostic families. The classification gate resolves every local
+schema reference, including otherwise-unused definitions.
 
 ## Connecting an AI Factory extension
 
@@ -346,7 +350,7 @@ directory. The project selector stays **relative to that directory**
 `--project` is refused with `structure.selection-absolute` on the first
 call. `LEKALO_PROJECT` is explicitly cleared by the installed template.
 
-`scripts/test-mcp-ai-factory.mjs` validates the committed manifest against
+The [TypeScript package's AI Factory gate](https://github.com/ichinya/lekalo-typescript/blob/59419022867ae39e498d7d59596886d51197028e/host-tests/scripts/test-mcp-ai-factory.mjs) validates the committed manifest against
 the pinned package's actual schema, rejects the old object shape and
 unsupported `cwd`, installs the extension through the actual AI Factory
 CLI in a disposable project, and uses its rendered configuration with
@@ -362,7 +366,7 @@ This gate performs no model inference or paid generation and does not
 change user projects or host configuration. It qualifies extension
 installation, configuration rendering and MCP exchanges; an AI answer or
 an arbitrary installed agent runtime is a separate observation.
-`scripts/test-mcp-host.mjs` also retains its independent direct-host gate.
+The TypeScript package also maintains the [independent direct-host gate](https://github.com/ichinya/lekalo-typescript/blob/59419022867ae39e498d7d59596886d51197028e/host-tests/scripts/test-mcp-host.mjs).
 Registration is an explicit host operation: Lekalo never installs an
 extension on ordinary CLI startup. A missing, disabled or crashed MCP
 server does not affect the ordinary CLI.

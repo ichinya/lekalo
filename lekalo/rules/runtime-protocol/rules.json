@@ -3,7 +3,7 @@
   "requires": ["source.matches/v1"],
   "bindings": {
     "lekalo-rust.queries/v1": {
-      "strict-runtime-response": "(\n  (attribute_item\n    (attribute (identifier) @_serde arguments: (token_tree (identifier) @_field)))\n  .\n  (attribute_item)*\n  .\n  (struct_item name: (type_identifier) @boundary)\n  (#eq? @_serde \"serde\")\n  (#eq? @_field \"deny_unknown_fields\")\n  (#match? @boundary \"^(Response|ResultRecord)$\")\n)"
+      "strict-runtime-response": "(\n  (source_file\n    (function_item name: (identifier) @_function\n      body: (block\n        (attribute_item\n          (attribute (identifier) @_serde arguments: (token_tree (identifier) @_field)))\n        .\n        (attribute_item)*\n        .\n        (struct_item name: (type_identifier) @boundary))))\n  (#eq? @_function \"exchange\")\n  (#eq? @_serde \"serde\")\n  (#eq? @_field \"deny_unknown_fields\")\n  (#eq? @boundary \"Response\")\n)\n(\n  (source_file\n    (function_item name: (identifier) @_function\n      body: (block\n        (expression_statement (for_expression body: (block\n        (attribute_item\n          (attribute (identifier) @_serde arguments: (token_tree (identifier) @_field)))\n        .\n        (attribute_item)*\n        .\n        (struct_item name: (type_identifier) @boundary)))))))\n  (#eq? @_function \"evaluate\")\n  (#eq? @_serde \"serde\")\n  (#eq? @_field \"deny_unknown_fields\")\n  (#eq? @boundary \"ResultRecord\")\n)"
     }
   },
   "checks": [

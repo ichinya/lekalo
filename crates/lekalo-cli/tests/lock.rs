@@ -96,18 +96,18 @@ fn lock_pins_the_verified_installed_package_and_its_entry_separately() {
     let project = project_dir("installed");
     let adapter_dir = project.join("adapter");
     std::fs::create_dir(&adapter_dir).unwrap();
-    let entry = "evidence-adapter.cjs";
-    let payload =
-        include_bytes!("../../../tests/fixtures/adapter-conformance/evidence-adapter.cjs");
-    std::fs::write(adapter_dir.join(entry), payload).unwrap();
-    let entry_digest = format!("sha256:{}", sha256_hex(payload));
+    let binary = crate::fake_adapter::binary("conformance-evidence");
+    let entry = binary.file_name().unwrap().to_str().unwrap();
+    let payload = std::fs::read(binary).unwrap();
+    std::fs::copy(binary, adapter_dir.join(entry)).unwrap();
+    let entry_digest = format!("sha256:{}", sha256_hex(&payload));
     let mut doc: Value = serde_json::from_str(include_str!(
         "../../../tests/fixtures/adapter-manifest/valid/basic.json"
     ))
     .unwrap();
     doc["adapter"]["id"] = json!("conformance-evidence");
     doc["source"]["coordinate"] = json!("path:adapter");
-    doc["executable"] = json!({"entry": entry, "argvPreview":["node", entry]});
+    doc["executable"] = json!({"entry": entry, "argvPreview":[entry]});
     doc["compatibility"]["protocolVersions"] = json!(["0.3.2", "1.4.0"]);
     doc["compatibility"]["irVersions"] = json!(["0.2.16", "0.8.0"]);
     doc["capabilities"]["targets"] = json!(["conformance-evidence"]);
@@ -151,7 +151,8 @@ fn lock_pins_the_verified_installed_package_and_its_entry_separately() {
     );
     assert!(installed.status.success(), "{installed:?}");
 
-    let lock_args = ["lock", "--", "node", "adapter/evidence-adapter.cjs"];
+    let command = format!("adapter/{entry}");
+    let lock_args = ["lock", "--", &command];
     let store = lekalo_core::adapter_package::quarantine::package_path(
         "conformance-evidence",
         "1.0.0",

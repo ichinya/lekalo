@@ -101,20 +101,35 @@ generation, factories and executing Python remain outside this provider.
 
 ## Acceptance
 
-```text
-node --test tests/external/lekalo-python/tests/fastapi.test.mjs
-node scripts/gen-http-scan-protocol.mjs --check
-node scripts/test-public-fastapi-scan.mjs
+Use the [staged Python host](public-python-scan.md#build-and-provision)
+with the pinned scanner and FastAPI package from this checkout. After
+building the CLI and setting up process isolation, run these commands in a
+fresh CPython 3.13 virtual environment on Linux or macOS.
+
+```sh
+scanner=tests/external/lekalo-python
+fastapi=tests/external/lekalo-python-fastapi
+cp "$fastapi/host-tests/scripts/test-public-fastapi-scan.py" scripts/
+cp -R "$fastapi/host-tests/tests/fixtures/python-scan/fastapi" tests/fixtures/python-scan/
+export PYTHONPATH="$PWD/$scanner/testing"
+python -m pip install --require-hashes --only-binary=:all: -r "$PYTHONPATH/contracts-requirements.txt"
+python -I "$scanner/scripts/build.py"
+export LEKALO_PYTHON_ADAPTER_BIN="$PWD/$scanner/target/debug/lekalo-target-python"
+export LEKALO_FASTAPI_EVIDENCE_PACKAGE="$PWD/$fastapi/evidence"
+python -B -m unittest discover -s "$scanner/tests" -p test_scanner_fastapi.py
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- http-scan --check
+python -B scripts/test-public-fastapi-scan.py --validate-contracts
 ```
 
 The public gate uses the compiled CLI and confined adapter on a disposable
-source copy, confirms a manually authored Endpoint, exercises existing views,
-checks deterministic index bytes, cross-file staleness, stale approval refusal,
-route removal and source/Model preservation. CI runs these checks on Linux,
-Windows and macOS; local success does not substitute for those hosted lanes.
-CI additionally passes `--validate-contracts` with pinned Ajv 8.20.0 provided
-outside the checkout through `LEKALO_AJV_NODE_PATH`. This independently checks
-all three successor schemas and predecessor/closed-field refusal controls.
+source copy. It confirms a manually authored Endpoint, exercises existing
+views and checks deterministic index bytes, cross-file staleness, stale
+approval refusal, route removal and source/Model preservation. CI runs
+these checks on Linux, Windows and macOS.
+
+The `--validate-contracts` option uses the scanner's hash-pinned Python
+dependencies to check all three successor schemas independently. It also
+checks rejection of predecessor documents and unexpected fields.
 
 The static call rules follow the official [APIRouter reference](https://fastapi.tiangolo.com/reference/apirouter/)
 and [router composition guide](https://fastapi.tiangolo.com/tutorial/bigger-applications/).

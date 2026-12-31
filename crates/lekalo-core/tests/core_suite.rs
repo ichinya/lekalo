@@ -3,6 +3,9 @@
 //! Grouping these suites into one binary avoids linking dozens of duplicate
 //! test executables while preserving every test module and file path.
 
+#[path = "../../../tests/fixtures/target-protocol/fake-adapter/fixture.rs"]
+mod fake_adapter;
+
 #[path = "adapter_conformance.rs"]
 mod adapter_conformance;
 #[path = "artifact_manifest.rs"]
@@ -34,14 +37,6 @@ mod project_fs_directory;
 mod project_schema;
 #[path = "scenario.rs"]
 mod scenario;
-#[path = "storage_engine.rs"]
-mod storage_engine;
-#[path = "storage_engine_profile.rs"]
-mod storage_engine_profile;
-#[path = "storage_introspection.rs"]
-mod storage_introspection;
-#[path = "storage_projection.rs"]
-mod storage_projection;
 #[path = "target_discovery.rs"]
 mod target_discovery;
 #[path = "target_profiles.rs"]
@@ -104,6 +99,7 @@ fn all_core_integration_test_files_are_registered() {
         "storage_engine_profile.rs",
         "storage_introspection.rs",
         "storage_projection.rs",
+        "storage_suite.rs",
         "target_discovery.rs",
         "target_profiles.rs",
         "target_protocol.rs",
@@ -136,6 +132,6 @@ fn all_core_integration_test_files_are_registered() {
         .collect();
     assert!(
         missing.is_empty(),
-        "unregistered lekalo-core integration test file(s): {missing:?}; add to core_suite.rs, core_cwd_suite.rs, or crates/lekalo-core/Cargo.toml"
+        "unregistered lekalo-core integration test file(s): {missing:?}; add to core_suite.rs, core_cwd_suite.rs, storage_suite.rs, or crates/lekalo-core/Cargo.toml"
     );
 }

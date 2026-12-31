@@ -7,6 +7,7 @@
 //! Every child chdir runs through the alias-free temp spelling (see
 //! the query-model suite for the Windows 8.3 rationale).
 
+use crate::generate_orchestrate::{adapter_binary, ADAPTER_ENTRY};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -524,13 +525,9 @@ fn generate_writes_the_transport_evidence() {
     .unwrap();
     // The pipeline requires the lock; bind the reference adapter.
     let lock = Command::new(env!("CARGO_BIN_EXE_lekalo"))
-        .args([
-            "--json",
-            "lock",
-            "--",
-            "node",
-            "adapters/node-typescript/node-adapter.mjs",
-        ])
+        .args(["--json", "lock", "--"])
+        .arg(adapter_binary())
+        .arg(ADAPTER_ENTRY)
         .current_dir(alias_free_path(&project))
         .env_remove("LEKALO_PROJECT")
         .output()
@@ -551,9 +548,9 @@ fn generate_writes_the_transport_evidence() {
             "node-typescript",
             "--dry-run",
             "--",
-            "node",
-            "adapters/node-typescript/node-adapter.mjs",
         ])
+        .arg(adapter_binary())
+        .arg(ADAPTER_ENTRY)
         .current_dir(alias_free_path(&project))
         .env_remove("LEKALO_PROJECT")
         .output()

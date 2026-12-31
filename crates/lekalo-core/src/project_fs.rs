@@ -596,7 +596,29 @@ mod imp {
             name: &str,
             max: usize,
         ) -> Result<Option<Vec<u8>>, FsErrorKind> {
-            super::read_limited(self.open_regular_file(logical_dir, name, max)?, max).map(Some)
+            super::read_limited(&self.open_regular_file(logical_dir, name, max)?, max).map(Some)
+        }
+
+        /// Read bytes and the owner execute bit through the same validated descriptor.
+        pub fn read_file_with_owner_execute(
+            &self,
+            logical_dir: &str,
+            name: &str,
+            max: usize,
+        ) -> Result<(Vec<u8>, bool), FsErrorKind> {
+            use std::os::unix::fs::PermissionsExt;
+            let file = self.open_regular_file(logical_dir, name, max)?;
+            let mode = || {
+                file.metadata()
+                    .map(|metadata| metadata.permissions().mode() & 0o100 != 0)
+                    .map_err(|_| FsErrorKind::Io)
+            };
+            let owner_execute = mode()?;
+            let bytes = super::read_limited(&file, max)?;
+            if owner_execute != mode()? {
+                return Err(FsErrorKind::Io);
+            }
+            Ok((bytes, owner_execute))
         }
 
         pub fn sha256_file_opt(
@@ -843,7 +865,7 @@ mod imp {
             name: &str,
             max: usize,
         ) -> Result<Option<Vec<u8>>, FsErrorKind> {
-            super::read_limited(self.open_regular_file(logical_dir, name, max)?, max).map(Some)
+            super::read_limited(&self.open_regular_file(logical_dir, name, max)?, max).map(Some)
         }
 
         pub fn sha256_file_opt(
@@ -857,7 +879,7 @@ mod imp {
     }
 }
 
-fn read_limited(file: std::fs::File, max: usize) -> Result<Vec<u8>, FsErrorKind> {
+fn read_limited(file: &std::fs::File, max: usize) -> Result<Vec<u8>, FsErrorKind> {
     use std::io::Read;
     let hint = file
         .metadata()

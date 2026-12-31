@@ -26,7 +26,8 @@ future `screen/view` definition kind in core IR.
    action availability, screen states, timezone rules, accessibility
    expectations) lives as a closed fixture artifact
    (`lekalo/ui-projection/v0.1.0`) under the planner routes fixture and
-   is validated by `scripts/test-php-laravel-ui.mjs` against the
+   is validated by the pinned TypeScript package in the staged host
+   (`tests/external/lekalo-typescript/scripts/test-planner-ui.mjs`) against the
    compiled IR, the transport attachment, the committed client-SDK
    evidence, the OpenAPI projection, and the requirements attachment.
    Every DTO field, action gate, rollback row, and state trigger must

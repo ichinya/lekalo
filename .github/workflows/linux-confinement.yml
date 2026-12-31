@@ -6,11 +6,13 @@ on:
     tags: ['v*']
     paths:
       - .github/ci/**
+      - scripts/ci/apparmor.rs
       - .github/workflows/ci.yml
       - .github/workflows/linux-confinement.yml
   pull_request:
     paths:
       - .github/ci/**
+      - scripts/ci/apparmor.rs
       - .github/workflows/ci.yml
       - .github/workflows/linux-confinement.yml
   workflow_dispatch:
@@ -33,6 +35,7 @@ jobs:
         os: [ubuntu-24.04, ubuntu-26.04]
     steps:
       - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
       - name: Provision the confined launcher
         run: |
           set -euo pipefail
@@ -58,7 +61,7 @@ jobs:
             done
           } | tee "$RUNNER_TEMP/confinement/host.txt"
       - name: Load the CI profile without a conflicting system attachment
-        run: bash .github/ci/bwrap-apparmor.sh load
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- load
       - name: Probe the production executable attachment
         id: probes
         run: |
@@ -83,7 +86,7 @@ jobs:
           grep -E 'apparmor=|audit:|bwrap' "$RUNNER_TEMP/confinement/kernel.txt" || true
       - name: Remove the temporary CI profile
         if: always()
-        run: bash .github/ci/bwrap-apparmor.sh remove
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- remove
       - name: Verify the original policies were restored
         if: always()
         run: |

@@ -138,7 +138,13 @@ A successful dry run has `dryRun: true`, no receipt, and post-validation
 `not-run`; it is not evidence of a commit. Post-write failure reports
 `rolled-back`, never a successful fix.
 
-Contract and CLI gates are `scripts/test-fix-contracts.mjs` and
-`scripts/test-fix-cli.mjs`. `tests/fixtures/fix/` and core golden tests cover safe
+Run the `fix-contracts` and `fix-cli` gates from the checkout.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- fix-contracts
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin change-contract-gates -- fix-cli
+```
+
+`tests/fixtures/fix/` and core golden tests cover safe
 application/replay, stale fingerprints, conflicts, rollback of existing
 history/custody, manual-only refusal, risk gates, and adapter scope attacks.

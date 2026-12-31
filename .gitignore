@@ -1,6 +1,7 @@
 # Rust build output, including standalone SDK and template workspaces.
 /target/
 /crates/**/target/
+/tests/fixtures/target-protocol/fake-adapter/target/
 /sdk/**/target/
 /adapters/**/target/
 
@@ -62,12 +63,16 @@ sdk/go/bin/
 # Disposable standalone export used by the shared reference Compose project.
 /examples/planner-laravel/
 
-# TypeScript package fixtures materialized by scripts/external-tool.mjs.
+# TypeScript package fixtures materialized by lekalo-external-tool.
+/tests/fixtures/adoption/app/**/*.mjs
 /tests/fixtures/ai-lint/model/src/
 /tests/fixtures/bindings/app/src/
 /tests/fixtures/contracted/planner-slice/src/
 /tests/fixtures/docs/contracted-module/src/
+/tests/fixtures/docs/contracted-module/test/native.test.mjs
+/tests/fixtures/managed/planner/adapters/managed.mjs
 /tests/fixtures/managed/planner/expected/
+/tests/fixtures/native-execution/project/src/gate.mjs
 /tests/fixtures/node-native-gates/npm-standalone/
 /tests/fixtures/node-native-gates/pnpm-monorepo/
 /tests/fixtures/observed/task-domain/src/
@@ -75,3 +80,10 @@ sdk/go/bin/
 /tests/fixtures/pilot/taskhub/
 /tests/fixtures/storage-mysql/drizzle/
 /examples/planner-node/
+
+# npm fixture metadata belongs to the TypeScript host suite.
+/tests/fixtures/adoption/app/package.json
+/tests/fixtures/bindings/app/node_modules/junk/package.json
+/tests/fixtures/bindings/app/package.json
+/tests/fixtures/docs/contracted-module/package.json
+/tests/fixtures/native-execution/project/package.json

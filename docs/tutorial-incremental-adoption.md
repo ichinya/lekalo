@@ -2,25 +2,30 @@
 
 Status: **Implemented** selective adoption, verified refactoring, and hybrid mode. Owner: bootstrap/evidence maintainers. [Issue #136](https://github.com/ichinya/lekalo/issues/136), [adoption reference](adoption.md).
 
-This tutorial walks one existing project from a read-only analysis through one selective confirmation, one contracted legacy command, one verified behavior-preserving refactor, and one new contracted feature — the exact incremental path the [adoption modes](adoption.md) page describes. Every command below runs verbatim in a POSIX shell with a built `lekalo` binary on `PATH`; [CI replays the same lines](../scripts/test-adoption-tutorial.mjs) against the [synthetic adoption fixture](../tests/fixtures/adoption/app/package.json). No real consumer repository is needed and no private code is read.
+This tutorial walks one existing project from a read-only analysis through one selective confirmation, one contracted legacy command, one verified behavior-preserving refactor, and one new contracted feature. This follows the path described in [adoption modes](adoption.md). Run the commands in a POSIX shell with a built `lekalo` binary on `PATH`. The [TypeScript package's replay](https://github.com/ichinya/lekalo-typescript/blob/7c0dac9617cb7edfb8fbf9d86d1ffa6da60905b9/host-tests/scripts/test-adoption-tutorial.mjs) uses the [synthetic adoption fixture](https://github.com/ichinya/lekalo-typescript/blob/7c0dac9617cb7edfb8fbf9d86d1ffa6da60905b9/host-tests/tests/fixtures/adoption/app/package.json).
 
 Working copy: the fixture staged into `.adoption-tutorial/app` (all commands run from `.adoption-tutorial/` with `--project app`, so the derived documents land beside the project, never inside the tree a verified plan pins).
 
+Build the scanner first with `cargo build --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --bin typescript-scan-adapter --target-dir target/test-fixtures --locked`.
+
 On Windows the replay gate needs native Git Bash. If `bash` on `PATH` selects
 the WSL launcher, set `LEKALO_TUTORIAL_BASH` to the Git Bash executable before
-running `node scripts/test-adoption-tutorial.mjs`; script paths use forward
-slashes. The walkthrough itself keeps the same POSIX commands.
+running `node scripts/test-adoption-tutorial.mjs` in the TypeScript package's
+staged host checkout. Script paths use forward slashes.
 
 ## 0. Stage the walkthrough (repository root)
 
 ```sh
+cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
 rm -rf .adoption-tutorial
 mkdir .adoption-tutorial
 cp -r tests/fixtures/adoption/app .adoption-tutorial/app
 cp tests/fixtures/adoption/verification/verification-spec.json .adoption-tutorial/verification-spec.json
 cp tests/fixtures/adoption/refactor/candidate-patch.json .adoption-tutorial/candidate-patch.json
 cp tests/fixtures/adoption/contracts/declaration.json .adoption-tutorial/declaration-legacy.json
-cp tests/fixtures/adoption/scanner/adoption-scanner.mjs .adoption-tutorial/adoption-scanner.mjs
+scanner=target/test-fixtures/debug/typescript-scan-adapter
+if [ -f "$scanner.exe" ]; then scanner="$scanner.exe"; fi
+cp "$scanner" .adoption-tutorial/
 cd .adoption-tutorial
 ```
 
@@ -29,7 +34,9 @@ cd .adoption-tutorial
 Every adoption command accepts `--project DIR` and honors it; the analysis is a derived proposal and never writes.
 
 ```sh
-lekalo --json scan --target node-typescript --profile default --project app node adoption-scanner.mjs > scan.json
+scanner=./typescript-scan-adapter
+if [ -f "$scanner.exe" ]; then scanner="$scanner.exe"; fi
+lekalo --json scan --target node-typescript --profile default --project app "$scanner" --scan-mjs > scan.json
 lekalo --no-cache --json adoption analyze --use-case complete_case --target node-typescript --profile default --project app > analysis.json
 ```
 

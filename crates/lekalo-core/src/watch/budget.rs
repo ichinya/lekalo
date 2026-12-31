@@ -98,6 +98,7 @@ impl AcceptedState {
             &self.revision,
             &self.files,
             &self.generated,
+            &self.executable_inputs,
             &self.module_index.owned_paths,
             &self.module_index.imports,
             &self.symbols_by_path,
@@ -111,6 +112,7 @@ impl AcceptedState {
         .map_or(usize::MAX / 4, |bytes| bytes.len());
         let rows = self.files.len()
             + self.generated.len()
+            + self.executable_inputs.len()
             + self.module_index.owned_paths.len()
             + self.module_index.imports.len()
             + self.symbols_by_path.len()

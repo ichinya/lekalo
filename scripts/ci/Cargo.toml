@@ -1,0 +1,94 @@
+[package]
+name = "lekalo-ci"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.91"
+publish = false
+default-run = "ci-select-lanes"
+
+[workspace]
+
+[lib]
+path = "artifact_files.rs"
+
+[dependencies]
+jiff = { version = "0.2", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+tempfile = "3"
+toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }
+wait-timeout = "0.2"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[[bin]]
+name = "ci-select-lanes"
+path = "select_lanes.rs"
+
+[[bin]]
+name = "ci-runtime-artifacts"
+path = "runtime_artifacts.rs"
+
+[[bin]]
+name = "ci-contracts-cli"
+path = "contracts_cli.rs"
+
+[[bin]]
+name = "ci-rust-tests"
+path = "rust_tests.rs"
+
+[[bin]]
+name = "ci-contract-versions"
+path = "contract_versions.rs"
+
+[[bin]]
+name = "ci-registry-union"
+path = "registry_union.rs"
+
+[[bin]]
+name = "ci-fixture-provenance"
+path = "fixture_provenance.rs"
+
+[[bin]]
+name = "lekalo-release"
+path = "release.rs"
+
+[[bin]]
+name = "lekalo-external-tool"
+path = "external_tool.rs"
+
+[[bin]]
+name = "materialize-reference-project"
+path = "reference_export.rs"
+
+[[bin]]
+name = "ci-perf-report"
+path = "perf_report.rs"
+
+[[bin]]
+name = "ci-perf-benchmark"
+path = "perf_benchmark.rs"
+
+[[bin]]
+name = "ci-unix-compile"
+path = "unix_compile.rs"
+
+[[bin]]
+name = "ci-platform"
+path = "platform_ci.rs"
+
+[[bin]]
+name = "ci-parallel-benchmark"
+path = "parallel_benchmark.rs"
+
+[[bin]]
+name = "ci-self-runtime"
+path = "self_runtime.rs"
+
+[[bin]]
+name = "ci-install-ripgrep"
+path = "install_ripgrep.rs"
+
+[[bin]]
+name = "ci-apparmor"
+path = "apparmor.rs"

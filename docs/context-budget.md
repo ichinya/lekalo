@@ -160,3 +160,12 @@ No Git access, no provider calls, no writes, no generation, no scans.
 Raw source text, file bytes, absolute paths, and timestamps never enter
 the report. The measured structural estimates are not claims about
 actual provider token usage or task success.
+
+## Conformance
+
+With a built CLI, the contract gate checks the golden report, token accounting,
+closed import schemas, exact baseline and policy digests, and policy refusal.
+
+```sh
+cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- context-budget
+```
