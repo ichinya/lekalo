@@ -287,8 +287,9 @@ fn compare_endpoint(
         (Some(base_body), Some(other_body)) => {
             compare_body_pair(base_body, other_body, &at("body"), paths);
         }
-        (Some(_), None) => push_path(&at("body"), DiffClass::Breaking, paths),
-        (None, Some(_)) => push_path(&at("body"), DiffClass::NonBreaking, paths),
+        // Every declared request body is required, even if its fields
+        // are optional. Adding it invalidates a previously bodyless request.
+        (Some(_), None) | (None, Some(_)) => push_path(&at("body"), DiffClass::Breaking, paths),
         (None, None) => {}
     }
 

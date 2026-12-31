@@ -71,6 +71,118 @@ fn the_committed_evidence_matches_its_projection_without_drift() {
 }
 
 #[test]
+fn join_foreign_keys_are_compared_on_both_sides() {
+    let mut value: serde_json::Value = serde_json::from_slice(OBSERVED).unwrap();
+    let join = value["tables"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|table| table["name"] == "task_tag")
+        .unwrap();
+    let keys = join["constraints"].as_array_mut().unwrap();
+    keys.retain(|key| key["columns"] != serde_json::json!(["tag_id"]));
+    keys.iter_mut()
+        .find(|key| key["kind"] == "foreign")
+        .unwrap()["target"] = "tag".into();
+    let observed = IntrospectionEvidence::from_value(&value).unwrap();
+    let report = compare_drift(&profile(), &projection(), &observed).unwrap();
+    let findings: Vec<_> = report
+        .findings()
+        .iter()
+        .map(|finding| (finding.path(), finding.detail()))
+        .collect();
+    assert_eq!(findings.len(), 2);
+    assert!(findings.contains(&("tables/task_tag/foreign/tag_id", "foreign-missing")));
+    assert!(findings.contains(&("tables/task_tag/foreign/task_id", "foreign-target")));
+}
+
+#[test]
+fn extra_keys_and_indexes_are_reported_once_on_entities_and_joins() {
+    use serde_json::json;
+    let mut value: serde_json::Value = serde_json::from_slice(OBSERVED).unwrap();
+    for table in value["tables"].as_array_mut().unwrap() {
+        match table["name"].as_str().unwrap() {
+            "comment" => {
+                table["constraints"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"kind":"foreign","columns":["target_id"],"target":"tag"}));
+                table["indexes"] = json!([
+                    {"name":"comment_pkey","unique":true,"columns":["id"]},
+                    {"name":"idx_comment_body","unique":true,"columns":["body"]}
+                ]);
+            }
+            "task_tag" => {
+                let keys = table["constraints"].as_array_mut().unwrap();
+                keys.push(json!({"kind":"unique","name":"only_tag","columns":["tag_id"]}));
+                keys.push(json!({"kind":"foreign","columns":["task_id"],"target":"tag"}));
+                table["indexes"] = json!([
+                    {"name":"only_tag","unique":true,"columns":["tag_id"]},
+                    {"name":"by_task","unique":false,"columns":["task_id"]}
+                ]);
+            }
+            "task" => {
+                // Named and anonymous declarations on due_date each need their own match.
+                table["indexes"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|i| !i["name"].is_null());
+            }
+            _ => {}
+        }
+    }
+    let observed = IntrospectionEvidence::from_value(&value).unwrap();
+    let report = compare_drift(&profile(), &projection(), &observed).unwrap();
+    let mut findings: Vec<_> = report
+        .findings()
+        .iter()
+        .map(|finding| (finding.path(), finding.detail()))
+        .collect();
+    findings.sort();
+    assert_eq!(
+        findings,
+        [
+            ("tables/comment/foreign/target_id", "foreign-extra"),
+            ("tables/comment/indexes/idx_comment_body", "index-extra"),
+            ("tables/task/indexes/due_date", "index-missing"),
+            ("tables/task_tag/foreign/task_id", "foreign-extra"),
+            ("tables/task_tag/indexes/by_task", "index-extra"),
+            ("tables/task_tag/unique/tag_id", "unique-extra"),
+        ]
+    );
+}
+
+#[test]
+fn an_extra_unique_index_is_detected_regardless_of_its_name_order() {
+    use serde_json::json;
+    for name in ["aaa", "zzz"] {
+        let mut value: serde_json::Value = serde_json::from_slice(OBSERVED).unwrap();
+        let tag = value["tables"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|table| table["name"] == "tag")
+            .unwrap();
+        tag["constraints"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"name":"label_key","kind":"unique","columns":["label"]}));
+        tag["indexes"] = json!([
+            {"name":"label_key","columns":["label"],"unique":true},
+            {"name":name,"columns":["label"],"unique":true}
+        ]);
+        let observed = IntrospectionEvidence::from_value(&value).unwrap();
+        let report = compare_drift(&profile(), &projection(), &observed).unwrap();
+        assert_eq!(report.findings().len(), 1);
+        assert_eq!(
+            report.findings()[0].path(),
+            format!("tables/tag/indexes/{name}")
+        );
+        assert_eq!(report.findings()[0].detail(), "index-extra");
+    }
+}
+
+#[test]
 fn the_drifted_vector_reports_missing_extra_divergent_and_unsupported() {
     let report =
         compare_drift(&profile(), &projection(), &evidence(OBSERVED_DRIFTED)).expect("comparable");

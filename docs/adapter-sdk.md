@@ -41,7 +41,7 @@ digests, the diagnostic-registry and capability pins, the host-policy
 prerequisites, and the qualifying vector digests. The contract family is
 `dev.lekalo.adapter-sdk-compatibility@0.8.0` (descriptor) and
 `dev.lekalo.adapter-sdk-generation@0.8.1` (reproducibility record).
-The [SDK contracts](https://github.com/ichinya/lekalo-adapter-sdk/tree/1fd977e83e5aea28135ac6ad428cbb4aea491652/contracts)
+The [SDK contracts](https://github.com/ichinya/lekalo-adapter-sdk/tree/cad2937aa16783ab1ca8084d3731ea902163d5ec/contracts)
 contain both closed Draft 2020-12 schemas. The previous generation record
 remains available for artifacts produced by the retired generator.
 
@@ -200,7 +200,7 @@ feature rows asserted individually.
 
 ## Gates
 
-Run these commands from the [SDK checkout](https://github.com/ichinya/lekalo-adapter-sdk/tree/1fd977e83e5aea28135ac6ad428cbb4aea491652).
+Run these commands from the [SDK checkout](https://github.com/ichinya/lekalo-adapter-sdk/tree/cad2937aa16783ab1ca8084d3731ea902163d5ec).
 
 Use Rust 1.91 or later for the maintenance CLI. The `source-policy` check
 uses Git to verify the locations of tracked JavaScript and TypeScript
@@ -231,5 +231,5 @@ negotiation and describe semantics, not filesystem apply authorization;
 the confined host battery remains the authority for planning/publication.
 
 The SDK package's CI provisions pinned dependencies and builds the templates
-for the conformance wrappers. Follow its [host workflow](https://github.com/ichinya/lekalo-adapter-sdk/blob/1fd977e83e5aea28135ac6ad428cbb4aea491652/.github/workflows/host.yml)
+for the conformance wrappers. Follow its [host workflow](https://github.com/ichinya/lekalo-adapter-sdk/blob/cad2937aa16783ab1ca8084d3731ea902163d5ec/.github/workflows/host.yml)
 for the toolchain and fixture setup.

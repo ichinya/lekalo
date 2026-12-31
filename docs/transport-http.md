@@ -142,6 +142,7 @@ parity checkable by byte comparison.
 `transport_http::compare` classifies every changed path of two
 same-family attachments: **breaking** (endpoint, parameter, error
 member/status or security removal, required parameter added,
+request body added or removed (a declared request body is required),
 capability removed, wire dialect bump), **non-breaking** (additions
 under the evolution policy, metadata), **policy-change**
 (rate-limit/cache/idempotency/security-strengthening changes,
