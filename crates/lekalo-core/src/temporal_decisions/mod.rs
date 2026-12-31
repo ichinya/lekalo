@@ -581,6 +581,25 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_rejects_a_different_projection_policy_after_evaluation() {
+        let mut set = vehicle_pricing_set();
+        let input = ev_de_input("2026-03-10T10:00:00Z");
+        let eval = evaluate_decision_set(&set, &input).unwrap();
+        let mut opts = SnapshotOptions::for_business_record("invoice", "fixture", "issued-price");
+
+        // A later policy must not expose PII under the original evaluation's provenance.
+        set.inputs
+            .subject
+            .get_mut("customer_email")
+            .unwrap()
+            .privacy = PrivacyClass::Public;
+        for include_replay in [false, true] {
+            opts.include_replay_material = include_replay;
+            assert!(create_snapshot(&set, &eval, &input, &opts).is_err());
+        }
+    }
+
+    #[test]
     fn replay_material_respects_allowlist_and_fault_boundary() {
         let mut set = vehicle_pricing_set();
         let mut input = ev_de_input("2026-03-10T10:00:00Z");

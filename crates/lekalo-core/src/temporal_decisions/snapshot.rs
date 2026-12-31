@@ -150,6 +150,11 @@ pub fn create_snapshot(
         );
     }
 
+    // Apply the exact projection policy in force when the decision was evaluated.
+    if evaluation.provenance != set.provenance()? {
+        return Err("decision set does not match evaluation provenance".to_owned());
+    }
+
     let decision_evidence = DecisionEvidence {
         outcome_type_kind: set.outcome_type.kind,
         outcome_nullable: set.outcome_type.nullable,
