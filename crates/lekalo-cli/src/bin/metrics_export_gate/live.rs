@@ -312,10 +312,8 @@ fn authorization_checks(
                 None,
                 3,
             )?;
-            assert!(
-                String::from_utf8_lossy(&refused.stdout)
-                    .contains("repository.same-origin-contradiction")
-            );
+            assert!(String::from_utf8_lossy(&refused.stdout)
+                .contains("repository.same-origin-contradiction"));
         } else if operation == "transfer" {
             assert_ne!(
                 authorization["source"]["repositoryRef"],
@@ -419,14 +417,12 @@ fn blocked_inputs(
     suite.write("small.json", &suite.evaluates(&small))?;
     let withheld = suite.export("small.json", scope, &["--dry-run"])?;
     let payload: Value = serde_json::from_str(withheld["payload"].as_str().unwrap())?;
-    assert!(
-        payload["cohorts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|cohort| cohort["sample"]["state"] == "withheld"
-                && cohort["metrics"]["durationMs"]["sum"]["state"] == "withheld")
-    );
+    assert!(payload["cohorts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|cohort| cohort["sample"]["state"] == "withheld"
+            && cohort["metrics"]["durationMs"]["sum"]["state"] == "withheld"));
     Ok(())
 }
 

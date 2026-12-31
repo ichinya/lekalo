@@ -208,6 +208,6 @@ cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-s
 cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin protocol-schema-tool -- managed-gate --check
 ```
 
-The [TypeScript package's managed gate](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/host-tests/scripts/test-managed-cli.mjs)
+The [TypeScript package's managed gate](https://github.com/ichinya/lekalo-typescript/blob/59419022867ae39e498d7d59596886d51197028e/host-tests/scripts/test-managed-cli.mjs)
 checks custody and clean rebuilds against the pinned target fixtures. It uses
 the TypeScript renderer and executes the generated tests.

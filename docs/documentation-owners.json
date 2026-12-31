@@ -4062,7 +4062,7 @@
       "id": "contract:contracts/explain-catalog.v1.3.6.json",
       "kind": "contract",
       "source": "contracts/explain-catalog.v1.3.6.json",
-      "sourceDigest": "sha256:7984c1063a271a097838fc78e95d1ea809fd929549773a0c1b5ea5789e9e7157",
+      "sourceDigest": "sha256:b88f79f26ef2ab8bcb081c0ae4cce39bb5e1ed5199927b47d3a6f8b96eb095dd",
       "owner": "docs/explain.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"

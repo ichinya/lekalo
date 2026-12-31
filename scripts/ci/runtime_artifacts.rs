@@ -140,14 +140,25 @@ fn binaries(context: &Context) -> Result<Vec<Binary>> {
         let home = PathBuf::from("test-fixtures").join("debug");
         launchers.extend(FIXTURES.iter().map(|name| ((*name).into(), home.clone())));
     }
-    Ok(launchers
+    let mut files: Vec<_> = launchers
         .into_iter()
         .map(|(name, home)| {
             let file = format!("{name}{suffix}");
             let target = home.join(&file);
             Binary { name, file, target }
         })
-        .collect())
+        .collect();
+    // Interpreter arguments are data files even on Windows, with no .exe suffix.
+    files.extend(
+        lekalo_ci::service_scripts()?
+            .into_iter()
+            .map(|file| Binary {
+                name: file.clone(),
+                target: home.join(&file),
+                file,
+            }),
+    );
+    Ok(files)
 }
 
 #[derive(Serialize, Deserialize)]

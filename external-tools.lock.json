@@ -3,22 +3,21 @@
   "packages": {
     "lekalo-adapter-sdk": {
       "repository": "https://github.com/ichinya/lekalo-adapter-sdk.git",
-      "commit": "6b698ec6d487a7a823702b4747bf32ed22f42e92"
+      "commit": "1fd977e83e5aea28135ac6ad428cbb4aea491652"
     },
     "lekalo-typescript": {
       "repository": "https://github.com/ichinya/lekalo-typescript.git",
-      "commit": "1169757d48d6c81bec2731e6a561ae351e8ef303",
+      "commit": "dd798f6f3c1671f9f7cc3c75f484b2b80afc8ce6",
       "testFixtures": [
         "tests/fixtures/adoption/app",
         "tests/fixtures/ai-lint/model/src",
-        "tests/fixtures/bindings/app/src",
+        "tests/fixtures/bindings/app",
         "tests/fixtures/client-sdk",
         "tests/fixtures/contracted/planner-slice/src",
-        "tests/fixtures/docs/contracted-module/src",
-        "tests/fixtures/docs/contracted-module/test",
+        "tests/fixtures/docs/contracted-module",
         "tests/fixtures/managed/planner/adapters",
         "tests/fixtures/managed/planner/expected",
-        "tests/fixtures/native-execution/project/src",
+        "tests/fixtures/native-execution/project",
         "tests/fixtures/node-native-tools",
         "tests/fixtures/observed/task-domain/src",
         "tests/fixtures/pilot/brownfield-mysql",
@@ -30,36 +29,41 @@
       "packageFixtures": [
         "tests/fixtures/node-native-gates/npm-standalone",
         "tests/fixtures/node-native-gates/pnpm-monorepo",
+        "tests/fixtures/php-laravel/routes/ui",
         "examples/planner-node"
       ]
     },
     "lekalo-typescript-hono": {
       "repository": "https://github.com/ichinya/lekalo-typescript-hono.git",
-      "commit": "36576dbde5bad8fc5f4e05d41eb8b8520754f20c"
+      "commit": "d06c910814505d6596ead8316766ca26715273d6"
     },
     "lekalo-typescript-drizzle": {
       "repository": "https://github.com/ichinya/lekalo-typescript-drizzle.git",
-      "commit": "9e10e2948dfc5ab1a6575cea8fe58f0cb2e44c88"
+      "commit": "dcc5e27f3a368105f4c0051feed759c5a3670ee5"
     },
     "lekalo-typescript-zod": {
       "repository": "https://github.com/ichinya/lekalo-typescript-zod.git",
-      "commit": "229fc7321a7290ef39d10ed23f9955fae9e1d591"
+      "commit": "dd14df1c9e6d71f4f90b75f026098e3cfc69238b"
     },
     "lekalo-sql": {
       "repository": "https://github.com/ichinya/lekalo-sql.git",
-      "commit": "02254c913d14664992a04dc3c67a2d486cd4e0e2"
+      "commit": "16b211c0f1e8258e6865ffde874fe173ca193224"
     },
     "lekalo-go": {
       "repository": "https://github.com/ichinya/lekalo-go.git",
-      "commit": "a452e194216b06d43253338e6a4155c80eb7e237"
+      "commit": "65f971c5b4fdfd6bb3ed958a28936ef3a7d1aaef",
+      "packageFixtures": [
+        "tests/fixtures/client-sdk/vue-consumer/generated",
+        "tests/fixtures/php-laravel/routes/ui/generated"
+      ]
     },
     "lekalo-rust": {
       "repository": "https://github.com/ichinya/lekalo-rust.git",
-      "commit": "449cc560d0182a44fcb39cdbcb5c877e9be960f7"
+      "commit": "316d03805b9ba386949669d089a24d91bf1dd8a9"
     },
     "lekalo-python": {
       "repository": "https://github.com/ichinya/lekalo-python.git",
-      "commit": "6af904b06fda6e39da6782ec40dd7e8a81415c03",
+      "commit": "9dd6435267f2fc739e854d2e5615c9af0c6cd63f",
       "testFixtures": [
         "tests/fixtures/python-scan/model",
         "tests/fixtures/python-scan/standalone"
@@ -67,7 +71,7 @@
     },
     "lekalo-hlv": {
       "repository": "https://github.com/ichinya/lekalo-hlv.git",
-      "commit": "f1b77598c305c1e43e4dc74958c61ec395180aac"
+      "commit": "d6942e5d9068b52b79bdcac5c62c21ebdac7dee0"
     },
     "lekalo-openspec": {
       "repository": "https://github.com/ichinya/lekalo-openspec.git",
@@ -75,47 +79,51 @@
     },
     "lekalo-php": {
       "repository": "https://github.com/ichinya/lekalo-php.git",
-      "commit": "0173ee5e49a7334ca2811bd634784bd8260c085c",
+      "commit": "480638c46914fa7653280abd56706423e085595a",
       "testFixtures": [
         "tests/fixtures/mago"
       ]
     },
     "lekalo-php-laravel": {
       "repository": "https://github.com/ichinya/lekalo-php-laravel.git",
-      "commit": "5a66710aa67c3a0b6676b8d4ba21e6c1a5f5bc63",
+      "commit": "d19cc9cc33aa7649f04706db993368b99697fa30",
       "testFixtures": [
         "tests/fixtures/laravel-migrations",
         "tests/fixtures/php-laravel"
       ]
     },
+    "lekalo-php-phalcon": {
+      "repository": "https://github.com/ichinya/lekalo-php-phalcon.git",
+      "commit": "407a36881ad6e75bf053b85cdf06c4a452755b34"
+    },
     "lekalo-php-symfony": {
       "repository": "https://github.com/ichinya/lekalo-php-symfony.git",
-      "commit": "97e0233f24e85bc7041a32b2e1b99f2e18410568"
+      "commit": "18671b81fc5f428ddba4c86200b7672fd92c304d"
     },
     "lekalo-python-fastapi": {
       "repository": "https://github.com/ichinya/lekalo-python-fastapi.git",
-      "commit": "f9ad258a762e2a39428096b616001f33fa7b764d",
+      "commit": "7ef6ea2fb1edbfafaee7c0c6b8bf550e757a66f3",
       "testFixtures": [
         "tests/fixtures/python-scan/fastapi"
       ]
     },
     "lekalo-python-fastmcp": {
       "repository": "https://github.com/ichinya/lekalo-python-fastmcp.git",
-      "commit": "0cf62f126552446f64558a56dccf9fd85db99941"
+      "commit": "59d548e7f1af112c541b1ab972efac805319b26b"
     },
     "lekalo-ruby": {
       "repository": "https://github.com/ichinya/lekalo-ruby.git",
-      "commit": "80ecdcf7529b45350a9acd44f8c35a4544c57ade"
+      "commit": "39d4e5d1d260490f7733f84f854ef892b6b3fbec"
     },
     "lekalo-java": {
       "repository": "https://github.com/ichinya/lekalo-java.git",
-      "commit": "a7e0ed8522388c4f3cccdd59c03eacff95d2b2f7"
+      "commit": "4d674933e79c3da54f83d2536301d7a0f8c84e5d"
     }
   },
   "services": {
     "discovery/go": {
       "package": "lekalo-go",
-      "manifest": "crates/discovery/Cargo.toml",
+      "manifest": "go.mod",
       "binary": "lekalo-go-discovery"
     },
     "discovery/rust": {
@@ -125,13 +133,17 @@
     },
     "discovery/typescript": {
       "package": "lekalo-typescript",
-      "manifest": "crates/discovery/Cargo.toml",
-      "binary": "lekalo-typescript-discovery"
+      "interpreter": "node",
+      "macosCacheMajor": 24,
+      "script": "lekalo-typescript-discovery.mts"
     },
     "discovery/python": {
       "package": "lekalo-python",
-      "manifest": "crates/discovery/Cargo.toml",
-      "binary": "lekalo-python-discovery"
+      "interpreter": "python3",
+      "script": "lekalo-python-discovery.py",
+      "platforms": [
+        "linux"
+      ]
     },
     "requirements": {
       "package": "lekalo-openspec",
@@ -145,43 +157,40 @@
     },
     "expressions/node": {
       "package": "lekalo-typescript",
-      "manifest": "crates/expressions/Cargo.toml",
-      "binary": "lekalo-expressions-node"
+      "interpreter": "node",
+      "macosCacheMajor": 24,
+      "script": "lekalo-expressions-node.mts"
     },
     "expressions/php": {
       "package": "lekalo-php",
-      "manifest": "crates/expressions/Cargo.toml",
-      "binary": "lekalo-expressions-php"
+      "interpreter": "php",
+      "script": "lekalo-expressions-php.php"
     },
     "expressions/go": {
       "package": "lekalo-go",
-      "manifest": "crates/expressions/Cargo.toml",
+      "manifest": "go.mod",
       "binary": "lekalo-expressions-go"
     },
     "attachments/operations": {
-      "package": "lekalo-php-laravel",
-      "manifest": "crates/attachments/Cargo.toml",
-      "binary": "lekalo-laravel-attachments"
+      "package": "lekalo-php",
+      "interpreter": "php",
+      "script": "lekalo-laravel-attachments.php"
     },
     "attachments/routes": {
-      "package": "lekalo-php-laravel",
-      "manifest": "crates/attachments/Cargo.toml",
-      "binary": "lekalo-laravel-attachments"
+      "package": "lekalo-php",
+      "interpreter": "php",
+      "script": "lekalo-laravel-attachments.php"
     },
     "discovery/php": {
       "package": "lekalo-php",
-      "manifest": "crates/discovery/Cargo.toml",
-      "binary": "lekalo-php-discovery"
+      "interpreter": "php",
+      "script": "lekalo-php-discovery.php"
     },
     "discovery/ruby": {
-      "package": "lekalo-ruby",
-      "manifest": "crates/discovery/Cargo.toml",
-      "binary": "lekalo-ruby-discovery"
+      "package": "lekalo-ruby"
     },
     "discovery/java": {
-      "package": "lekalo-java",
-      "manifest": "crates/discovery/Cargo.toml",
-      "binary": "lekalo-java-discovery"
+      "package": "lekalo-java"
     },
     "managed/node-typescript": {
       "package": "lekalo-typescript"

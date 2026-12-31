@@ -52,6 +52,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Verify lane-selection policy tests
         run: cargo test --manifest-path scripts/ci/Cargo.toml --locked --bin ci-select-lanes
+      - name: Check all tracked sources before selecting CI lanes
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform -- sources
       - name: Compute affected areas and CI lanes
         id: select
         env:
@@ -135,6 +137,11 @@ jobs:
           # The AI Workspace hook gate checks historical contract commits.
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
+      - name: Provide PHP for external services
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: none
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - name: Receive the checkout CLI from the Rust producer
@@ -325,13 +332,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Check that Python and JavaScript-family sources belong to external packages
-        run: |
-          files=$(git ls-files -- package.json package-lock.json '*.py' '*.pyi' '*.js' '*.jsx' '*.cjs' '*.mjs' '*.ts' '*.tsx' '*.cts' '*.mts')
-          if [[ -n "$files" ]]; then
-            printf 'Move language sources to their owning packages.\n%s\n' "$files" >&2
-            exit 1
-          fi
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v8
         with:
@@ -350,7 +350,7 @@ jobs:
             sudo apt-get install --yes bubblewrap
           fi
           if ! /usr/bin/bwrap --unshare-all --ro-bind / / --dev /dev --proc /proc /bin/true; then
-            bash ./.github/ci/bwrap-apparmor.sh load
+            cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- load
             echo 'loaded=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Verify the Linux namespace backend
@@ -366,7 +366,7 @@ jobs:
           set -euo pipefail
           cargo install --locked --debug --git https://github.com/ichinya/lekalo-rust.git \
             --rev "$(jq -er '.packages["lekalo-rust"].commit' external-tools.lock.json)" --root "$RUNNER_TEMP/lekalo-rust-check" lekalo-rust-check
-          PATH="$RUNNER_TEMP/lekalo-rust-check/bin:$PATH" bash scripts/test-self-runtime.sh
+          PATH="$RUNNER_TEMP/lekalo-rust-check/bin:$PATH" cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-self-runtime
       # The platform Rust process lane already runs every lekalo-cli test.
       # external_protocol also hides bubblewrap in a private mount namespace (#287).
       # Keep the same coverage for changes limited to the self-runtime.
@@ -394,7 +394,7 @@ jobs:
       - name: Remove the job's AppArmor policy
         if: always() && steps.confinement.outputs.loaded == 'true'
         shell: bash
-        run: bash ./.github/ci/bwrap-apparmor.sh remove
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- remove
 
   ci-gate:
     name: CI gate

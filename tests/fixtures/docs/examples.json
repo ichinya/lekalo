@@ -228,7 +228,7 @@
       "write": false,
       "commands": [
         {
-          "line": "node scripts/test-pilot-laravel-vue.mjs",
+          "line": "php scripts/test-pilot-laravel-vue.php",
           "exit": 0,
           "stream": "stdout",
           "check": "laravel-vue"

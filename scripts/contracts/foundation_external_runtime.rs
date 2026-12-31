@@ -405,10 +405,15 @@ fn framework_rules(root: &Path, binary: &Path) -> Result<usize> {
             .as_array()
             .expect("Python binding APIs")
             .contains(&json!("python.decorated-routes/v2")));
-        assert_eq!(python["rules"][0]["manifest"]["version"], "0.3.0");
         let mcp = &components["mcp"]["rules"];
         assert_eq!(mcp.as_array().expect("FastMCP rules").len(), 1);
-        assert_eq!(mcp[0]["manifest"]["version"], "0.3.0");
+        for manifest in [&python["rules"][0]["manifest"], &mcp[0]["manifest"]] {
+            assert_eq!(manifest["version"], "0.3.1");
+            assert_eq!(
+                manifest["compatibility"]["runtimes"],
+                json!([{"id":"lekalo-python","version":">=0.3.3, <1.0.0"}])
+            );
+        }
         assert!(mcp[0]["manifest"]["compatibility"]["bindings"]
             .as_array()
             .expect("FastMCP bindings")

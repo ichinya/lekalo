@@ -5,6 +5,7 @@ use serde::Deserialize;
 use std::collections::BTreeSet;
 
 const REGISTRY: &str = "tests/fixtures/docs/examples.json";
+const LARAVEL_PILOT: &str = "php scripts/test-pilot-laravel-vue.php";
 const PROVENANCE: &str =
     "cargo run --quiet --manifest-path scripts/ci/Cargo.toml --locked --bin ci-fixture-provenance";
 const PLANNER_CHAIN: &str =
@@ -143,6 +144,21 @@ impl Registry {
                 if !CHECKS.contains(&step.check.as_str()) {
                     return Err("unknown semantic check".into());
                 }
+                // The Laravel package owns this one command. It never runs in the portable lane.
+                if row.id == "laravel-vue-native" || step.check == "laravel-vue" {
+                    if row.id != "laravel-vue-native"
+                        || row.lane != "planner"
+                        || row.fixture != "repository"
+                        || row.write
+                        || row.commands.len() != 1
+                        || step.check != "laravel-vue"
+                        || step.line != LARAVEL_PILOT
+                        || step.exit != 0
+                    {
+                        return Err("invalid Laravel pilot replay".into());
+                    }
+                    continue;
+                }
                 let provenance = step.check == "provenance" && step.line == PROVENANCE;
                 let planner_chain = step.check == "planner-chain" && step.line == PLANNER_CHAIN;
                 let authority = step.check == "authority" && step.line == AUTHORITY;
@@ -163,7 +179,7 @@ impl Registry {
     fn blocks(&self, read: impl Fn(&str) -> Result<String>) -> Result<()> {
         let fences = Regex::new(r"(?ms)^`{3}([^\n]*)\n(.*?)^`{3}\s*$")?;
         let label = Regex::new(r"^sh docs-(example|setup)=([a-z0-9-]+)$")?;
-        let runnable = Regex::new(r"(?m)^(?:lekalo|node|npm|cargo) ")?;
+        let runnable = Regex::new(r"(?m)^(?:lekalo|node|npm|cargo|php) ")?;
         let mut found = BTreeSet::new();
         for document in P0 {
             let page = read(document)?.replace("\r\n", "\n");
@@ -304,6 +320,17 @@ impl Registry {
             .unwrap();
         planner.commands[0].line.push_str(" --write");
         assert!(expanded.validate().is_err());
+        let mut pilot = self.clone();
+        let index = pilot
+            .examples
+            .iter()
+            .position(|row| row.id == "laravel-vue-native")
+            .unwrap();
+        pilot.examples[index].commands[0].line.push_str(" --extra");
+        assert!(pilot.validate().is_err());
+        pilot.examples[index] = self.examples[index].clone();
+        pilot.examples[index].lane = "portable".into();
+        assert!(pilot.validate().is_err());
         let message = |error: Box<dyn std::error::Error>, cause: &str| {
             assert!(error.to_string().contains(cause))
         };
@@ -336,7 +363,7 @@ impl Registry {
             reversed.walkthrough(text).unwrap_err(),
             "linked planner replay order drift",
         );
-        8
+        10
     }
 
     pub fn load() -> Result<(Self, usize)> {

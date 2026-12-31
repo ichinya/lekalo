@@ -93,7 +93,9 @@ OS's `build-debug`; `native-execution` needs only `build-release`.
 | `rust-process` | CLI tests and Windows watch/boundary process fixtures, run sequentially by group; same test prerequisites as `rust`, on an independent runner |
 | `native-execution` | Native execution schemas and protocol, with the verified release artifact |
 
-Language integration runs in the owning packages. The [TypeScript package's host tests](https://github.com/ichinya/lekalo-typescript/tree/8f0dddd551a80695e75c599bf6025a5af74d19eb/host-tests)
+The unconditional `changes` job runs `cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform -- sources` before selecting lanes. It checks all tracked paths, including nested fixtures, against the Rust and data file policy. It also checks script headers and scans workflow jobs for Node commands. New data formats require an explicit policy update.
+
+Language integration runs in the owning packages. The [TypeScript package's host tests](https://github.com/ichinya/lekalo-typescript/tree/7c0dac9617cb7edfb8fbf9d86d1ffa6da60905b9/host-tests)
 cover the MCP SDK and AI Factory extension, generated TypeScript, adoption,
 ownership transitions, the research workspace reader and native execution.
 Core fixtures can be materialized as data with `lekalo-external-tool --provision`.

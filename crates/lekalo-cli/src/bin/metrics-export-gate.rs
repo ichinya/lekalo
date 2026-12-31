@@ -7,7 +7,7 @@ mod live;
 use lekalo_core::digest::sha256_hex;
 use lekalo_core::privacy::canonical;
 use serde::Deserialize;
-use serde_json::{Value, json, value::RawValue};
+use serde_json::{json, value::RawValue, Value};
 use std::collections::BTreeMap;
 use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
@@ -192,10 +192,10 @@ impl Suite {
         )?;
         let mut observation =
             read_json(&root.join("tests/fixtures/run-history/valid/observation.json"))?;
-        observation["provenance"] = read_json(
-            &root.join("tests/fixtures/run-history/valid/greenfield.json"),
-        )?["provenance"]
-            .clone();
+        observation["provenance"] =
+            read_json(&root.join("tests/fixtures/run-history/valid/greenfield.json"))?
+                ["provenance"]
+                .clone();
         let work = tempfile::Builder::new()
             .prefix("lekalo-metrics-export-")
             .tempdir()?;

@@ -30,7 +30,7 @@ pub mod discovery;
 pub mod evidence;
 #[cfg(test)]
 #[path = "../../../../tests/fixtures/target-protocol/fake-adapter/fixture.rs"]
-mod fake_adapter;
+pub(crate) mod fake_adapter;
 #[cfg(any(target_os = "macos", test))]
 mod memory;
 mod native_host;

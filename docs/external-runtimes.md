@@ -283,6 +283,13 @@ binding to read direct, literal routes in `web.php` or `routes/web.php` relative
 to the component. An independent runtime can derive the same facts from its own
 language. Changing the selected contract package changes its digest.
 
+The [Phalcon 6 rules](https://github.com/ichinya/lekalo-php-phalcon) check
+the route format, uniqueness of method and path pairs, and an explicit
+`GET /health`. Select `gh/ichinya/lekalo-php-phalcon` with `lekalo-php`
+version `>=0.4.0, <1.0.0`. The `php.instance-router/v1` binding reads direct
+registrations on a Router or Micro instance created in the same file.
+The check runs on source code without loading the Phalcon extension.
+
 ### Framework packages and legacy adapters
 
 The Hono, Zod, Drizzle and FastAPI packages publish `kind: rules` manifests
@@ -412,7 +419,7 @@ pinned Go SQL provider or install `lekalo-sql` on PATH. The gate checks four
 dialects, composes three policies with a Rust fixture and exercises FastAPI
 and FastMCP with Python 3 on Linux. CI runs these checks with only Git and
 Python on PATH. The TypeScript package tests its
-[Hono, Zod and Drizzle bindings](https://github.com/ichinya/lekalo-typescript/blob/8f0dddd551a80695e75c599bf6025a5af74d19eb/test/portable-framework-packs.mjs)
+[Hono, Zod and Drizzle bindings](https://github.com/ichinya/lekalo-typescript/blob/9844ec181567e121c2ee55afbfc35083a8fac4c9/test/portable-framework-packs.mjs)
 against the public CLI.
 
 ```sh
@@ -435,16 +442,22 @@ its [host CI workflow](https://github.com/ichinya/lekalo-php-laravel/blob/main/.
 | `gh/ichinya/lekalo-go`, `gh/ichinya/lekalo-rust` | Tree-sitter source declarations and rule-supplied syntax queries |
 | `gh/ichinya/lekalo-typescript` | TypeScript and TSX declarations and queries, Hono routes, exported Drizzle tables and Zod schemas |
 | `gh/ichinya/lekalo-python` | Python AST declarations, direct FastAPI routes and FastMCP tools |
-| `gh/ichinya/lekalo-php` | Static Laravel route registrations and direct Symfony controller route attributes |
+| `gh/ichinya/lekalo-php` | Laravel static calls, Symfony controller attributes and Phalcon 6 MVC Router and Micro registrations |
 
 Select framework rules by their repository coordinate, e.g. `gh/ichinya/lekalo-python-fastapi`,
 `gh/ichinya/lekalo-php-symfony` or `gh/ichinya/lekalo-typescript-drizzle`.
-The PHP and Python runtimes use an installed interpreter. For native Go
-and Rust checks, install `crates/runtime` with `cargo install --locked --path crates/runtime`
-in the corresponding checkout. Use `runtime.command` with a single entry,
+Symfony 0.1.1 requires `lekalo-php` >=0.3.1 and <1.0.0. FastAPI 0.3.1 and
+FastMCP 0.3.1 require `lekalo-python` >=0.3.3 and <1.0.0. The Laravel
+rules also work with independent providers of `php.static-router/v1`.
+
+The PHP and Python runtimes use an installed interpreter. In the Go checkout,
+run `go install ./cmd/lekalo-go-check` with cgo enabled and a C compiler
+available for Tree-sitter. In the Rust checkout, run
+`cargo install --locked --path crates/runtime`. Use `runtime.command` with a single entry,
 `lekalo-go-check` or `lekalo-rust-check`, then run `lekalo runtime lock`.
-The Git packages for Go, Rust and TypeScript still use Node and packaged
-WebAssembly grammars. Each package README documents its syntax coverage.
+The Go and Rust Git packages select the same executables on PATH. The
+TypeScript package uses Node and packaged WebAssembly grammars. Existing
+locks retain the selected revisions until updated.
 
 A package may mount pure data or code libraries using
 `"libraries": {"parser": "gh/owner/library#<40-hex-commit>"}`.

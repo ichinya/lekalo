@@ -1,4 +1,6 @@
 //! Export the pinned public reference projects and author their source lock.
+mod reference_checks;
+
 use lekalo_ci::external_cache::{physical, Cache};
 use lekalo_ci::{plain, require, sha256, write_new, Result};
 use serde::{Deserialize, Serialize};
@@ -25,6 +27,7 @@ struct Lock {
     revision: String,
     source: String,
     files: Map<String, Value>,
+    postgresql: BTreeMap<String, String>,
     adapters: Map<String, Value>,
 }
 
@@ -147,6 +150,27 @@ fn read_tree(package: &Path, tree: &str) -> Result<Vec<ReferenceFile>> {
         .collect()
 }
 
+// Resolve both blobs from one immutable tree, even when testing a local package.
+fn postgres_files(cache: &Cache) -> Result<BTreeMap<String, Vec<u8>>> {
+    let source = cache.source("lekalo-sql")?;
+    let files = read_tree(&source, &format!("HEAD:{SHARED}"))?;
+    require(
+        files.len() == 2
+            && files
+                .iter()
+                .all(|f| !f.executable && matches!(f.path.as_str(), "schema.sql" | "seed.sql")),
+        "Expected the planner PostgreSQL schema and seed",
+    )?;
+    Ok(files.into_iter().map(|f| (f.path, f.bytes)).collect())
+}
+
+fn postgres_digests(files: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, String> {
+    files
+        .iter()
+        .map(|(name, data)| (name.clone(), digest(data)))
+        .collect()
+}
+
 fn copy_tree(from: &Path, to: &Path) -> Result<()> {
     let metadata = fs::symlink_metadata(from)?;
     if metadata.is_dir() {
@@ -208,7 +232,18 @@ fn materialize(root: &Path, target: &str, output: &Path) -> Result<()> {
     let output = destination(output)?;
     let lock: Lock = serde_json::from_slice(&plain(&root.join(LOCK))?)?;
     verify_files(root, &lock)?;
-    let package = Cache::from_env(root)?.source(owner)?;
+    let cache = Cache::from_env(root)?;
+    let package = cache.source(owner)?;
+    let sql = if target == "brownfield" {
+        BTreeMap::new()
+    } else {
+        let sql = postgres_files(&cache)?;
+        require(
+            postgres_digests(&sql) == lock.postgresql,
+            "PostgreSQL reference source drift",
+        )?;
+        sql
+    };
     let commit = String::from_utf8(git(&package, &["rev-parse", "HEAD"])?)?
         .trim()
         .to_owned();
@@ -220,6 +255,10 @@ fn materialize(root: &Path, target: &str, output: &Path) -> Result<()> {
 
     fs::create_dir(&output)?;
     let mut inputs = lock.files;
+    for (name, data) in sql {
+        inputs.insert(format!("{SHARED}/{name}"), json!(digest(&data)));
+        write_new(&output.join(name), &data, 0o666)?;
+    }
     for file in files {
         inputs.insert(
             format!("{source}/{}", file.path),
@@ -241,8 +280,6 @@ fn materialize(root: &Path, target: &str, output: &Path) -> Result<()> {
         let shared = root.join(SHARED);
         for (from, to) in [
             ("lekalo", "lekalo"),
-            ("schema.sql", "schema.sql"),
-            ("seed.sql", "seed.sql"),
             ("openspec", "openspec"),
             ("ai-factory-extension.json", "ai-factory-extension.json"),
             ("reference-matrix.json", "reference-profile.json"),
@@ -318,6 +355,7 @@ fn update_lock(root: &Path) -> Result<()> {
         revision: revision.into(),
         source: SOURCE_DESCRIPTION.into(),
         files: files.into_iter().collect(),
+        postgresql: postgres_digests(&postgres_files(&Cache::from_env(root)?)?),
         adapters,
     };
     write_json(&root.join(LOCK), &lock)?;
@@ -333,9 +371,11 @@ fn run() -> Result<()> {
     let root = physical(&env::current_dir()?)?;
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
+        [arg] if arg == "--check-source" => reference_checks::source(&root),
+        [arg] if arg == "--check-models" => reference_checks::models(&root),
         [arg] if arg == "--update-lock" => update_lock(&root),
         [target, output] => materialize(&root, target.to_str().ok_or("Invalid reference target")?, Path::new(output)),
-        _ => Err("Usage: materialize-reference-project node|laravel|brownfield <new-directory> | --update-lock".into()),
+        _ => Err("Usage: materialize-reference-project node|laravel|brownfield <new-directory> | --check-source | --check-models | --update-lock".into()),
     }
 }
 

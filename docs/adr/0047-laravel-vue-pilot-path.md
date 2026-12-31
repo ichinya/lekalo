@@ -24,13 +24,14 @@ Laravel-shaped?
    generated/checked TypeScript client → maintained Vue screen →
    Mago/Laratesto/native gates. The roadmap states this; the tutorial
    walks it. The Laravel package runs the pilot checks on its pinned
-   Lekalo host. [Pilot gate](https://github.com/ichinya/lekalo-php-laravel/blob/main/host-tests/scripts/test-pilot-laravel-vue.mjs)
+   Lekalo host. [Pilot gate](https://github.com/ichinya/lekalo-php-laravel/blob/main/host-tests/scripts/test-pilot-laravel-vue.php)
 2. **The Node implementation stays, as the observed baseline.** Its
    event envelope, integration protocol (`lekalo.target/v1@0.3.2`),
    OpenAPI documents, and behavior rows are digest-pinned under
    `tests/fixtures/pilot/observed-baseline/` and re-verified against
-   live bytes by the Laravel pilot's observed-baseline check. The
-   pinned Node implementation is the control for equivalence.
+   live bytes by the [TypeScript baseline check](https://github.com/ichinya/lekalo-typescript/blob/5f4e440c6c110a7591ca99dd417c39087f38cc00/scripts/test-observed-baseline.mjs).
+   The Laravel pilot runs this check from the pinned TypeScript package.
+   The pinned Node implementation is the control for equivalence.
 3. **Model neutrality is a gate, not prose.** The planner model
    surfaces are scanned against a closed forbidden vocabulary
    (frameworks, languages, runtimes, package managers, storage
