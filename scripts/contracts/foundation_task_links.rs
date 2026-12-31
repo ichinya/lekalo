@@ -1,3 +1,8 @@
+mod impact;
+mod outbox;
+mod public;
+mod scenarios;
+
 use crate::foundation_format::copy_fixture;
 use lekalo_contract_gates::diagnostic_registry::{verify_live_union, Registry};
 use lekalo_contract_gates::{
@@ -186,6 +191,10 @@ impl Suite<'_> {
             1024 * 1024,
             Duration::from_secs(120),
         )?;
+        if args.first() == Some(&"task-links") {
+            public::channel(&output.stdout)?;
+            public::channel(&output.stderr)?;
+        }
         check_status(&output, args, expected)?;
         let bytes = if expected == 0 {
             output.stdout
@@ -438,7 +447,16 @@ fn live(suite: &Suite<'_>, matrix: &Value) -> Result<usize> {
     suite
         .contracts
         .validate("report", &validated["taskLinks"])?;
+    public::markers(suite)?;
+    outbox::check(suite)?;
+    impact::check(suite)?;
     Ok(trigger_pairs)
+}
+
+pub fn with_engine(root: &Path) -> Result<Value> {
+    let mut result = verify(root, false)?;
+    result["engineTests"] = json!(scenarios::engine(root)?);
+    Ok(result)
 }
 
 pub fn verify(root: &Path, schema_only: bool) -> Result<Value> {
@@ -470,31 +488,8 @@ pub fn verify(root: &Path, schema_only: bool) -> Result<Value> {
     contracts.validate("extended", &documents["contracts/extended-effects.json"])?;
     model_grammar(&contracts)?;
 
-    for slug in [
-        "two_providers",
-        "duplicate_import",
-        "identity_collision",
-        "attributed_inbound",
-        "decision_matrix",
-        "partial_delivery",
-        "stale_conflict",
-        "detach_history",
-        "retry_echo_crash",
-        "secret_canary",
-    ] {
-        let path = format!("scenarios/{slug}.json");
-        let scenario = documents
-            .get(&path)
-            .ok_or_else(|| format!("Missing {path}"))?;
-        assert_eq!(scenario["scenarioId"], format!("tasklinks.scenario.{slug}"));
-        assert_eq!(scenario["origin"], "mock", "{slug}");
-        assert!(
-            scenario["expects"]
-                .as_array()
-                .is_some_and(|expects| !expects.is_empty()),
-            "{slug}: scenario expects are empty"
-        );
-    }
+    scenarios::check(&documents)?;
+    public::fixtures(root, &files, &documents)?;
     let trigger_pairs = if schema_only {
         0
     } else {

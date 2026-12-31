@@ -1,11 +1,12 @@
+#[path = "ai_lint_adapter.rs"]
+pub(super) mod adapter;
+
 use crate::ai_lint_fixture::{
     add_edge, canonical, diagnostic, document, hash, known, read, rows, select, select_mut,
     unknown, Project, FIXTURES, RULES, VERSION,
 };
-use lekalo_contract_gates::{
-    capture_for, check_status, separate_pattern_assertions, sha256, Contracts, Result,
-    SchemaResource,
-};
+use crate::target_protocol_gate::wire_resource;
+use lekalo_contract_gates::{capture_for, check_status, sha256, Contracts, Result};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -98,22 +99,11 @@ impl<'a> Gate<'a> {
                 select(&provenance["families"], "family", &name)["origin"],
                 "synthetic"
             );
-            let mut resource = SchemaResource::read(
+            resources.push(wire_resource(
                 root,
                 family,
                 &format!("{name}.schema.v{VERSION}.json"),
-                None,
-            )?;
-            // Any dot segment excluded by the first lookahead also ends in a dot.
-            separate_pattern_assertions(
-                &mut resource.document,
-                &[(
-                    r"^(?!.*(?:^|/)\.{1,2}(?:/|$))(?!.*\.(?:/|$))[a-z0-9._][a-z0-9._-]{0,63}(?:/[a-z0-9._][a-z0-9._-]{0,63})*$",
-                    r"^[a-z0-9._][a-z0-9._-]{0,63}(?:/[a-z0-9._][a-z0-9._-]{0,63})*$",
-                    r"\.(?:/|$)",
-                )],
-            );
-            resources.push(resource);
+            )?);
         }
         Ok(Self {
             root,
@@ -138,11 +128,15 @@ impl<'a> Gate<'a> {
         } else {
             legacy_path
         };
+        self.check_golden(&path, value)
+    }
+
+    fn check_golden(&self, path: &Path, value: &Value) -> Result<()> {
         let bytes = canonical(value) + "\n";
         if self.write {
-            fs::create_dir_all(directory)?;
+            fs::create_dir_all(path.parent().unwrap())?;
             fs::write(path, bytes)?;
-        } else if fs::read(&path)? != bytes.as_bytes() {
+        } else if fs::read(path)? != bytes.as_bytes() {
             return Err(format!("golden drift: {}", path.display()).into());
         }
         Ok(())

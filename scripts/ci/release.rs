@@ -225,15 +225,16 @@ fn create_archive(stage: &Path, output: &Path, tag: &str, target: &Target) -> Re
     let path = output.join(&names.archive);
     fs::create_dir_all(output)?;
     if target.platform == "win32" {
-        require(
-            platform_arch().0 == "win32",
-            "Windows archives must be built on Windows",
-        )?;
-        run(Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command",
-                "$ErrorActionPreference = \"Stop\"; Compress-Archive -LiteralPath $env:LEKALO_ARCHIVE_SOURCE -DestinationPath $env:LEKALO_ARCHIVE_DESTINATION"])
-            .env("LEKALO_ARCHIVE_SOURCE", stage.join(&names.stem))
-            .env("LEKALO_ARCHIVE_DESTINATION", &path))?;
+        let mut zip = zip::ZipWriter::new(fs::File::create_new(&path)?);
+        for name in [target.binary_name(), "README.md"] {
+            zip.start_file(
+                format!("{}/{name}", names.stem),
+                zip::write::SimpleFileOptions::default(),
+            )?;
+            let mut input = fs::File::open(stage.join(&names.stem).join(name))?;
+            std::io::copy(&mut input, &mut zip)?;
+        }
+        zip.finish()?;
     } else {
         run(Command::new("tar")
             .arg("-czf")
@@ -248,11 +249,7 @@ fn create_archive(stage: &Path, output: &Path, tag: &str, target: &Target) -> Re
 fn extract_archive(archive: &Path, destination: &Path, target: &Target) -> Result<()> {
     fs::create_dir_all(destination)?;
     if target.platform == "win32" {
-        run(Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command",
-                "$ErrorActionPreference = \"Stop\"; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($env:LEKALO_ARCHIVE_SOURCE, $env:LEKALO_ARCHIVE_DESTINATION)"])
-            .env("LEKALO_ARCHIVE_SOURCE", archive)
-            .env("LEKALO_ARCHIVE_DESTINATION", destination))?;
+        zip::ZipArchive::new(fs::File::open(archive)?)?.extract(destination)?;
     } else {
         run(Command::new("tar")
             .arg("-xzf")

@@ -353,8 +353,8 @@ pub(super) fn link_dir(target: &Path, link: &Path) -> Result<()> {
     {
         let output = Command::new("cmd.exe")
             .args(["/d", "/c", "mklink", "/J"])
-            .arg(link)
-            .arg(target)
+            .arg(link.components().collect::<std::path::PathBuf>())
+            .arg(target.components().collect::<std::path::PathBuf>())
             .output()?;
         lekalo_contract_gates::check_status(&output, &["mklink", "/J"], 0)?;
     }

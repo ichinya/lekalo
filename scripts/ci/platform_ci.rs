@@ -10,6 +10,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::{env, fs};
 
+mod source_policy;
 mod temp_environment;
 
 #[cfg(test)]
@@ -133,21 +134,49 @@ impl Workflows {
 fn require_no_node(jobs: &Jobs) -> Result<()> {
     for (name, job) in jobs {
         for step in &job.steps {
-            let setup = step
-                .uses
-                .as_deref()
-                .is_some_and(|action| action.starts_with("actions/setup-node@"));
+            let setup = step.uses.as_deref().is_some_and(|action| {
+                let action = action.split('@').next().unwrap_or_default();
+                [
+                    "actions/setup-node",
+                    "oven-sh/setup-bun",
+                    "denoland/setup-deno",
+                    "pnpm/action-setup",
+                ]
+                .iter()
+                .any(|setup| action.eq_ignore_ascii_case(setup))
+            });
             let runtime = step.run.as_deref().is_some_and(|script| {
-                script.split_ascii_whitespace().any(|token| {
-                    matches!(
-                        token,
-                        "node" | "node.exe" | "npm" | "npm.cmd" | "npx" | "npx.cmd"
-                    )
-                })
+                script
+                    .split(|ch: char| !ch.is_ascii_alphanumeric() && !matches!(ch, '.' | '_' | '-'))
+                    .any(|token| {
+                        matches!(
+                            token.to_ascii_lowercase().as_str(),
+                            "node"
+                                | "node.exe"
+                                | "nodejs"
+                                | "nodejs.exe"
+                                | "npm"
+                                | "npm.cmd"
+                                | "npx"
+                                | "npx.cmd"
+                                | "pnpm"
+                                | "pnpm.cmd"
+                                | "yarn"
+                                | "yarn.cmd"
+                                | "yarnpkg"
+                                | "corepack"
+                                | "corepack.cmd"
+                                | "bun"
+                                | "bun.exe"
+                                | "bunx"
+                                | "deno"
+                                | "deno.exe"
+                        )
+                    })
             });
             require(
                 !setup && !runtime,
-                format!("{name}: Node.js checks belong in the TypeScript package"),
+                format!("{name}: JavaScript checks belong in the owning language package"),
             )?;
         }
     }
@@ -473,6 +502,7 @@ fn validate_producer(job: &Job, profile: &str) -> Result<()> {
 }
 
 fn validate_rust_jobs(graph: &Jobs) -> Result<()> {
+    const ADAPTERS: &str = "cargo build --locked --bins --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --target-dir target/debug/adapter-fixture";
     for (owner, lane) in [("rust", "core"), ("rust-process", "process")] {
         let job = job(graph, owner)?;
         require(
@@ -492,6 +522,24 @@ fn validate_rust_jobs(graph: &Jobs) -> Result<()> {
             format!("{owner}: missing workspace build"),
         )?;
         let prefix = format!("{RUN} --bin ci-rust-tests --");
+        let adapters = position(
+            job,
+            |step| step.command(ADAPTERS) && step.condition.is_none(),
+            "offline test adapter preparation",
+        )?;
+        let first_test = position(
+            job,
+            |step| {
+                step.run
+                    .as_deref()
+                    .is_some_and(|run| run.starts_with("cargo test ") || run.starts_with(&prefix))
+            },
+            "first Rust test",
+        )?;
+        require(
+            adapters < first_test,
+            format!("{owner}: prebuild adapters before offline tests"),
+        )?;
         let runners: Vec<_> = job
             .steps
             .iter()
@@ -905,6 +953,13 @@ fn validate_caller(parent: &Jobs, input: &Workflows) -> Result<()> {
         |step| step.command(&format!("{TEST} --bin ci-select-lanes")) && step.condition.is_none(),
         "lane selector tests",
     )?;
+    let sources = position(
+        changes,
+        |step| {
+            step.command(&format!("{RUN} --bin ci-platform -- sources")) && step.condition.is_none()
+        },
+        "tracked source policy",
+    )?;
     let selector = position(
         changes,
         |step| {
@@ -914,7 +969,7 @@ fn validate_caller(parent: &Jobs, input: &Workflows) -> Result<()> {
         "lane selector",
     )?;
     require(
-        toolchain > 0 && toolchain < tests && tests < selector,
+        toolchain > 0 && toolchain < tests && tests < sources && sources < selector,
         "changes must set up Rust, test the policy and run the selector",
     )?;
     expected_field(
@@ -1226,13 +1281,17 @@ fn validate_release(release: &str, hash: &str, edits: &[Edit]) -> Result<()> {
 fn run() -> Result<Option<Value>> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let root = match args.as_slice() {
+        [mode] if mode == "sources" => {
+            source_policy::check(&env::current_dir()?)?;
+            return Ok(None);
+        }
         [mode] if mode == "temp-env" => {
             temp_environment::write()?;
             return Ok(None);
         }
         [] => env::current_dir()?,
         [flag, root] if flag == "--root" => std::path::absolute(root)?,
-        _ => return Err("Usage: ci-platform [--root DIRECTORY|temp-env]".into()),
+        _ => return Err("Usage: ci-platform [--root DIRECTORY|temp-env|sources]".into()),
     };
     Workflows::load(&root)?.verify().map(Some)
 }

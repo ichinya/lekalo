@@ -3958,8 +3958,8 @@
       "evidence": "test-witness",
       "testWitness": [
         {
-          "gate": "tests/external/lekalo-php-laravel/host-tests/scripts/test-php-operations-contracts.mjs",
-          "note": "invalid join vectors"
+          "gate": "crates/lekalo-core/src/orchestration/generate.rs",
+          "note": "operations_join_tests::a_bogus_policy_binding_refuses_the_generate_run"
         }
       ]
     },
@@ -3971,7 +3971,7 @@
       "testWitness": [
         {
           "gate": "crates/lekalo-core/src/orchestration/generate.rs",
-          "note": "the unregistered php-routes result resolves to the registered rule; exercised by tests/external/lekalo-php-laravel/host-tests/scripts/test-php-laravel-routes.mjs"
+          "note": "routes_join_tests::an_unresolvable_endpoint_refuses_the_generate_run"
         }
       ]
     },

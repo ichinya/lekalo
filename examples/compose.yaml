@@ -6,8 +6,8 @@ services:
       POSTGRES_HOST_AUTH_METHOD: trust
     ports: ["127.0.0.1:${REFERENCE_PG_PORT:-56329}:5432"]
     volumes:
-      - ./planner-shared/schema.sql:/docker-entrypoint-initdb.d/00-schema.sql:ro
-      - ./planner-shared/seed.sql:/docker-entrypoint-initdb.d/01-seed.sql:ro
+      - ./planner-laravel/schema.sql:/docker-entrypoint-initdb.d/00-schema.sql:ro
+      - ./planner-laravel/seed.sql:/docker-entrypoint-initdb.d/01-seed.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d lekalo_reference"]
       interval: 2s

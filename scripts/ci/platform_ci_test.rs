@@ -40,6 +40,14 @@ macro_rules! rejects {
 }
 
 rejects! {
+    conditional_core_adapters => (
+        "      - name: Prebuild adapters for offline core tests\n",
+        "      - name: Prebuild adapters for offline core tests\n        if: false\n",
+    ),
+    conditional_process_adapters => (
+        "      - name: Prebuild adapters for offline process tests\n",
+        "      - name: Prebuild adapters for offline process tests\n        if: false\n",
+    ),
     wrong_sql_toolchain => ("go-version: '1.24.x'", "go-version: '1.23.x'"),
     conditional_sql_toolchain => (
         "      - uses: actions/setup-go@v6\n",
@@ -120,6 +128,10 @@ fn caller_keeps_event_policy_lane_routing_and_os_matrix() {
             "os: [ubuntu-26.04, windows-latest]",
         ),
         ("pull_request:", "pull_request_target:"),
+        (
+            "--bin ci-platform -- sources",
+            "--bin ci-platform -- temp-env",
+        ),
         ("fetch-depth: 2", "fetch-depth: 1"),
         ("if: always()", "if: success()"),
         (", runtime-packages]", "]"),

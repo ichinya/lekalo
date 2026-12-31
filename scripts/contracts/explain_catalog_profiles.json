@@ -327,8 +327,8 @@
           "description": "Regenerate the SDK with the pinned generator and update consumers to the advertised capabilities; never widen the wire by hand."
         }
       ],
-      "before": "node scripts/generate-adapter-sdk.mjs --write   # then edit by hand",
-      "after": "node scripts/generate-adapter-sdk.mjs --write\nnode scripts/test-adapter-sdk-contracts.mjs",
+      "before": "Edit a generated protocol module by hand and leave its digest unchanged.",
+      "after": "# From the lekalo-adapter-sdk checkout\ncargo run --locked --manifest-path scripts/Cargo.toml -- generate --write --language all\ncargo run --locked --manifest-path scripts/Cargo.toml -- contracts",
       "targets": "Per-SDK: each adapter SDK pins its own contract versions; the wire shapes stay shared.",
       "docs": "docs/client-sdk.md",
       "waiver": "Not waivable: SDK compatibility is a published contract."

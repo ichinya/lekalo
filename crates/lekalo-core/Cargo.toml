@@ -66,3 +66,7 @@ path = "tests/core_suite.rs"
 [[test]]
 name = "core_cwd_suite"
 path = "tests/core_cwd_suite.rs"
+
+[[test]]
+name = "storage_suite"
+path = "tests/storage_suite.rs"

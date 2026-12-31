@@ -39,21 +39,37 @@ The PHP journal serializes durable request/claim transitions, arbitrates replay 
 
 ## Reproduction
 
-Synthetic inputs live under [tests/fixtures/pilot/worklog-changelog](../tests/fixtures/pilot/worklog-changelog): the neutral Model, consumed attachments, Scenario IR corpus, evidence, public DTO and PHP/Go target declarations. The maintained journal regression is [tests/pilot/worklog-changelog-journal.php](../tests/pilot/worklog-changelog-journal.php).
+The [synthetic fixtures](../tests/fixtures/pilot/worklog-changelog) include the
+Model, consumed attachments, Scenario IR corpus, evidence, public DTO and
+PHP/Go declarations. The [Laravel host workflow](https://github.com/ichinya/lekalo-php-laravel/blob/main/.github/workflows/host.yml)
+stages the reviewed PHP backend, [journal tests](https://github.com/ichinya/lekalo-php-laravel/blob/main/host-tests/tests/pilot/worklog-changelog-journal.php)
+and a negative control for untrusted evidence. Use the staged Git checkout
+with the locked CLI, its configured requirement and trace services, and PHP
+8.3 with mbstring. Set LEKALO_BIN to select another matching CLI.
 
-The Laravel package stages a pinned Lekalo checkout, builds the locked CLI,
-and provisions the pilot dependencies. Run its contract, pilot, admission,
-impact and neutrality checks in that checkout. [Laravel host workflow](https://github.com/ichinya/lekalo-php-laravel/blob/main/.github/workflows/host.yml)
+```sh
+cargo build --locked --manifest-path scripts/contracts/Cargo.toml --bin foundation-contract-gates
+gate=scripts/contracts/target/debug/foundation-contract-gates
+"$gate" worklog-changelog-contracts
+"$gate" worklog-changelog-pilot --target php --profile strict --case all
+"$gate" worklog-changelog-pilot --target go --profile strict --case all --expect-denied
+"$gate" worklog-changelog-pilot --target go --profile permissive --case all
+"$gate" worklog-changelog-impact
+"$gate" worklog-changelog-admission
+"$gate" worklog-changelog-neutrality
+```
 
-To regenerate fixture inputs in the staged checkout, point `LEKALO_BIN` at
-the matching CLI and run these writers in order.
+The pilot writes its evidence to stdout and the selected verdict to stderr.
+Use a scenario ID in place of all to filter the report after admission checks
+the entire corpus. Strict PHP acceptance requires its own passing target
+receipt. The aggregate verdict can still be unsupported because of Go.
 
-1. `node scripts/gen-worklog-changelog-attachments.mjs`
-2. `node scripts/gen-worklog-changelog-scenarios.mjs`
-3. `node scripts/gen-worklog-changelog-pilot-fixture.mjs`
-
-In the core checkout, review changes to the versioned schemas in
-`contracts/` and verify their diagnostic registry with
-`cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-registry-union`.
+The Rust gates use the offline Draft 2020-12 validator from the contracts
+workspace. The 0.8.0 evidence format requires the historical node and ajv
+keys, both marked unused in the Rust fixture. The neutrality check scans
+the committed attachments, scenarios and pilot data, the Rust gates and
+the two PHP test programs. It also checks the composition, evidence and
+registry schemas and the seven Worklog entries in the shared diagnostic
+registry. The gates verify the committed inputs without regenerating them.
 
 Real provider integration, live publication, private requirements and native Go runtime acceptance remain outside this pilot's qualified profile. Unsupported Go evidence remains visible; PHP success never supplies missing evidence for another target.

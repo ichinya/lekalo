@@ -19,6 +19,7 @@ sha2 = "0.11"
 tempfile = "3"
 toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }
 wait-timeout = "0.2"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [[bin]]
 name = "ci-select-lanes"
@@ -79,3 +80,15 @@ path = "platform_ci.rs"
 [[bin]]
 name = "ci-parallel-benchmark"
 path = "parallel_benchmark.rs"
+
+[[bin]]
+name = "ci-self-runtime"
+path = "self_runtime.rs"
+
+[[bin]]
+name = "ci-install-ripgrep"
+path = "install_ripgrep.rs"
+
+[[bin]]
+name = "ci-apparmor"
+path = "apparmor.rs"
