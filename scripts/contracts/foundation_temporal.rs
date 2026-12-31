@@ -188,8 +188,8 @@ fn redaction(projection: &Value) {
     assert!(omitted.contains(&json!("subject.customer_email")));
 }
 
-fn snapshots(suite: &mut Suite<'_>, input: &Path, v1: &Path, v2: &Path) -> Result<()> {
-    let snapshot = [
+fn snapshot_args<'a>(v1: &'a Path, input: &'a Path, output: &'a Path) -> Vec<&'a OsStr> {
+    vec![
         OsStr::new("snapshot"),
         v1.as_os_str(),
         OsStr::new("--input"),
@@ -198,22 +198,83 @@ fn snapshots(suite: &mut Suite<'_>, input: &Path, v1: &Path, v2: &Path) -> Resul
         OsStr::new("invoice"),
         OsStr::new("--record-id"),
         OsStr::new("INV-2026-001"),
-    ];
-    let evidence = suite.work.path().join("snap-evidence.json");
-    let captured = suite.run(
-        "snapshot",
+        OsStr::new("--output"),
+        output.as_os_str(),
+    ]
+}
+
+fn private_snapshot(suite: &mut Suite<'_>, v1: &Path, input: &Path) -> Result<()> {
+    let path = suite.work.path().join("snap-private.json");
+    let mut args = snapshot_args(v1, input, &path);
+    args.extend([
+        OsStr::new("--include-replay-material"),
+        OsStr::new("--include-private-replay-material"),
+    ]);
+    let mut capture = |args: &[&OsStr], json: bool, code| -> Result<()> {
+        let mut command = Command::new(&suite.binary);
+        command.current_dir(suite.root);
+        if json {
+            command.arg("--json");
+        }
+        let output = capture_for(
+            command.arg("temporal").args(args),
+            2 * 1024 * 1024,
+            Duration::from_secs(15),
+        )?;
+        suite.calls += 1;
+        check_status(&output, &["temporal", "snapshot"], code)?;
+        for stream in [&output.stdout, &output.stderr] {
+            assert!(!String::from_utf8_lossy(stream).contains("buyer@example.org"));
+        }
+        Ok(())
+    };
+    capture(&args, false, 1)?;
+    assert!(!path.exists());
+    args.extend([
+        OsStr::new("--retention-policy"),
+        OsStr::new("private-invoice-fixture"),
+    ]);
+    capture(&args, true, 1)?;
+    assert!(!path.exists());
+    capture(&args, false, 0)?;
+    let original = fs::read(&path)?;
+    let snapshot: Value = serde_json::from_slice(&original)?;
+    suite.schemas.validate("snapshot", &snapshot)?;
+    let material = &snapshot["replayMaterial"];
+    assert_eq!(material["completeness"], "complete");
+    assert_eq!(
+        material["frozenInputs"]["subject"]["customer_email"]["value"],
+        "buyer@example.org"
+    );
+    assert!(snapshot["inputFactProjection"]["projectedFacts"]["subject"]
+        .get("customer_email")
+        .is_none());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(fs::metadata(&path)?.permissions().mode() & 0o077, 0);
+    }
+    capture(&args, false, 1)?;
+    assert_eq!(fs::read(&path)?, original);
+    let replay = suite.run(
+        "replay",
         0,
         &[
-            &snapshot[..],
-            &[
-                OsStr::new("--association"),
-                OsStr::new("issued-price"),
-                OsStr::new("--output"),
-                evidence.as_os_str(),
-            ],
-        ]
-        .concat(),
+            OsStr::new("replay"),
+            v1.as_os_str(),
+            OsStr::new("--snapshot"),
+            path.as_os_str(),
+        ],
     )?;
+    assert_eq!(replay["status"], "reproduced");
+    Ok(())
+}
+
+fn snapshots(suite: &mut Suite<'_>, input: &Path, v1: &Path, v2: &Path) -> Result<()> {
+    let evidence = suite.work.path().join("snap-evidence.json");
+    let mut args = snapshot_args(v1, input, &evidence);
+    args.extend([OsStr::new("--association"), OsStr::new("issued-price")]);
+    let captured = suite.run("snapshot", 0, &args)?;
     assert_eq!(captured["replayMaterial"], Value::Null);
     assert_eq!(captured["persistenceBoundary"]["atomicityRequired"], true);
     assert_eq!(
@@ -241,20 +302,40 @@ fn snapshots(suite: &mut Suite<'_>, input: &Path, v1: &Path, v2: &Path) -> Resul
     )?;
     assert_eq!(missing["status"], "replay-material-missing");
 
-    let full = suite.work.path().join("snap-replay.json");
-    let captured = suite.run(
-        "snapshot",
-        0,
-        &[
-            &snapshot[..],
-            &[
-                OsStr::new("--include-replay-material"),
-                OsStr::new("--output"),
-                full.as_os_str(),
-            ],
-        ]
-        .concat(),
+    let partial = suite.work.path().join("snap-partial.json");
+    let mut args = snapshot_args(v1, input, &partial);
+    args.push(OsStr::new("--include-replay-material"));
+    let captured = suite.run("snapshot", 0, &args)?;
+    assert_eq!(captured["replayMaterial"]["completeness"], "partial");
+    assert!(captured["replayMaterial"]["frozenInputs"]["subject"]
+        .get("customer_email")
+        .is_none());
+    assert!(!captured.to_string().contains("buyer@example.org"));
+    let missing = suite.run(
+        "replay",
+        1,
+        &[replay[0], replay[1], replay[2], partial.as_os_str()],
     )?;
+    assert_eq!(missing["status"], "replay-material-missing");
+    let verified = suite.run(
+        "verify",
+        0,
+        &[OsStr::new("snapshot-verify"), partial.as_os_str()],
+    )?;
+    assert_eq!(verified["hasCompleteReplayMaterial"], false);
+
+    private_snapshot(suite, v1, input)?;
+    let mut clean: Value = serde_json::from_slice(&fs::read(input)?)?;
+    clean["subject"]
+        .as_object_mut()
+        .unwrap()
+        .remove("customer_email")
+        .unwrap();
+    let clean_input = suite.write_input("input-clean.json", &clean, false)?;
+    let full = suite.work.path().join("snap-replay.json");
+    let mut args = snapshot_args(v1, &clean_input, &full);
+    args.push(OsStr::new("--include-replay-material"));
+    let captured = suite.run("snapshot", 0, &args)?;
     let reproduced = suite.run(
         "replay",
         0,
@@ -262,6 +343,21 @@ fn snapshots(suite: &mut Suite<'_>, input: &Path, v1: &Path, v2: &Path) -> Resul
     )?;
     assert_eq!(reproduced["status"], "reproduced");
     assert_eq!(reproduced["decisionSetDigestMatch"], true);
+    let mut revised: Value = serde_json::from_slice(&fs::read(v1)?)?;
+    revised["implementationRevision"] = json!(format!(
+        "{}-revised",
+        revised["implementationRevision"].as_str().unwrap()
+    ));
+    let revised = suite.write_input("new-revision.json", &revised, false)?;
+    let recalculated = suite.run(
+        "replay",
+        1,
+        &[replay[0], revised.as_os_str(), replay[2], full.as_os_str()],
+    )?;
+    assert_eq!(recalculated["status"], "diverged");
+    assert_eq!(recalculated["decisionSetDigestMatch"], false);
+    assert_eq!(recalculated["outcomeMatched"], true);
+    assert_eq!(recalculated["explanationMatched"], true);
     let diverged = suite.run(
         "replay",
         1,
