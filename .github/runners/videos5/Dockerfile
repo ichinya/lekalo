@@ -22,8 +22,6 @@ RUN groupadd --gid 991 ci-runner \
     && mkdir -p /opt/hostedtoolcache \
     && chown ci-runner:ci-runner /opt/hostedtoolcache
 
-COPY entrypoint.sh cleanup.sh trust.sh /usr/local/bin/
-RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/cleanup.sh /usr/local/bin/trust.sh
 USER ci-runner
 ENV HOME=/home/ci-runner \
     CARGO_HOME=/home/ci-runner/.cargo \
@@ -33,7 +31,19 @@ RUN curl --proto '=https' --tlsv1.2 -fsS https://sh.rustup.rs -o /tmp/install-ru
     && sh /tmp/install-rust.sh -y --profile minimal --default-toolchain stable --component clippy,rustfmt \
     && rustup toolchain install 1.91.0 --profile minimal --component clippy \
     && rm /tmp/install-rust.sh
+COPY runner.rs /tmp/runner.rs
+RUN rustc --edition 2021 --test /tmp/runner.rs -o /tmp/runner-tests \
+    && /tmp/runner-tests \
+    && rustc --edition 2021 -O /tmp/runner.rs -o /tmp/lekalo-runner \
+    && rm /tmp/runner-tests
 USER root
+# The Actions listener invokes Linux job hooks as shell scripts. The only
+# operation in either shim is to replace the shell with the native helper.
+RUN install -m 0755 /tmp/lekalo-runner /usr/local/bin/lekalo-runner \
+    && rm /tmp/runner.rs /tmp/lekalo-runner \
+    && printf '%s\n' '#!/bin/sh' 'exec /usr/local/bin/lekalo-runner prepare' > /usr/local/bin/prepare.sh \
+    && printf '%s\n' '#!/bin/sh' 'exec /usr/local/bin/lekalo-runner cleanup' > /usr/local/bin/cleanup.sh \
+    && chmod 0755 /usr/local/bin/prepare.sh /usr/local/bin/cleanup.sh
 RUN add-apt-repository -y ppa:ondrej/php \
     && apt-get update \
     && apt-get install -y --no-install-recommends php8.3-cli php8.3-curl php8.3-mbstring \
@@ -43,6 +53,5 @@ RUN add-apt-repository -y ppa:ondrej/php \
     && cp -a /etc/php/8.3/cli /opt/ci-php-baseline/cli \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
-COPY --chmod=0755 prepare.sh /usr/local/bin/prepare.sh
 USER ci-runner
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/lekalo-runner", "start"]

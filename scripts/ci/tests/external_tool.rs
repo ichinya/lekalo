@@ -86,6 +86,7 @@ impl Fixture {
             "src/main.rs",
             "fn main() { println!(\"native service\"); }\n",
         );
+        write(&source, "services/demo.php", "script fixture");
         git(&source, &["add", "."]);
         git(&source, &["commit", "--quiet", "-m", "Pinned package"]);
         let commit = git(&source, &["rev-parse", "HEAD"]);
@@ -101,6 +102,7 @@ impl Fixture {
             "services":{
                 "fixture/native": {"package":"fixture","manifest":"Cargo.toml","binary":"fixture-service"},
                 "storage-catalog/mysql": {"package":"fixture","manifest":"Cargo.toml","binary":"fixture-service"},
+                "fixture/script": {"package":"fixture","interpreter":"php","script":"demo.php"},
                 "fixture/package": {"package":"fixture"}
             }
         }).to_string());
@@ -238,6 +240,15 @@ fn provisions_fixtures_and_builds_independent_native_service_files() {
     assert_eq!(services, all);
 
     stdout(&fixture.command(&["--build-services"]).output().unwrap());
+    let script = fixture.host.join("target/external-services/debug/demo.php");
+    let args = services["fixture/script"]["command"].as_array().unwrap();
+    assert_eq!(args.len(), 2);
+    assert_eq!(args[0], "php");
+    let selected = Path::new(args[1].as_str().unwrap());
+    assert!(selected.is_absolute());
+    // Windows may spell the temporary directory using an 8.3 alias.
+    assert_eq!(physical(selected).unwrap(), physical(&script).unwrap());
+    assert_eq!(fs::read(&script).unwrap(), b"script fixture");
     let bin = fixture
         .host
         .join("target/external-services/debug")
@@ -271,6 +282,10 @@ fn rejects_owner_script_execution_and_ambiguous_service_entries() {
     let mut lock: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     for bad in [
         json!({"script":"scripts/probe.mjs"}),
+        json!({"script":"../demo.php","interpreter":"php"}),
+        json!({"script":"demo.php","interpreter":"../php"}),
+        json!({"script":"demo.php","interpreter":"other"}),
+        json!({"script":"demo.exe","interpreter":"php"}),
         json!({"manifest":"Cargo.toml"}),
         json!({"binary":"incomplete"}),
     ] {
@@ -284,5 +299,58 @@ fn rejects_owner_script_execution_and_ambiguous_service_entries() {
             .unwrap()
             .status
             .success());
+    }
+}
+
+#[test]
+fn stages_the_index_and_external_packages_outside_the_checkout() {
+    let fixture = Fixture::new();
+    git(&fixture.host, &["init", "--quiet"]);
+    // checkout-index applies the host's line-ending rules, including core.autocrlf.
+    write(&fixture.host, ".gitattributes", "src/tool.rs text eol=lf\n");
+    write(&fixture.host, "src/tool.rs", "staged\n");
+    git(
+        &fixture.host,
+        &[
+            "add",
+            ".gitattributes",
+            "src/tool.rs",
+            "external-tools.lock.json",
+        ],
+    );
+    write(&fixture.host, "src/tool.rs", "edited\n");
+    write(&fixture.host, "private.txt", "untracked\n");
+    let run = |parent: &Path| {
+        fixture
+            .command(&["--stage"])
+            .env("BB_THREAD_STORAGE", parent)
+            .output()
+            .unwrap()
+    };
+    assert!(!run(&fixture.host).status.success());
+    let root = PathBuf::from(stdout(&run(fixture._root.path())));
+    assert_eq!(
+        root.parent().unwrap(),
+        physical(fixture._root.path()).unwrap()
+    );
+    assert_eq!(fs::read(root.join("src/tool.rs")).unwrap(), b"staged\n");
+    assert!(!root.join("private.txt").exists());
+    assert!(root.join("tests/external/fixture/payload.txt").is_file());
+    assert!(root.join("examples/demo/package.json").is_file());
+    assert!(root.join("adapters/php-laravel/adapter.php").is_file());
+    assert!(!fixture.host.join("tests").exists());
+    assert!(!fixture.host.join("examples").exists());
+    assert!(!fixture.host.join("adapters").exists());
+    #[cfg(unix)]
+    {
+        let parent = fixture._root.path().join(r"folder\with spaces");
+        fs::create_dir(&parent).unwrap();
+        let other = PathBuf::from(stdout(&run(&parent)));
+        assert_eq!(other.parent().unwrap(), physical(&parent).unwrap());
+        assert_eq!(fs::read(other.join("src/tool.rs")).unwrap(), b"staged\n");
+        std::os::unix::fs::symlink("src/tool.rs", fixture.host.join("link")).unwrap();
+        git(&fixture.host, &["add", "link"]);
+        assert!(!run(&parent).status.success());
+        assert_eq!(fs::read_dir(parent).unwrap().count(), 1);
     }
 }

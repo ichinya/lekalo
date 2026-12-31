@@ -152,6 +152,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - &ci-service-php
+        name: Provide PHP for external services
+        if: runner.os != 'macOS'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: none
+      - &ci-service-php-macos
+        name: Provide a relocatable PHP CLI for the isolated service process
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          php_dir=$(mktemp -d "$RUNNER_TEMP/lekalo-php-cli.XXXXXXXX")
+          cd "$php_dir"
+          archive=php-8.3.37-cli-macos-aarch64.tar.gz
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" "https://dl.static-php.dev/v3/php-bin/common/$archive"
+          echo "13eae06507c809ad072f2097779d98197d82bac49afd363782c3597e69af2b64  $archive" | shasum -a 256 --check
+          tar -xzf "$archive" php
+          ./php -n --version
+          echo "$php_dir" >> "$GITHUB_PATH"
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - &ci-setup-7
@@ -179,7 +200,7 @@ jobs:
         timeout-minutes: 1
         run: |
           set -euo pipefail
-          bash .github/ci/bwrap-apparmor.sh load
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- load
       - &ci-setup-11
         name: Verify the Linux namespace backend before adapter probes
         if: runner.os == 'Linux'
@@ -187,8 +208,7 @@ jobs:
       - &ci-setup-35
         name: Provision ripgrep for the Windows search comparison
         if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./.github/ci/install-ripgrep.ps1
+        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-install-ripgrep
       - &ci-setup-36
         name: Provision ripgrep for the macOS search comparison
         if: runner.os == 'macOS'
@@ -396,7 +416,7 @@ jobs:
         timeout-minutes: 1
         run: |
           set -euo pipefail
-          bash .github/ci/bwrap-apparmor.sh remove
+          cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- remove
           test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
           if sudo grep -Eq '^lekalo-ci-bwrap(-child)? ' /sys/kernel/security/apparmor/profiles; then
             exit 1
@@ -419,6 +439,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - *ci-service-php
+      - *ci-service-php-macos
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - *ci-setup-7
@@ -464,6 +486,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - *ci-service-php
+      - *ci-service-php-macos
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - *ci-setup-7
@@ -494,6 +518,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - *ci-service-php
+      - *ci-service-php-macos
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - *ci-setup-7
@@ -512,6 +538,8 @@ jobs:
       - name: Build pinned external services
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - run: cargo build --workspace --locked
+      - name: Prebuild adapters for offline core tests
+        run: cargo build --locked --bins --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --target-dir target/debug/adapter-fixture
       - name: Build the core qualification test executable before its deadline
         run: cargo test -p lekalo-kernel --lib --no-run --locked
       - name: Qualify confined Unix execution and denied host paths
@@ -544,6 +572,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - *ci-service-php
+      - *ci-service-php-macos
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - *ci-setup-7
@@ -562,6 +592,8 @@ jobs:
       - name: Build pinned external services
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services
       - run: cargo build --workspace --locked
+      - name: Prebuild adapters for offline process tests
+        run: cargo build --locked --bins --manifest-path tests/fixtures/target-protocol/fake-adapter/Cargo.toml --target-dir target/debug/adapter-fixture
       - name: Run CLI and Windows process fixtures independently
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-rust-tests -- --lane=process
       - *ci-setup-104
@@ -583,6 +615,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - *ci-service-php
+      - *ci-service-php-macos
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
       - *ci-setup-7

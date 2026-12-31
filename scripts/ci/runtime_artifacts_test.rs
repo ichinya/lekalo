@@ -80,8 +80,10 @@ fn installs_the_exact_set_for_each_platform_and_profile() {
             let fixture = Fixture::new(platform, profile);
             let manifest = fixture.verify().unwrap();
             let files = manifest["files"].as_array().unwrap();
-            let expected =
-                1 + service_binaries().unwrap().len() + if profile == "debug" { 6 } else { 0 };
+            let expected = 1
+                + service_binaries().unwrap().len()
+                + lekalo_ci::service_scripts().unwrap().len()
+                + if profile == "debug" { 6 } else { 0 };
             assert_eq!(files.len(), expected);
             for binary in binaries(&fixture.context).unwrap() {
                 let path = fixture.destination.join(binary.target);
@@ -110,6 +112,22 @@ fn installs_the_exact_set_for_each_platform_and_profile() {
                 .to_string()
                 .contains("existing executable"));
         }
+    }
+}
+
+#[test]
+fn script_arguments_keep_their_filename_and_are_digest_checked_before_install() {
+    for script in lekalo_ci::service_scripts().unwrap() {
+        let fixture = Fixture::new("win32", "release");
+        let path = fixture.artifact.join(&script);
+        assert_eq!(fs::read(&path).unwrap(), script.as_bytes());
+        fs::write(&path, "x".repeat(script.len())).unwrap();
+        assert!(fixture
+            .verify()
+            .unwrap_err()
+            .to_string()
+            .contains("digest mismatch"));
+        fixture.assert_empty_destination();
     }
 }
 

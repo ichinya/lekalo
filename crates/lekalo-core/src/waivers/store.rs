@@ -62,7 +62,21 @@ pub fn read(root: &Path, logical: &str) -> Result<Option<Vec<u8>>, DomainResult>
         .and_then(|f| f.read_file_opt("", logical, input::MAX_BYTES))
         .map_err(|_| failure("waivers-store-read"))
 }
-fn guard(root: &Path) -> Result<File, DomainResult> {
+
+pub(super) struct UpdateGuard {
+    _file: File,
+}
+
+#[cfg(unix)]
+impl Drop for UpdateGuard {
+    fn drop(&mut self) {
+        // A concurrent fork can keep the open file description alive until exec.
+        // End ownership here even if that copy outlives the writer.
+        let _ = rustix::fs::flock(&self._file, rustix::fs::FlockOperation::Unlock);
+    }
+}
+
+fn guard(root: &Path) -> Result<UpdateGuard, DomainResult> {
     let path = safe_path(root, "waivers-update.guard.json")?;
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
@@ -79,10 +93,10 @@ fn guard(root: &Path) -> Result<File, DomainResult> {
         rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive)
             .map_err(|_| failure("waivers-update-in-progress"))?;
     }
-    Ok(file)
+    Ok(UpdateGuard { _file: file })
 }
 #[cfg(test)]
-pub(super) fn test_guard(root: &Path) -> Result<File, DomainResult> {
+pub(super) fn test_guard(root: &Path) -> Result<UpdateGuard, DomainResult> {
     guard(root)
 }
 pub fn plan_id(before: Option<&[u8]>, candidate: &Store) -> String {
@@ -126,4 +140,21 @@ pub fn apply(
         return Err(failure("waivers-recovery-required"));
     }
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn waiver_lock_ends_with_the_writer_even_if_a_child_holds_a_duplicate() {
+    let root = tempfile::tempdir().unwrap();
+    let writer = guard(root.path()).unwrap();
+    // Model a fork before exec without depending on process scheduling.
+    let inherited = writer._file.try_clone().unwrap();
+    assert!(guard(root.path()).is_err());
+    drop(writer);
+
+    let next = guard(root.path()).unwrap();
+    drop(inherited);
+    assert!(guard(root.path()).is_err());
+    drop(next);
+    assert!(guard(root.path()).is_ok());
 }

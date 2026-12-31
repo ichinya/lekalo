@@ -182,6 +182,15 @@ fn archives_contain_the_public_readme_and_exact_executable_bytes() {
         .iter()
         .find(|target| target.platform == platform && target.arch == arch)
         .unwrap();
+    check_archive(target);
+}
+
+#[test]
+fn windows_zip_round_trips_on_every_build_host() {
+    check_archive(target("x86_64-pc-windows-msvc").unwrap());
+}
+
+fn check_archive(target: &Target) {
     let stage = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();
     let extracted = tempfile::tempdir().unwrap();

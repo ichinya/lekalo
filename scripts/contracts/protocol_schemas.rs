@@ -156,6 +156,12 @@ fn run() -> Result<Option<Value>> {
     if args == [managed_fixture::ARG] {
         return managed_fixture::inspect().map(Some);
     }
+    if let [command, target, runtime, mode] = args.as_slice() {
+        if command == "ai-lint-adapter" && matches!(mode.as_str(), "--check" | "--write-goldens") {
+            return ai_lint_gate::adapter::verify(target, runtime, mode == "--write-goldens")
+                .map(Some);
+        }
+    }
     if let [command, family, mode] = args.as_slice() {
         let write = mode == "--write-goldens";
         if write || mode == "--check" {

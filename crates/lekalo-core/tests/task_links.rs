@@ -1952,10 +1952,12 @@ mod native_leg {
         }
         // Spawn the real worker process and terminate it while its
         // transaction is in flight.
+        // libtest names this thread with the full path in the current suite.
+        let worker = std::thread::current();
         let mut child = std::process::Command::new(std::env::current_exe().expect("test binary"))
             .args([
                 "--exact",
-                "native_leg::native_leg_interrupted_transaction_recovers_durable_state",
+                worker.name().expect("native leg test name"),
                 "--ignored",
                 "--nocapture",
             ])
@@ -1971,6 +1973,9 @@ mod native_leg {
             if ready.exists() {
                 reached = true;
                 break;
+            }
+            if let Some(status) = child.try_wait().expect("probe the worker") {
+                panic!("worker exited before opening its transaction: {status}");
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }

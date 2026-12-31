@@ -249,8 +249,8 @@ fn failures_return_the_first_status_without_suppressing_later_groups() {
             let mut reports = Vec::new();
             let code = run_groups(
                 &groups,
-                |args| {
-                    called.push(args.to_vec());
+                |group| {
+                    called.push(group.args.clone());
                     if called.len() == 1 && spawn_error {
                         return Err(io::Error::other("cargo missing"));
                     }

@@ -348,8 +348,8 @@ fn link_custody(project: &mut Project, path: &str) -> Result<&'static str> {
     let original = project.path("lekalo/modules/tasks.real");
     fs::rename(&module, &original)?;
     let junction = Command::new("cmd")
-        .args(["/C", "mklink", "/J"])
-        .arg(&module)
+        .args(["/D", "/C", "mklink", "/J"])
+        .arg(module.components().collect::<std::path::PathBuf>())
         .arg(outside.path())
         .output()?;
     assert!(junction.status.success(), "mklink: {junction:?}");

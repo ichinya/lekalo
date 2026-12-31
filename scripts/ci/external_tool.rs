@@ -238,11 +238,35 @@ fn provision(cache: &Cache, host: &Path) -> Result<()> {
     Ok(())
 }
 
+// A module can expose one executable at its root or multiple commands under cmd/.
+fn go_target(source: &Path, binary: &str) -> Result<PathBuf> {
+    let commands = source.join("cmd");
+    if !commands.try_exists()? {
+        return Ok(PathBuf::from("."));
+    }
+    lekalo_ci::directory(&commands)?;
+    lekalo_ci::directory(&commands.join(binary))?;
+    Ok(Path::new("./cmd").join(binary))
+}
+
 fn build_services(cache: &Cache, host: &Path) -> Result<()> {
     let mut built = BTreeSet::new();
     let build_target = target(host).join("external-service-build");
     let destination = target(host).join("external-services").join("debug");
     for (_, spec) in cache.services() {
+        if let Service::Script {
+            package, script, ..
+        } = spec
+        {
+            if built.insert(script) {
+                let root = cache.source(package)?.join("services");
+                lekalo_ci::directory(&root)?;
+                let bytes = plain(&root.join(script))?;
+                require(!bytes.is_empty(), format!("Empty service script: {script}"))?;
+                install_service(&destination, script, &bytes)?;
+            }
+            continue;
+        }
         let Service::Native {
             package,
             manifest,
@@ -280,7 +304,7 @@ fn build_services(cache: &Cache, host: &Path) -> Result<()> {
                 "-o",
             ])
             .arg(&output)
-            .arg(".")
+            .arg(go_target(&source, binary)?)
             .env("CGO_ENABLED", "0")
             .env("GOWORK", "off")
             .env("GOTOOLCHAIN", "local");
@@ -299,19 +323,24 @@ fn build_services(cache: &Cache, host: &Path) -> Result<()> {
         let status = build.current_dir(&source).status()?;
         require(status.success(), format!("Service build failed: {package}"))?;
         let bytes = plain(&output)?;
-        fs::create_dir_all(&destination)?;
-        let mut copy = tempfile::NamedTempFile::new_in(&destination)?;
-        copy.write_all(&bytes)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            copy.as_file()
-                .set_permissions(fs::Permissions::from_mode(0o755))?;
-        }
-        // Cargo's build output may share an inode. Install an independent copy.
-        copy.persist(destination.join(file))
-            .map_err(|error| error.error)?;
+        install_service(&destination, &file, &bytes)?;
     }
+    Ok(())
+}
+
+fn install_service(destination: &Path, file: &str, bytes: &[u8]) -> Result<()> {
+    fs::create_dir_all(destination)?;
+    let mut copy = tempfile::NamedTempFile::new_in(destination)?;
+    copy.write_all(bytes)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        copy.as_file()
+            .set_permissions(fs::Permissions::from_mode(0o755))?;
+    }
+    // Never hardlink to a checkout or to Cargo's shared build outputs.
+    copy.persist(destination.join(file))
+        .map_err(|error| error.error)?;
     Ok(())
 }
 
@@ -334,10 +363,52 @@ fn service_environment(cache: &Cache, host: &Path, with_packages: bool) -> Resul
     Ok(())
 }
 
+/// Keep foreign sources out of a developer checkout. Use the Git index so
+/// ignored build products and local credentials never enter the snapshot.
+fn stage(host: &Path) -> Result<()> {
+    let parent = env::var_os("BB_THREAD_STORAGE")
+        .filter(|value| !value.is_empty())
+        .map_or_else(env::temp_dir, PathBuf::from);
+    let parent = physical(&parent)?;
+    require(
+        !parent.starts_with(host),
+        "Use a temporary directory outside the host",
+    )?;
+    let scratch = tempfile::Builder::new()
+        .prefix("lekalo-integration-")
+        .tempdir_in(parent)?;
+    let root = scratch.path();
+    let entries =
+        lekalo_ci::fixture_process::git(host, &["ls-files", "--stage", "-z"], "stage inputs")?;
+    require(
+        entries
+            .split(|b| *b == 0)
+            .filter(|e| !e.is_empty())
+            .all(|e| e.starts_with(b"100644 ") || e.starts_with(b"100755 ")),
+        "Only regular files can enter the integration snapshot",
+    )?;
+    let prefix = root.to_str().ok_or("Expected a UTF-8 staging path")?;
+    // On Unix a backslash is a literal part of the scratch directory name.
+    #[cfg(windows)]
+    let prefix = prefix.replace('\\', "/");
+    lekalo_ci::fixture_process::git(
+        host,
+        &["checkout-index", "--all", &format!("--prefix={prefix}/")],
+        "stage checkout",
+    )?;
+    let cache = Cache::from_env(root)?;
+    provision(&cache, root)?;
+    println!("{}", scratch.keep().display());
+    Ok(())
+}
+
 fn run() -> Result<()> {
     let host = physical(&env::current_dir()?)?;
-    let cache = Cache::from_env(&host)?;
     let args: Vec<_> = env::args_os().skip(1).collect();
+    if matches!(args.as_slice(), [arg] if arg == "--stage") {
+        return stage(&host);
+    }
+    let cache = Cache::from_env(&host)?;
     match args.as_slice() {
         [arg] if arg == "--provision" => provision(&cache, &host)?,
         [arg] if arg == "--provision-php" => provision_php(&cache, &host)?,
@@ -347,7 +418,7 @@ fn run() -> Result<()> {
             service_environment(&cache, &host, true)?
         }
         [name] => println!("{}", cache.source(entry_text(name)?)?.display()),
-        _ => return Err("Usage: lekalo-external-tool --provision|--provision-php|--build-services|--service-environment [--with-packages]|<package>".into()),
+        _ => return Err("Usage: lekalo-external-tool --stage|--provision|--provision-php|--build-services|--service-environment [--with-packages]|<package>".into()),
     }
     Ok(())
 }
@@ -356,5 +427,25 @@ fn main() {
     if let Err(error) = run() {
         eprintln!("{error}");
         process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn go_services_select_the_declared_command_in_multi_binary_modules() {
+        let module = tempfile::tempdir().unwrap();
+        let root = module.path();
+        assert_eq!(go_target(root, "single").unwrap(), Path::new("."));
+        for binary in ["first", "second"] {
+            fs::create_dir_all(root.join("cmd").join(binary)).unwrap();
+            assert_eq!(
+                go_target(root, binary).unwrap(),
+                Path::new("./cmd").join(binary)
+            );
+        }
+        assert!(go_target(root, "absent").is_err());
     }
 }

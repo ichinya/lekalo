@@ -1,6 +1,7 @@
 //! Offline wire validation and bounded CLI replay shared by the contract gates.
 pub mod diagnostic_registry;
 pub mod managed_fixture;
+pub mod task_links_revision;
 pub mod unique_json;
 #[path = "../ci/workflow.rs"]
 pub mod workflow;
