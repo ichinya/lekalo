@@ -349,7 +349,7 @@ fn validate_platform_jobs(graph: &Jobs) -> Result<()> {
         let (build, step) = builders[0];
         let go = position(
             job,
-            |step| step.uses.as_deref() == Some("actions/setup-go@v6") && step.condition.is_none(),
+            |step| step.uses.as_deref() == Some("actions/setup-go@v7") && step.condition.is_none(),
             "SQL provider toolchain",
         )?;
         require(

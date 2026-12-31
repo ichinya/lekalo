@@ -104,7 +104,7 @@ jobs:
           shared-key: contracts-rust
       - name: Provision pinned external integration packages
         run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --provision
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.24.x'
           cache: false

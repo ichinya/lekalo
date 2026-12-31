@@ -50,8 +50,8 @@ rejects! {
     ),
     wrong_sql_toolchain => ("go-version: '1.24.x'", "go-version: '1.23.x'"),
     conditional_sql_toolchain => (
-        "      - uses: actions/setup-go@v6\n",
-        "      - uses: actions/setup-go@v6\n        if: false\n",
+        "      - uses: actions/setup-go@v7\n",
+        "      - uses: actions/setup-go@v7\n        if: false\n",
     ),
     missing_external_service_build => (
         "      - name: Build pinned external services\n        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin lekalo-external-tool -- --build-services\n",
