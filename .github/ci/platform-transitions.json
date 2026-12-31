@@ -302,6 +302,10 @@
     ],
     "contracts": [
       {
+        "before": "      - name: Provide PHP for external services\n        uses: shivammathur/setup-php@v2\n        with:\n          php-version: '8.3'\n          tools: none\n",
+        "after": ""
+      },
+      {
         "before": "  contracts:\n    name: Contracts\n    needs: [changes, contracts-rust]\n    if: needs.changes.outputs.contracts == 'true'\n    runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"videos5-lekalo\"]') || 'ubuntu-latest' }}\n    steps:\n      - uses: actions/checkout@v7\n",
         "after": "  contracts:\n    name: Contracts (Node ${{ matrix.node-version }})\n    needs: [changes, contracts-rust]\n    if: needs.changes.outputs.contracts == 'true'\n    runs-on: ${{ vars.LEKALO_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"videos5-lekalo\"]') || 'ubuntu-latest' }}\n    strategy:\n      fail-fast: false\n      matrix:\n        node-version: [18.x, 24.x]\n    steps:\n      - uses: actions/checkout@v7\n"
       },
@@ -446,6 +450,22 @@
     ],
     "runtime-packages": [
       {
+        "before": "cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- remove",
+        "after": "bash ./.github/ci/bwrap-apparmor.sh remove"
+      },
+      {
+        "before": "cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- load",
+        "after": "bash ./.github/ci/bwrap-apparmor.sh load"
+      },
+      {
+        "before": "      - uses: dtolnay/rust-toolchain@stable\n      - uses: actions/download-artifact@v8",
+        "after": "      - name: Check that Python and JavaScript-family sources belong to external packages\n        run: |\n          files=$(git ls-files -- package.json package-lock.json '*.py' '*.pyi' '*.js' '*.jsx' '*.cjs' '*.mjs' '*.ts' '*.tsx' '*.cts' '*.mts')\n          if [[ -n \"$files\" ]]; then\n            printf 'Move language sources to their owning packages.\\n%s\\n' \"$files\" >&2\n            exit 1\n          fi\n      - uses: dtolnay/rust-toolchain@stable\n      - uses: actions/download-artifact@v8"
+      },
+      {
+        "before": "cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-self-runtime",
+        "after": "bash scripts/test-self-runtime.sh"
+      },
+      {
         "before": "          export CARGO_TARGET_DIR=\"$RUNNER_TEMP/runtime-gates\"\n          cargo test --manifest-path scripts/ci/Cargo.toml --locked --test external_tool\n          cargo build --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates\n          unset LEKALO_SERVICES LEKALO_PROJECT\n          export LEKALO_EXTERNAL_TOOL_BIN=\"$CARGO_TARGET_DIR/debug/lekalo-external-tool\"\n          tools=$(mktemp -d)\n          trap 'rm -rf -- \"$tools\"' EXIT\n          for tool in git python3; do\n            ln -s \"$(command -v \"$tool\")\" \"$tools/$tool\"\n          done\n          PATH=\"$tools\" \"$CARGO_TARGET_DIR/debug/foundation-contract-gates\" external-runtime\n          PATH=\"$tools\" \"$CARGO_TARGET_DIR/debug/foundation-contract-gates\" binding-assessment\n          PATH=\"$tools\" \"$CARGO_TARGET_DIR/debug/foundation-contract-gates\" temporal-decisions",
         "after": "          cargo test --manifest-path scripts/ci/Cargo.toml --locked --test external_tool\n          unset LEKALO_SERVICES LEKALO_PROJECT\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- external-runtime\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- binding-assessment\n          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- temporal-decisions"
       },
@@ -520,6 +540,24 @@
       {
         "before": "        run: |\n          node --input-type=module <<'NODE'\n          import {appendFileSync, realpathSync} from 'node:fs';\n          import {tmpdir} from 'node:os';\n          // The native Windows resolver also expands 8.3 names.\n          const root = realpathSync.native(tmpdir());\n          for (const name of ['TEMP', 'TMP', 'TMPDIR']) {\n            appendFileSync(process.env.GITHUB_ENV, `${name}=${root}\\n`);\n          }\n          NODE",
         "after": "        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-platform -- temp-env"
+      }
+    ],
+    "35": [
+      {
+        "before": "        shell: pwsh\n        run: ./.github/ci/install-ripgrep.ps1",
+        "after": "        run: cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-install-ripgrep"
+      }
+    ],
+    "10": [
+      {
+        "before": "bash .github/ci/bwrap-apparmor.sh load",
+        "after": "cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- load"
+      }
+    ],
+    "104": [
+      {
+        "before": "bash .github/ci/bwrap-apparmor.sh remove",
+        "after": "cargo run --manifest-path scripts/ci/Cargo.toml --locked --bin ci-apparmor -- remove"
       }
     ]
   }

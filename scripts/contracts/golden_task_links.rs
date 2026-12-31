@@ -1,8 +1,9 @@
 use crate::{files, golden_publication, logical};
+use lekalo_contract_gates::task_links_revision::revision;
 use lekalo_contract_gates::{
     capture_for, check_status, checkout_binary, sha256, unique_json, Result,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -16,24 +17,6 @@ const PAIR: &str = "impact/provider-change-pair.json";
 const OWNERS: &[&str] = &["transaction-concurrency", "extended-effects"];
 const IR_IDENTITY: &str = "dev.lekalo.ir@0.8.0";
 const VERSION: &str = "0.8.0";
-const REVISION_MEMBERS: &[&str] = &[
-    "schemaVersion",
-    "identity",
-    "projectId",
-    "modelRef",
-    "irRef",
-    "ownerContractPins",
-    "entities",
-    "relations",
-    "uniqueConstraints",
-    "providerContracts",
-    "linkCapabilityRequirements",
-    "fieldPolicies",
-    "actionPolicies",
-    "operationBindings",
-    "deliveryRules",
-    "contributions",
-];
 const OUTBOX_STATES: &[&str] = &[
     "pending",
     "leased",
@@ -54,14 +37,6 @@ fn parse(path: &str, bytes: &[u8]) -> Result<Value> {
 fn canonical_digest(mut value: Value) -> String {
     value.sort_all_objects();
     sha256(value.to_string())
-}
-
-fn revision(document: &Value) -> Option<String> {
-    let owned = REVISION_MEMBERS
-        .iter()
-        .map(|&member| Some((member.to_owned(), document.get(member)?.clone())))
-        .collect::<Option<Map<String, Value>>>()?;
-    Some(canonical_digest(Value::Object(owned)))
 }
 
 fn owned_family(pin: &Value) -> Option<&str> {

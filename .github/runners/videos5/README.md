@@ -59,6 +59,12 @@ unneeded symbols from the artifact copy using the image's binutils, leaving
 Cargo output intact; the manifest hashes the final copy. No running worker or
 Compose configuration needs to be changed for this workflow-local target path.
 
+The image compiles and tests [runner.rs](runner.rs) with the installed Rust
+toolchain. The listener starts through `lekalo-runner start`. The two Linux
+job hooks in the image only forward to `lekalo-runner prepare` and
+`lekalo-runner cleanup`. A new image takes effect when the pool is rebuilt
+and recreated during maintenance.
+
 The pre-job hook restores the image's PHP CLI configuration before every job,
 so Mago's extension disabling cannot leak into later contract/pilot jobs.
 It is installed in the image, outside the checkout. It rejects

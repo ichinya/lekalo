@@ -489,7 +489,10 @@ fn waivers_atomic_write_refuses_changed_source_and_other_homes() {
             .unwrap(),
         canonical(&s)
     );
-    assert!(store::apply(dir.path(), "lekalo.waivers.json", None, &s, &plan).is_err());
+    assert_eq!(
+        store::apply(dir.path(), "lekalo.waivers.json", None, &s, &plan),
+        Err(failure("waivers-source-changed"))
+    );
     for home in [
         "package.json",
         "../outside.json",

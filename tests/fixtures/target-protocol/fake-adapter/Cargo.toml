@@ -39,6 +39,10 @@ name = "security-adapter"
 path = "security.rs"
 
 [[bin]]
+name = "native-gate"
+path = "native-gate.rs"
+
+[[bin]]
 name = "native-verifier"
 path = "verifier.rs"
 

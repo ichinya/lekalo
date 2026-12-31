@@ -111,9 +111,9 @@ fn link(target: &Path, path: &Path) -> io::Result<()> {
 #[cfg(windows)]
 fn link(target: &Path, path: &Path) -> io::Result<()> {
     let output = std::process::Command::new("cmd")
-        .args(["/C", "mklink", "/J"])
-        .arg(path)
-        .arg(target)
+        .args(["/D", "/C", "mklink", "/J"])
+        .arg(path.components().collect::<std::path::PathBuf>())
+        .arg(target.components().collect::<std::path::PathBuf>())
         .output()?;
     assert!(output.status.success(), "mklink: {output:?}");
     Ok(())

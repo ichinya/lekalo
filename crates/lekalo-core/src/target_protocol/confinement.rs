@@ -922,6 +922,16 @@ impl Sandbox {
                 return Err(refusal("evidence-producer"));
             }
         }
+        if filename.eq_ignore_ascii_case("lekalo-cpython")
+            || filename.eq_ignore_ascii_case("lekalo-cpython.exe")
+        {
+            let entry = args
+                .first()
+                .map(Path::new)
+                .filter(|entry| entry.parent() == Some(self.runtime.as_path()) && entry.is_file())
+                .ok_or_else(|| refusal("sandbox-runtime"))?;
+            stage_cpython(&program, entry, &self.runtime)?;
+        }
         let pre_args = interpreter_pre_args(&destination);
         if !pre_args.is_empty() {
             args.splice(0..0, pre_args.iter().map(|arg| (*arg).to_owned()));
@@ -1279,6 +1289,75 @@ fn checked_destination(
     Ok(current)
 }
 
+// An explicit portable interpreter can be relocated without exposing the
+// host installation. The script (pinned as the entry) binds every companion.
+// Neither input documents nor project paths can supply file names.
+fn stage_cpython(program: &Path, entry: &Path, runtime: &Path) -> Result<(), TargetFailure> {
+    use std::io::{BufRead, Read, Write};
+    const HEADER: &str = "# lekalo-cpython/1 ";
+    const ASSETS: &[&str] = &[
+        "python313.zip",
+        "python313.dll",
+        "vcruntime140.dll",
+        "vcruntime140_1.dll",
+        "unicodedata.pyd",
+        "_hashlib.pyd",
+        "libcrypto-3.dll",
+        "Python",
+        "_sha2.so",
+        "_md5.so",
+        "_sha1.so",
+        "_sha3.so",
+        "_blake2.so",
+        "unicodedata.so",
+        "math.so",
+        "_struct.so",
+        "binascii.so",
+        "_opcode.so",
+    ];
+    let invalid = || refusal("sandbox-runtime");
+    let file = std::fs::File::open(entry).map_err(|_| invalid())?;
+    let mut line = Vec::new();
+    std::io::BufReader::new(file.take(4096))
+        .read_until(b'\n', &mut line)
+        .map_err(|_| invalid())?;
+    let header = std::str::from_utf8(&line)
+        .map_err(|_| invalid())?
+        .strip_prefix(HEADER)
+        .and_then(|s| s.strip_suffix('\n'))
+        .ok_or_else(invalid)?;
+    let assets: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(header).map_err(|_| invalid())?;
+    if !assets.contains_key("python313.zip") || assets.keys().any(|k| !ASSETS.contains(&k.as_str()))
+    {
+        return Err(invalid());
+    }
+    let source = Fs::open(program.parent().ok_or_else(invalid)?).map_err(|_| invalid())?;
+    let install = |name: &str, data: &[u8]| {
+        std::fs::File::create_new(runtime.join(name))
+            .and_then(|mut output| output.write_all(data))
+            .map_err(|_| invalid())
+    };
+    let mut remaining = 128 * 1024 * 1024;
+    for (name, expected) in assets {
+        let bytes = source
+            .read_file_opt("", &name, remaining.min(64 * 1024 * 1024))
+            .map_err(|_| invalid())?
+            .ok_or_else(invalid)?;
+        if plan::sha256_hex(&bytes) != expected {
+            return Err(invalid());
+        }
+        remaining -= bytes.len();
+        install(&name, &bytes)?;
+    }
+    // A fixed ._pth avoids site initialization, registry and environment paths.
+    install("lekalo-cpython._pth", b"python313.zip\n.\n")?;
+    if cfg!(windows) {
+        install("python313._pth", b"python313.zip\n.\n")?;
+    }
+    Ok(())
+}
+
 fn bounded_launch_digest(path: &Path) -> Option<String> {
     use sha2::{Digest, Sha256};
     use std::io::Read;
@@ -1336,6 +1415,11 @@ struct InterpreterRuntimeSpec {
 }
 
 const INTERPRETER_RUNTIME_SPECS: &[InterpreterRuntimeSpec] = &[
+    InterpreterRuntimeSpec {
+        stem: "lekalo-cpython",
+        pre_args: &["-I", "-S", "-B"],
+        windows_assets: &[],
+    },
     // Node otherwise walks every host ancestor of an absolute main script with
     // lstat; preserving symlinks avoids granting access to C:\ or user-home ancestors.
     InterpreterRuntimeSpec {
@@ -1386,6 +1470,42 @@ fn runtime_assets(program: &Path) -> &'static [&'static str] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portable_python_requires_the_pinned_library_and_only_known_assets() {
+        let source = tempfile::tempdir().unwrap();
+        let program = source.path().join("lekalo-cpython");
+        let entry = source.path().join("entry.py");
+        let library = source.path().join("python313.zip");
+        std::fs::write(&library, b"library").unwrap();
+        let digest = super::plan::sha256_hex(b"library");
+        let run = |key: &str| {
+            let runtime = tempfile::tempdir().unwrap();
+            let header = serde_json::json!({"python313.zip": &digest, (key): &digest});
+            std::fs::write(&entry, format!("# lekalo-cpython/1 {header}\npass\n")).unwrap();
+            super::stage_cpython(&program, &entry, runtime.path()).map(|()| runtime)
+        };
+        let staged = run("python313.zip").unwrap();
+        assert_eq!(
+            std::fs::read(staged.path().join("python313.zip")).unwrap(),
+            b"library"
+        );
+        let opcode = source.path().join("_opcode.so");
+        std::fs::write(&opcode, b"library").unwrap();
+        let staged = run("_opcode.so").unwrap();
+        assert_eq!(
+            std::fs::read(staged.path().join("_opcode.so")).unwrap(),
+            b"library"
+        );
+        std::fs::write(&opcode, b"changed").unwrap();
+        assert!(run("_opcode.so").is_err());
+        std::fs::write(source.path().join("unexpected.so"), b"library").unwrap();
+        assert!(run("unexpected.so").is_err());
+        assert!(run("../library").is_err());
+        assert!(run("sitecustomize.py").is_err());
+        std::fs::write(&library, b"changed").unwrap();
+        assert!(run("python313.zip").is_err());
+    }
 
     #[test]
     fn an_already_staged_program_is_not_copied_over_itself() {

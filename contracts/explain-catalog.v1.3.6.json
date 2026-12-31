@@ -28594,8 +28594,8 @@
       ],
       "examples": [
         {
-          "after": "node scripts/generate-adapter-sdk.mjs --write\nnode scripts/test-adapter-sdk-contracts.mjs",
-          "before": "node scripts/generate-adapter-sdk.mjs --write   # then edit by hand"
+          "after": "# From the lekalo-adapter-sdk checkout\ncargo run --locked --manifest-path scripts/Cargo.toml -- generate --write --language all\ncargo run --locked --manifest-path scripts/Cargo.toml -- contracts",
+          "before": "Edit a generated protocol module by hand and leave its digest unchanged."
         }
       ],
       "executableRecipeId": null,
@@ -28651,8 +28651,8 @@
       ],
       "examples": [
         {
-          "after": "node scripts/generate-adapter-sdk.mjs --write\nnode scripts/test-adapter-sdk-contracts.mjs",
-          "before": "node scripts/generate-adapter-sdk.mjs --write   # then edit by hand"
+          "after": "# From the lekalo-adapter-sdk checkout\ncargo run --locked --manifest-path scripts/Cargo.toml -- generate --write --language all\ncargo run --locked --manifest-path scripts/Cargo.toml -- contracts",
+          "before": "Edit a generated protocol module by hand and leave its digest unchanged."
         }
       ],
       "executableRecipeId": null,
@@ -28708,8 +28708,8 @@
       ],
       "examples": [
         {
-          "after": "node scripts/generate-adapter-sdk.mjs --write\nnode scripts/test-adapter-sdk-contracts.mjs",
-          "before": "node scripts/generate-adapter-sdk.mjs --write   # then edit by hand"
+          "after": "# From the lekalo-adapter-sdk checkout\ncargo run --locked --manifest-path scripts/Cargo.toml -- generate --write --language all\ncargo run --locked --manifest-path scripts/Cargo.toml -- contracts",
+          "before": "Edit a generated protocol module by hand and leave its digest unchanged."
         }
       ],
       "executableRecipeId": null,
@@ -28765,8 +28765,8 @@
       ],
       "examples": [
         {
-          "after": "node scripts/generate-adapter-sdk.mjs --write\nnode scripts/test-adapter-sdk-contracts.mjs",
-          "before": "node scripts/generate-adapter-sdk.mjs --write   # then edit by hand"
+          "after": "# From the lekalo-adapter-sdk checkout\ncargo run --locked --manifest-path scripts/Cargo.toml -- generate --write --language all\ncargo run --locked --manifest-path scripts/Cargo.toml -- contracts",
+          "before": "Edit a generated protocol module by hand and leave its digest unchanged."
         }
       ],
       "executableRecipeId": null,
@@ -28822,8 +28822,8 @@
       ],
       "examples": [
         {
-          "after": "node scripts/generate-adapter-sdk.mjs --write\nnode scripts/test-adapter-sdk-contracts.mjs",
-          "before": "node scripts/generate-adapter-sdk.mjs --write   # then edit by hand"
+          "after": "# From the lekalo-adapter-sdk checkout\ncargo run --locked --manifest-path scripts/Cargo.toml -- generate --write --language all\ncargo run --locked --manifest-path scripts/Cargo.toml -- contracts",
+          "before": "Edit a generated protocol module by hand and leave its digest unchanged."
         }
       ],
       "executableRecipeId": null,
@@ -28879,8 +28879,8 @@
       ],
       "examples": [
         {
-          "after": "node scripts/generate-adapter-sdk.mjs --write\nnode scripts/test-adapter-sdk-contracts.mjs",
-          "before": "node scripts/generate-adapter-sdk.mjs --write   # then edit by hand"
+          "after": "# From the lekalo-adapter-sdk checkout\ncargo run --locked --manifest-path scripts/Cargo.toml -- generate --write --language all\ncargo run --locked --manifest-path scripts/Cargo.toml -- contracts",
+          "before": "Edit a generated protocol module by hand and leave its digest unchanged."
         }
       ],
       "executableRecipeId": null,
@@ -28936,8 +28936,8 @@
       ],
       "examples": [
         {
-          "after": "node scripts/generate-adapter-sdk.mjs --write\nnode scripts/test-adapter-sdk-contracts.mjs",
-          "before": "node scripts/generate-adapter-sdk.mjs --write   # then edit by hand"
+          "after": "# From the lekalo-adapter-sdk checkout\ncargo run --locked --manifest-path scripts/Cargo.toml -- generate --write --language all\ncargo run --locked --manifest-path scripts/Cargo.toml -- contracts",
+          "before": "Edit a generated protocol module by hand and leave its digest unchanged."
         }
       ],
       "executableRecipeId": null,
@@ -28993,8 +28993,8 @@
       ],
       "examples": [
         {
-          "after": "node scripts/generate-adapter-sdk.mjs --write\nnode scripts/test-adapter-sdk-contracts.mjs",
-          "before": "node scripts/generate-adapter-sdk.mjs --write   # then edit by hand"
+          "after": "# From the lekalo-adapter-sdk checkout\ncargo run --locked --manifest-path scripts/Cargo.toml -- generate --write --language all\ncargo run --locked --manifest-path scripts/Cargo.toml -- contracts",
+          "before": "Edit a generated protocol module by hand and leave its digest unchanged."
         }
       ],
       "executableRecipeId": null,

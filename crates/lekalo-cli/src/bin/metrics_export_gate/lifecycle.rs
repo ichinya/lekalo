@@ -1,7 +1,7 @@
 use super::live::{authorize, observation, trial};
 use super::*;
 use lekalo_core::privacy::TrustedContext;
-use rusqlite::{Connection, params};
+use rusqlite::{params, Connection};
 
 struct Population {
     scope: String,
@@ -57,9 +57,9 @@ fn link_directory(target: &Path, link: &Path) -> Result<()> {
 #[cfg(windows)]
 fn link_directory(target: &Path, link: &Path) -> Result<()> {
     let output = Command::new("cmd.exe")
-        .args(["/C", "mklink", "/J"])
-        .arg(link)
-        .arg(target)
+        .args(["/D", "/C", "mklink", "/J"])
+        .arg(link.components().collect::<std::path::PathBuf>())
+        .arg(target.components().collect::<std::path::PathBuf>())
         .output()?;
     if !output.status.success() {
         return Err(format!(
@@ -472,23 +472,19 @@ pub(super) fn verify(suite: &Suite) -> Result<()> {
         outages.data["cohorts"][1]["outcomes"]["value"]["infrastructure"],
         5
     );
-    assert!(
-        outages.data["cohorts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|cohort| cohort["verifiedSuccess"]["state"] == "unknown")
-    );
+    assert!(outages.data["cohorts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|cohort| cohort["verifiedSuccess"]["state"] == "unknown"));
     let native = population(suite, &mut next, "aliases", 5, |row, _, _| {
         row["provenance"]["profile"]["id"] =
             json!({"state":"known","value":"private_native_symbol"});
     })?;
-    assert!(
-        !native.preview["payload"]
-            .as_str()
-            .unwrap()
-            .contains("private_native_symbol")
-    );
+    assert!(!native.preview["payload"]
+        .as_str()
+        .unwrap()
+        .contains("private_native_symbol"));
     suite.metrics(&neutral.path, &uncertain.scope, &["--dry-run"], 3)?;
     suite.write("loose.json", &suite.observation)?;
     suite.metrics("loose.json", &neutral.scope, &["--dry-run"], 1)?;

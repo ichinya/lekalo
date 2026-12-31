@@ -94,8 +94,10 @@ fn prepare(
     require(!bytes.is_empty(), "Contracts CLI is empty")?;
     let checker = plain(&binary.with_file_name(PRIVACY_CHECKER))?;
     require(!checker.is_empty(), "Contracts privacy checker is empty")?;
-    let service_files = service_binaries()?
-        .into_iter()
+    let native = service_binaries()?;
+    let service_files = native
+        .union(&lekalo_ci::service_scripts()?)
+        .cloned()
         .map(|name| {
             let bytes = plain(&services.join(&name))?;
             require(!bytes.is_empty(), format!("Empty service: {name}"))?;
@@ -112,7 +114,11 @@ fn prepare(
     let services = service_files
         .into_iter()
         .map(|(name, bytes)| {
-            let record = copy_artifact(&bytes, &service_dir.join(&name), strip)?;
+            let record = copy_artifact(
+                &bytes,
+                &service_dir.join(&name),
+                strip && native.contains(&name),
+            )?;
             Ok((name, record))
         })
         .collect::<Result<_>>()?;
@@ -162,7 +168,10 @@ fn verify(artifact: &Path, source_sha: &str, platform: &str, arch: &str) -> Resu
         "Contracts privacy checker digest or size mismatch",
     )?;
     require(
-        manifest.services.keys().eq(service_binaries()?.iter()),
+        manifest
+            .services
+            .keys()
+            .eq(service_binaries()?.union(&lekalo_ci::service_scripts()?)),
         "Contracts service manifest mismatch",
     )?;
     let mut executables = vec![binary, checker];
