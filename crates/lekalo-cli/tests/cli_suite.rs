@@ -26,6 +26,8 @@ mod compatibility;
 mod context;
 #[path = "context_budget.rs"]
 mod context_budget;
+#[path = "contract_package.rs"]
+mod contract_package;
 #[path = "contracted.rs"]
 mod contracted;
 #[path = "diagnostics.rs"]
@@ -121,6 +123,7 @@ fn all_cli_integration_test_files_are_registered() {
         "cli_suite.rs",
         "client_sdk.rs",
         "compatibility.rs",
+        "contract_package.rs",
         "context.rs",
         "context_budget.rs",
         "contracted.rs",
