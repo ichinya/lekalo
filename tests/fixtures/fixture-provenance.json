@@ -112,6 +112,10 @@
       "origin": "synthetic"
     },
     {
+      "family": "contract-package",
+      "origin": "synthetic"
+    },
+    {
       "family": "contracted",
       "origin": "synthetic"
     },

@@ -3142,7 +3142,7 @@
       "kind": "command",
       "command": "workspace",
       "usage": "lekalo workspace [OPTIONS] <COMMAND>",
-      "helpDigest": "sha256:cde5b0aa42986f2d5effda832d691c1576e931e3b27971fc1eac6a7e7bbe848c",
+      "helpDigest": "sha256:87b24902210728eafa3a8e66806df28845b16d789a006d4a87e8ac2436c3c9cb",
       "summary": "Check independent Lekalo projects and their public contract pins",
       "leaf": false,
       "owner": "docs/external-runtimes.md",
@@ -3164,8 +3164,41 @@
       "kind": "command",
       "command": "workspace export",
       "usage": "lekalo workspace export [OPTIONS] <NAME>",
-      "helpDigest": "sha256:f284972c98186908c23defd5dbc194231680f4e3196f8c3e165aa629d047be84",
-      "summary": "Print a declared contract for review and installation by a consumer",
+      "helpDigest": "sha256:ef08b61a292fa37f3499c6836eae5a2270cae0f6f9d0b152d87274a7e30d81fb",
+      "summary": "Print a declared contract for review and installation by a consumer. A `contract` export also writes its package to `--out` when given",
+      "leaf": true,
+      "owner": "docs/external-runtimes.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:workspace package",
+      "kind": "command",
+      "command": "workspace package",
+      "usage": "lekalo workspace package [OPTIONS] <COMMAND>",
+      "helpDigest": "sha256:f53fc0e726dd081f773ed31751ba2dc27088ca836f4d97a669e3c36cd53088a2",
+      "summary": "Build or verify a portable contract package without a workspace",
+      "leaf": false,
+      "owner": "docs/external-runtimes.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:workspace package build",
+      "kind": "command",
+      "command": "workspace package build",
+      "usage": "lekalo workspace package build [OPTIONS] --id <ID> --version <VERSION> --publisher <PUBLISHER> <DOCUMENT>",
+      "helpDigest": "sha256:b28275c310a2e7deb7934a2cf26e188603ceea77dc85e8453326b0bc3ded0bb0",
+      "summary": "Build a package from one OpenAPI YAML or JSON document; the document's directory is the package root",
+      "leaf": true,
+      "owner": "docs/external-runtimes.md",
+      "status": "implemented"
+    },
+    {
+      "id": "cli:workspace package verify",
+      "kind": "command",
+      "command": "workspace package verify",
+      "usage": "lekalo workspace package verify [OPTIONS] <PACKAGE>",
+      "helpDigest": "sha256:c44b02018778cbcb077345e02aabd4b46e1436a17dffae5500461f6530ab9fb3",
+      "summary": "Verify a package directory offline: manifest, every file, and that the entry document opens",
       "leaf": true,
       "owner": "docs/external-runtimes.md",
       "status": "implemented"
@@ -3758,6 +3791,15 @@
       "source": "contracts/context-result.schema.v0.8.0.json",
       "sourceDigest": "sha256:e2f0fcd30e565c9df5c91b7b8dec12bdb4e3c4b8385254b2dd3665363776db51",
       "owner": "docs/provider-contract.md",
+      "status": "implemented",
+      "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
+    },
+    {
+      "id": "contract:contracts/contract-package.schema.v1.3.9.json",
+      "kind": "contract",
+      "source": "contracts/contract-package.schema.v1.3.9.json",
+      "sourceDigest": "sha256:ff15af05b6c5084a50dffbae2d5fc96455688468d8c035267ff2a13bfb966ae3",
+      "owner": "docs/contract-package.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"
     },
@@ -6042,7 +6084,7 @@
       "id": "contract:contracts/workspace.schema.v1.json",
       "kind": "contract",
       "source": "contracts/workspace.schema.v1.json",
-      "sourceDigest": "sha256:78e3928a0c8ace249fc47613ade660f1a8de97bad1fb73d5d4f03a73780f2b6c",
+      "sourceDigest": "sha256:8a90ccc03a988a75bd5e83308f534bb2625a545f92a5c19f80193796669418b8",
       "owner": "docs/external-runtimes.md",
       "status": "implemented",
       "selection": "exact producer or accepted manifest reference; file presence is not current-version admission"

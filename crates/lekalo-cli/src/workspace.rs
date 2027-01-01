@@ -2,7 +2,7 @@
 //! only the parent has access to both the accepted and the candidate contract.
 use clap::Subcommand;
 use lekalo_core::{
-    module_api, project_fs,
+    contract_package, module_api, project_fs,
     result::{DomainResult, Status},
     runtime,
 };
@@ -27,10 +27,52 @@ pub enum Command {
         strict: bool,
     },
     /// Print a declared contract for review and installation by a consumer.
+    /// A `contract` export also writes its package to `--out` when given.
     Export {
         name: String,
         #[arg(long, default_value = ".")]
         project: String,
+        /// Directory receiving a `contract` package; it must not exist or be empty.
+        #[arg(long)]
+        out: Option<String>,
+    },
+    /// Build or verify a portable contract package without a workspace.
+    #[command(subcommand)]
+    Package(PackageCommands),
+}
+
+#[derive(Debug, Subcommand)]
+pub enum PackageCommands {
+    /// Build a package from one OpenAPI YAML or JSON document; the document's directory is the package root.
+    Build {
+        /// The entry document.
+        document: String,
+        /// The contract identifier.
+        #[arg(long)]
+        id: String,
+        /// The publication version (SemVer).
+        #[arg(long)]
+        version: String,
+        /// The publisher identifier.
+        #[arg(long)]
+        publisher: String,
+        /// The license identifier.
+        #[arg(long)]
+        license_spdx: Option<String>,
+        /// The license text, relative to the package root; packaged when given.
+        #[arg(long)]
+        license_file: Option<String>,
+        /// Directory receiving the package; it must not exist or be empty. Without it nothing is written.
+        #[arg(long)]
+        out: Option<String>,
+    },
+    /// Verify a package directory offline: manifest, every file, and that the entry document opens.
+    Verify {
+        /// The package directory.
+        package: String,
+        /// The expected package digest.
+        #[arg(long)]
+        digest: Option<String>,
     },
 }
 
@@ -57,6 +99,23 @@ enum Export {
     },
     #[serde(rename = "module-api")]
     Module { api: String, module: String },
+    /// A portable contract package; the contract id is the export name.
+    #[serde(rename = "contract")]
+    Contract {
+        document: String,
+        version: String,
+        publisher: String,
+        #[serde(default)]
+        license: Option<ContractLicense>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContractLicense {
+    spdx: String,
+    #[serde(default)]
+    file: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -107,6 +166,23 @@ fn manifest(root: &Path) -> Result<Option<Manifest>> {
             } => [component, package, rule].iter().all(|s| config::token(s)),
             Export::Module { api, module } => {
                 project_fs::path_violation(api).is_none() && config::token(module)
+            }
+            Export::Contract {
+                document,
+                version,
+                publisher,
+                license,
+            } => {
+                project_fs::path_violation(document).is_none()
+                    && contract_package::is_version(version)
+                    && contract_package::is_identifier(publisher)
+                    && license.as_ref().is_none_or(|license| {
+                        contract_package::is_spdx(&license.spdx)
+                            && license
+                                .file
+                                .as_deref()
+                                .is_none_or(|file| project_fs::path_violation(file).is_none())
+                    })
             }
         };
         if !valid {
@@ -248,6 +324,16 @@ fn publish(root: &Path, selector: &str, spec: &Export, name: &str) -> Result<Bun
             let digest = bundle.digest.clone();
             ("module-api", json!(bundle), digest)
         }
+        spec @ Export::Contract { .. } => {
+            // The package is built in memory; nothing is written here.
+            let package =
+                publish_contract(root, spec, name).map_err(|problem| error(problem.detail()))?;
+            (
+                "contract",
+                package.manifest_value(),
+                package.digest().to_owned(),
+            )
+        }
     };
     Ok(Bundle {
         schema: PUBLIC.into(),
@@ -257,6 +343,43 @@ fn publish(root: &Path, selector: &str, spec: &Export, name: &str) -> Result<Bun
         contract: body,
         digest,
     })
+}
+
+/// Build one declared `contract` export in memory. The package root is
+/// the document's directory, so `license.file` is relative to it.
+fn publish_contract(
+    root: &Path,
+    spec: &Export,
+    name: &str,
+) -> std::result::Result<contract_package::Package, contract_package::Problem> {
+    let Export::Contract {
+        document,
+        version,
+        publisher,
+        license,
+    } = spec
+    else {
+        unreachable!("contract export expected");
+    };
+    let (directory, entry) = split_document(document);
+    contract_package::build(&contract_package::Input {
+        root: &root.join(directory),
+        entry,
+        publisher,
+        contract_id: name,
+        version,
+        license: license
+            .as_ref()
+            .map(|license| contract_package::LicenseRequest {
+                spdx: &license.spdx,
+                file: license.file.as_deref(),
+            }),
+    })
+}
+
+/// Split one document path into its directory and file name.
+fn split_document(document: &str) -> (&str, &str) {
+    document.rsplit_once('/').unwrap_or(("", document))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -306,6 +429,12 @@ fn accepted(root: &Path, spec: &Import) -> Result<Bundle> {
             }
             runtime::digest(&bytes)
         }
+        // The bundle carries the manifest; its digest is the package digest.
+        "contract" => {
+            contract_package::verify_manifest(&b.contract)
+                .map_err(|_| error("workspace-bundle-invalid"))?
+                .package_digest
+        }
         _ => return Err(error("workspace-bundle-invalid")),
     };
     if digest != b.digest {
@@ -347,17 +476,120 @@ pub fn run(command: Command, no_cache: bool) -> DomainResult {
             }
             validate(&Some(project), &None, strict, no_cache, None, None)
         }
-        Command::Export { project, name } => {
+        Command::Export { project, name, out } => {
             let root = Path::new(&project);
-            let result = manifest(root).and_then(|m| {
-                let m = m.ok_or_else(|| error("workspace-manifest-required"))?;
-                let spec = m
-                    .exports
-                    .get(&name)
-                    .ok_or_else(|| error("workspace-export-unknown"))?;
-                publish(root, &project, spec, &name).map(|bundle| json!(bundle))
+            let declared = match manifest(root) {
+                Ok(Some(declared)) => declared,
+                Ok(None) => return fail("workspace-manifest-required"),
+                Err(e) => return fail(&e.detail),
+            };
+            let Some(spec) = declared.exports.get(&name) else {
+                return fail("workspace-export-unknown");
+            };
+            if let spec @ Export::Contract { .. } = spec {
+                // A document problem keeps its own diagnostic channel, so
+                // the package refusal is projected directly.
+                let built = publish_contract(root, spec, &name).and_then(|package| match &out {
+                    Some(out) => package.write_to(Path::new(out)).map(|()| package),
+                    None => Ok(package),
+                });
+                return match built {
+                    Ok(package) => receipt(
+                        json!({
+                            "schema": PUBLIC,
+                            "status": "valid",
+                            "name": name,
+                            "kind": "contract",
+                            "contract": package.manifest_value(),
+                            "digest": package.digest(),
+                        }),
+                        "runtime valid",
+                    ),
+                    Err(problem) => problem.to_result(),
+                };
+            }
+            if out.is_some() {
+                return fail("workspace-export-output-unsupported");
+            }
+            runtime::outcome(publish(root, &project, spec, &name).map(|bundle| json!(bundle)))
+        }
+        Command::Package(command) => run_package(command),
+    }
+}
+
+/// One valid workspace receipt on stdout.
+fn receipt(report: Value, human: &str) -> DomainResult {
+    DomainResult::receipt(serde_json::to_string_pretty(&report).unwrap(), human.into())
+}
+
+/// `lekalo workspace package build|verify`: the standalone surface of
+/// the portable contract package, with no workspace manifest involved.
+fn run_package(command: PackageCommands) -> DomainResult {
+    match command {
+        PackageCommands::Build {
+            document,
+            id,
+            version,
+            publisher,
+            license_spdx,
+            license_file,
+            out,
+        } => {
+            let (directory, entry) = split_document(&document);
+            let license = match (&license_spdx, &license_file) {
+                (Some(spdx), file) => Some(contract_package::LicenseRequest {
+                    spdx,
+                    file: file.as_deref(),
+                }),
+                (None, None) => None,
+                (None, Some(_)) => return fail("workspace-package-license-spdx"),
+            };
+            let built = contract_package::build(&contract_package::Input {
+                root: if directory.is_empty() {
+                    Path::new(".")
+                } else {
+                    Path::new(directory)
+                },
+                entry,
+                publisher: &publisher,
+                contract_id: &id,
+                version: &version,
+                license,
+            })
+            .and_then(|package| match &out {
+                Some(out) => package.write_to(Path::new(out)).map(|()| package),
+                None => Ok(package),
             });
-            runtime::outcome(result)
+            match built {
+                Ok(package) => receipt(
+                    json!({
+                        "schema": PUBLIC,
+                        "status": "valid",
+                        "name": id,
+                        "kind": "contract",
+                        "contract": package.manifest_value(),
+                        "digest": package.digest(),
+                    }),
+                    "contract package built",
+                ),
+                Err(problem) => problem.to_result(),
+            }
+        }
+        PackageCommands::Verify { package, digest } => {
+            let report = match contract_package::verify(Path::new(&package)) {
+                Ok(report) => report,
+                Err(problem) => return problem.to_result(),
+            };
+            let actual = report["manifest"]["packageDigest"]
+                .as_str()
+                .unwrap_or_default();
+            if digest.as_deref().is_some_and(|expected| expected != actual) {
+                return fail("workspace-package-digest-mismatch");
+            }
+            receipt(
+                json!({"status": "valid", "contractPackage": report}),
+                "contract package valid",
+            )
         }
     }
 }
@@ -702,7 +934,7 @@ fn inspect_import(
                     ("changed", "kind-changed".into())
                 }
                 Some((_, Export::Fact { .. })) => ("not-checked", "runtime-export".into()),
-                Some((member, spec @ Export::Module { .. })) => {
+                Some((member, spec @ (Export::Module { .. } | Export::Contract { .. }))) => {
                     match publish(&member.path, &member.selector, spec, &import.export) {
                         Ok(candidate)
                             if pinned.kind == candidate.kind

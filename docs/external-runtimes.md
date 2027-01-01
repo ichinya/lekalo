@@ -398,6 +398,25 @@ When a pinned export changes, the parent appends the public API comparator's
 Runtime fact changes have compatibility `unknown`. Even a compatible change
 requires the consumer to review and accept the candidate digest.
 
+For a service interface, declare an export with `kind: contract`: `document`
+names the OpenAPI YAML or JSON (project-relative), `version` is the
+publication version (SemVer), `publisher` the publisher identifier, and
+`license` optionally its `spdx` identifier plus a packaged `file` relative to
+the document's directory. The export name is the contract identifier. The
+document's directory becomes the root of a portable
+[contract package](contract-package.md): the entry document, every local
+`$ref` dependency, and the license text. `lekalo workspace export <name>
+--out <dir>` writes the package and prints the bundle whose `digest` is the
+package digest — the same digest from any checkout on any platform, so the
+pin procedure above applies unchanged. The other kinds stay stdout-only and
+refuse `--out`. Without a workspace, `lekalo workspace package build
+<document> --id <id> --version <semver> --publisher <id> [--out <dir>]`
+builds the same package from one document, and `lekalo workspace package
+verify <dir> [--digest sha256:<hex>]` verifies one offline: the manifest,
+every listed file, and that the entry document still opens. A pinned
+contract that changed has compatibility `unknown` until the comparison
+modes of #371 land.
+
 The PHP target-protocol adapter retains its scan/generate/verify interface in
 the external packages. Other language providers are at different stages of
 migration. Discovery, requirements and external trace mappings use selected

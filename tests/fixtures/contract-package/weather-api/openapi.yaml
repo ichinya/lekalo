@@ -1,0 +1,56 @@
+# Synthetic example package: example/weather-api@1.2.0 (issue #365).
+openapi: 3.1.0
+info:
+  title: Weather API
+  version: 2.3.1
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: https://api.example.com/v2
+paths:
+  /weather:
+    get:
+      operationId: weatherCurrent
+      summary: Current weather for a location
+      parameters:
+        - name: unit
+          in: query
+          schema: {$ref: 'schemas/order.yaml#Unit'}
+      responses:
+        '200':
+          description: The current report
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WeatherReport'}
+        '404':
+          description: Unknown location
+  /orders:
+    post:
+      operationId: ordersCreate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: 'schemas/order.yaml#Order'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: 'schemas/order.yaml#Order'}
+components:
+  schemas:
+    Location:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude: {type: number, minimum: -90, maximum: 90}
+        longitude: {type: number, minimum: -180, maximum: 180}
+    WeatherReport:
+      type: object
+      required: [location, unit, temperature]
+      properties:
+        location: {$ref: '#/components/schemas/Location'}
+        unit: {$ref: 'schemas/order.yaml#Unit'}
+        temperature: {type: number}

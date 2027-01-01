@@ -615,6 +615,7 @@ dependencies = [
  "lekalo-kernel",
  "lekalo-workflows",
  "rusqlite",
+ "saphyr-parser",
  "semver",
  "serde",
  "serde_json",

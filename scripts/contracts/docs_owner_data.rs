@@ -119,6 +119,7 @@ pub const CONTRACT_OWNERS: &[(&str, &str)] = &[
     ("context-budget-report", "context-budget"),
     ("context-capsule", "context"),
     ("context-result", "provider-contract"),
+    ("contract-package", "contract-package"),
     ("contracted-declaration", "contracted-mode"),
     ("coupling-change-input", "coupling"),
     ("coupling-comparison", "coupling"),

@@ -1,0 +1,9 @@
+components:
+  schemas:
+    User:
+      $anchor: User
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string}
+        name: {type: string, maxLength: 80}

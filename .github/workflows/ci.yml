@@ -202,6 +202,7 @@ jobs:
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- orchestration
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- transport
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- openapi
+          cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- contract-package
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- run-history-contracts
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- native-gate-contracts
           cargo run --manifest-path scripts/contracts/Cargo.toml --locked --bin foundation-contract-gates -- search-contracts

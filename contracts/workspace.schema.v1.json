@@ -76,6 +76,9 @@
           },
           {
             "$ref": "#/$defs/module"
+          },
+          {
+            "$ref": "#/$defs/contract"
           }
         ]
       }
@@ -162,6 +165,52 @@
         "kind",
         "api",
         "module"
+      ]
+    },
+    "contractLicense": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spdx": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9.+-]{1,64}$"
+        },
+        "file": {
+          "$ref": "#/$defs/path"
+        }
+      },
+      "required": [
+        "spdx"
+      ]
+    },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A portable contract package (issue #365): the OpenAPI document and its local $ref dependencies. The document's directory is the package root.",
+      "properties": {
+        "kind": {
+          "const": "contract"
+        },
+        "document": {
+          "$ref": "#/$defs/path"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+        },
+        "publisher": {
+          "$ref": "#/$defs/name"
+        },
+        "license": {
+          "$ref": "#/$defs/contractLicense"
+        }
+      },
+      "required": [
+        "kind",
+        "document",
+        "version",
+        "publisher"
       ]
     }
   }

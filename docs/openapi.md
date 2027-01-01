@@ -124,6 +124,11 @@ frontend (block style, no anchors/aliases/tags/flow/multi-doc);
 out-of-subset input refuses as `openapi.input-invalid`, and
 `openapi.json` imports natively.
 
+Checked mode imports a document Lekalo projects. Publishing a service's
+own OpenAPI — hand-written, flow-style, with local `$ref` dependencies —
+is the job of [contract packages](contract-package.md), which parse YAML
+in full and never rewrite the document.
+
 ## Non-goals
 
 No runtime server/middleware generation (the #70 route surface's

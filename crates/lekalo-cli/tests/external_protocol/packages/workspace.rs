@@ -6,6 +6,8 @@ const VALIDATE: &[&str] = &["validate", "--strict"];
 const DOCTOR: &[&str] = &["doctor", "--workspace"];
 const MANIFEST: &str = "lekalo.workspace.yaml";
 const TASKS: &str = "module-api/reference/tasks";
+const WEATHER_DIGEST: &str =
+    "sha256:db00f6c66989b289611572953b77d440dda1ba1b5d78b8e0a45fdca36f742651";
 
 fn project() -> Project {
     let mut p = Project::empty("workspace");
@@ -323,6 +325,83 @@ fn parent_classifies_module_api_changes_against_the_accepted_bundle() {
     );
     assert_eq!(doctor()["contracts"][0]["detail"], "breaking");
     assert_eq!(read(&p.root.join("web/tasks.json")), additive);
+}
+
+#[test]
+fn parent_pins_a_contract_export_by_its_package_digest() {
+    let p = project();
+    let api = p.root.join("api");
+    copy_tree(&fixture(TASKS), &api);
+    copy_tree(
+        &fixture("contract-package/weather-api"),
+        &api.join("spec/weather"),
+    );
+    runtime(&p, &p.root.join("web"), "app", json!({"path":"src"}));
+    workspace(&p.root, json!({"children":{"api":"api","web":"web"}}));
+    workspace(
+        &api,
+        json!({"exports":{"weather-api":{
+            "kind":"contract","document":"spec/weather/openapi.yaml","version":"1.2.0",
+            "publisher":"example","license":{"spdx":"MIT","file":"license.txt"}
+        }}}),
+    );
+    let bundle = accept(&p, "weather-api");
+    assert_eq!(bundle["kind"], "contract");
+    assert_eq!(bundle["digest"], WEATHER_DIGEST);
+    let run_from_parent = |args: &[&str]| {
+        let mut cmd = p.cli(args);
+        cmd.current_dir(p.dir.path())
+            .args(["--project", "workspace"]);
+        cmd
+    };
+    let check = || run_from_parent(&["workspace", "check"]);
+    let doctor = || ok(&mut run_from_parent(DOCTOR));
+    ok(&mut check());
+    assert_eq!(doctor()["contracts"][0]["state"], "current");
+
+    // A nested schema change is a different package; the parent sees the
+    // drift and, until the comparison modes land (#371), classifies it
+    // as unknown rather than guessing.
+    let nested = api.join("spec/weather/schemas/user.yaml");
+    fs::write(
+        &nested,
+        fs::read_to_string(&nested)
+            .unwrap()
+            .replace("maxLength: 80", "maxLength: 40"),
+    )
+    .unwrap();
+    diagnostic(
+        &mut check(),
+        "workspace-contract-changed/web/weather-api/api/unknown",
+        Some(1),
+    );
+    assert_eq!(doctor()["contracts"][0]["state"], "changed");
+    assert_eq!(doctor()["contracts"][0]["detail"], "unknown");
+    let accepted = accept(&p, "weather-api");
+    ok(&mut check());
+
+    // `--out` writes the declared package beside the receipt; the other
+    // kinds refuse it.
+    let out = p.dir.path().join("weather-api-1.2.0");
+    let written = ok(&mut p.cli(&[
+        "workspace",
+        "export",
+        "weather-api",
+        "--project",
+        "api",
+        "--out",
+        out.to_str().unwrap(),
+    ]));
+    assert_eq!(written["digest"], accepted["digest"]);
+    let mut written_names: Vec<_> = fs::read_dir(&out)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_str().unwrap().to_owned())
+        .collect();
+    written_names.sort();
+    assert_eq!(
+        written_names,
+        vec!["license.txt", "manifest.json", "openapi.yaml", "schemas"]
+    );
 }
 
 #[test]

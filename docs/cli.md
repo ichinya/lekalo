@@ -585,3 +585,6 @@ Status: **Implemented** command handlers for product 1.3.9. Handler existence do
 | `lekalo workspace` | `lekalo workspace [OPTIONS] <COMMAND>` | [reference](external-runtimes.md) |
 | `lekalo workspace check` | `lekalo workspace check [OPTIONS]` | [reference](external-runtimes.md) |
 | `lekalo workspace export` | `lekalo workspace export [OPTIONS] <NAME>` | [reference](external-runtimes.md) |
+| `lekalo workspace package` | `lekalo workspace package [OPTIONS] <COMMAND>` | [reference](external-runtimes.md) |
+| `lekalo workspace package build` | `lekalo workspace package build [OPTIONS] --id <ID> --version <VERSION> --publisher <PUBLISHER> <DOCUMENT>` | [reference](external-runtimes.md) |
+| `lekalo workspace package verify` | `lekalo workspace package verify [OPTIONS] <PACKAGE>` | [reference](external-runtimes.md) |
