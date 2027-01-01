@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "lekalo/contract-package/v1.3.9",
+  "identity": "dev.lekalo.contract-package@1.3.9",
+  "format": {
+    "name": "openapi",
+    "dialect": "3.1.0"
+  },
+  "publisher": {
+    "id": "example"
+  },
+  "contract": {
+    "id": "weather-api",
+    "version": "1.2.0"
+  },
+  "document": {
+    "infoVersion": "2.3.1"
+  },
+  "entry": "openapi.yaml",
+  "license": {
+    "spdx": "MIT",
+    "file": "license.txt",
+    "fileDigest": "sha256:b77418700c8ba2fb15e3d217166755f8797b8b7a0e771724a9bddde8c3831113"
+  },
+  "provenance": {
+    "generator": "lekalo-core/contract-package",
+    "generatorVersion": "1.3.9"
+  },
+  "files": [
+    {
+      "path": "license.txt",
+      "digest": "sha256:b77418700c8ba2fb15e3d217166755f8797b8b7a0e771724a9bddde8c3831113",
+      "bytes": 1074
+    },
+    {
+      "path": "OpenAPI.yaml",
+      "digest": "sha256:2f11b474d81b29ff87e6804681898a3b5356a083794f1464e87e95574282c0db",
+      "bytes": 1525
+    },
+    {
+      "path": "schemas/order.yaml",
+      "digest": "sha256:64866f70f388f169caa2147017dd67550ab065549e3ca529e23b8cd6164dfdf1",
+      "bytes": 425
+    },
+    {
+      "path": "schemas/user.yaml",
+      "digest": "sha256:71988036bf34b5d609e375b53992a52b00de9df8ad268be1716e99d4fa7bb952",
+      "bytes": 188
+    }
+  ],
+  "packageDigest": "sha256:35e5434729cc10693578ba18c60481d0bf4b9f611bb3f168f745b5c846f383ea"
+}

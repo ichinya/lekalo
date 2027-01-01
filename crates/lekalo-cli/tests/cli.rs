@@ -457,6 +457,9 @@ fn workspace_and_dependency_metadata_preserve_the_workspace_boundary() {
             "lekalo-analysis",
             "lekalo-kernel",
             "lekalo-workflows",
+            // Issue #365: contract packages read OpenAPI YAML in full, on
+            // the parser the kernel already pins.
+            "saphyr-parser",
             "semver",
             "serde",
             "serde_json",

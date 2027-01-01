@@ -1,0 +1,16 @@
+# A shared schema document: reached from openapi.yaml through its $anchor values.
+components:
+  schemas:
+    Order:
+      $anchor: Order
+      type: object
+      required: [id, customer]
+      properties:
+        id: {type: string, format: uuid}
+        customer: {$ref: 'user.yaml#User'}
+        unit: {$ref: '#Unit'}
+    Unit:
+      $anchor: Unit
+      type: string
+      enum: [celsius, fahrenheit]
+      default: celsius

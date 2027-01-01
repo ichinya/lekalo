@@ -17,6 +17,7 @@ mod foundation_client_sdk;
 mod foundation_context;
 mod foundation_context_budget;
 mod foundation_context_budget_cli;
+mod foundation_contract_package;
 mod foundation_contracted;
 mod foundation_diagnostics;
 mod foundation_discovery;
@@ -153,6 +154,7 @@ fn run(args: &[String]) -> Result<Value> {
             "format-portability" => foundation_format::portability(),
             "query-model" => foundation_query_model::verify(),
             "contracted" => foundation_contracted::verify(),
+            "contract-package" => foundation_contract_package::verify(),
             "model" => foundation_model::verify(),
             "observed" => foundation_observed::observed(),
             "openapi" => foundation_openapi::verify(&env::current_dir()?),
